@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PORTAL_BRAND_NAME } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
@@ -9,7 +10,6 @@ export default function CustomerPortalProfilePage() {
   const {
     account,
     customer,
-    company,
     customerInitials,
     myOrders,
     setLogoutConfirmOpen
@@ -27,7 +27,7 @@ export default function CustomerPortalProfilePage() {
               {customer?.name || 'Customer'}
             </h2>
             <p className="text-xs text-slate-500">
-              @{account?.username || 'account'} • {company?.companyName || 'Storefront'}
+              @{account?.username || 'account'} • {PORTAL_BRAND_NAME}
             </p>
           </div>
         </div>

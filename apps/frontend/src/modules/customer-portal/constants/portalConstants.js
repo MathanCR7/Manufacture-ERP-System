@@ -18,6 +18,10 @@ export const THEME_KEY = 'cp_store_theme';
 export const VIEW_MODE_KEY = 'cp_store_view_mode';
 export const SIDEBAR_COLLAPSED_KEY = 'cp_store_sidebar_collapsed';
 
+export const PORTAL_BRAND_NAME = 'HORECA';
+export const PORTAL_BRAND_SHORT = 'HO';
+export const PORTAL_BRAND_TAGLINE = 'B2B Store Portal';
+
 export const PORTAL_BASE_PATH = '/customer-portal';
 
 export const PORTAL_ROUTES = {
@@ -39,19 +43,26 @@ export const PORTAL_ROUTES = {
 };
 
 export const PORTAL_NAV_ITEMS = [
-  { id: 'dashboard', group: 'Overview', label: 'Dashboard', path: PORTAL_ROUTES.store, matchPaths: [PORTAL_ROUTES.store, PORTAL_ROUTES.dashboard], icon: Home, badgeKey: null },
-  { id: 'add_order', group: 'Shop', label: 'Add Order', path: PORTAL_ROUTES.addOrder, matchPaths: [PORTAL_ROUTES.addOrder], icon: Plus, badgeKey: null },
-  { id: 'catalog', group: 'Shop', label: 'Products', path: PORTAL_ROUTES.products, matchPaths: [PORTAL_ROUTES.products], icon: Package, badgeKey: null },
-  { id: 'wishlist', group: 'Shop', label: 'Wishlist', path: PORTAL_ROUTES.wishlist, matchPaths: [PORTAL_ROUTES.wishlist], icon: Heart, badgeKey: 'wishlistCount' },
-  { id: 'cart', group: 'Shop', label: 'Cart', path: PORTAL_ROUTES.cart, matchPaths: [PORTAL_ROUTES.cart], icon: ShoppingCart, badgeKey: 'cartCount' },
-  { id: 'orders', group: 'Orders', label: 'My Orders', path: PORTAL_ROUTES.orders, matchPaths: [PORTAL_ROUTES.orders], icon: ListOrdered, badgeKey: 'ordersCount' },
-  { id: 'quotations', group: 'Orders', label: 'Quotations', path: PORTAL_ROUTES.quotations, matchPaths: [PORTAL_ROUTES.quotations], icon: FileText, badgeKey: null },
-  { id: 'track', group: 'Orders', label: 'Track Delivery', path: PORTAL_ROUTES.track, matchPaths: [PORTAL_ROUTES.track], icon: Truck, badgeKey: null },
-  { id: 'payments', group: 'Accounts', label: 'Payments', path: PORTAL_ROUTES.payments, matchPaths: [PORTAL_ROUTES.payments], icon: CreditCard, badgeKey: null },
-  { id: 'invoices', group: 'Accounts', label: 'Invoices', path: PORTAL_ROUTES.invoices, matchPaths: [PORTAL_ROUTES.invoices], icon: Receipt, badgeKey: null },
-  { id: 'addresses', group: 'Account', label: 'Addresses', path: PORTAL_ROUTES.addresses, matchPaths: [PORTAL_ROUTES.addresses], icon: MapPin, badgeKey: null },
-  { id: 'profile', group: 'Account', label: 'Profile', path: PORTAL_ROUTES.profile, matchPaths: [PORTAL_ROUTES.profile], icon: User, badgeKey: null },
-  { id: 'help', group: 'Account', label: 'Help & Support', path: PORTAL_ROUTES.help, matchPaths: [PORTAL_ROUTES.help], icon: HelpCircle, badgeKey: null }
+  { id: 'dashboard', group: 'Overview', label: 'Dashboard', path: PORTAL_ROUTES.store, matchPaths: [PORTAL_ROUTES.store, PORTAL_ROUTES.dashboard], icon: Home, badgeKey: null, toneClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300' },
+  { id: 'add_order', group: 'Shop', label: 'Add Order', path: PORTAL_ROUTES.addOrder, matchPaths: [PORTAL_ROUTES.addOrder], icon: Plus, badgeKey: null, toneClass: 'bg-violet-100 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300' },
+  { id: 'catalog', group: 'Shop', label: 'Products', path: PORTAL_ROUTES.products, matchPaths: [PORTAL_ROUTES.products], icon: Package, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
+  { id: 'wishlist', group: 'Shop', label: 'Wishlist', path: PORTAL_ROUTES.wishlist, matchPaths: [PORTAL_ROUTES.wishlist], icon: Heart, badgeKey: 'wishlistCount', toneClass: 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300' },
+  { id: 'cart', group: 'Shop', label: 'Cart', path: PORTAL_ROUTES.cart, matchPaths: [PORTAL_ROUTES.cart], icon: ShoppingCart, badgeKey: 'cartCount', toneClass: 'bg-teal-100 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300' },
+  { id: 'orders', group: 'Orders', label: 'My Orders', path: PORTAL_ROUTES.orders, matchPaths: [PORTAL_ROUTES.orders], icon: ListOrdered, badgeKey: 'ordersCount', toneClass: 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300' },
+  { id: 'quotations', group: 'Orders', label: 'Quotations', path: PORTAL_ROUTES.quotations, matchPaths: [PORTAL_ROUTES.quotations], icon: FileText, badgeKey: null, toneClass: 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300' },
+  { id: 'track', group: 'Orders', label: 'Track Delivery', path: PORTAL_ROUTES.track, matchPaths: [PORTAL_ROUTES.track], icon: Truck, badgeKey: null, toneClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300' },
+  { id: 'payments', group: 'Accounts', label: 'Payments', path: PORTAL_ROUTES.payments, matchPaths: [PORTAL_ROUTES.payments], icon: CreditCard, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' },
+  { id: 'invoices', group: 'Accounts', label: 'Invoices', path: PORTAL_ROUTES.invoices, matchPaths: [PORTAL_ROUTES.invoices], icon: Receipt, badgeKey: null, toneClass: 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' },
+  { id: 'addresses', group: 'Account', label: 'Addresses', path: PORTAL_ROUTES.addresses, matchPaths: [PORTAL_ROUTES.addresses], icon: MapPin, badgeKey: null, toneClass: 'bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300' },
+  { id: 'profile', group: 'Account', label: 'Profile', path: PORTAL_ROUTES.profile, matchPaths: [PORTAL_ROUTES.profile], icon: User, badgeKey: null, toneClass: 'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300' },
+  { id: 'help', group: 'Account', label: 'Help & Support', path: PORTAL_ROUTES.help, matchPaths: [PORTAL_ROUTES.help], icon: HelpCircle, badgeKey: null, toneClass: 'bg-slate-200/80 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300' }
+];
+
+export const PORTAL_NAV_GROUP_META = [
+  { id: 'Shop', label: 'Shop', icon: ShoppingCart, toneClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
+  { id: 'Orders', label: 'Orders', icon: ListOrdered, toneClass: 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300' },
+  { id: 'Accounts', label: 'Accounts', icon: CreditCard, toneClass: 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' },
+  { id: 'Account', label: 'Account', icon: User, toneClass: 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300' }
 ];
 
 export const PORTAL_NAV_GROUPS = ['Overview', 'Shop', 'Orders', 'Accounts', 'Account'];

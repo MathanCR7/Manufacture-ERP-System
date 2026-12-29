@@ -3,9 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { customerApi } from '@/lib/customerApi';
 import useCustomerPortalStore from '@/app/store/customerPortalStore';
-import useCompanyStore from '@/app/store/companyStore';
 import usePortalTheme from '../hooks/usePortalTheme';
-import { PORTAL_ROUTES } from '../constants/portalConstants';
+import { PORTAL_BRAND_NAME, PORTAL_ROUTES } from '../constants/portalConstants';
 import {
   ShoppingBag,
   Lock,
@@ -91,7 +90,6 @@ export default function CustomerPortalLoginPage() {
   const autoToken = searchParams.get('token');
   const setSession = useCustomerPortalStore((s) => s.setSession);
   const existingSessionToken = useCustomerPortalStore((s) => s.token);
-  const company = useCompanyStore((s) => s.company);
 
   const { isDark, toggleTheme } = usePortalTheme();
   const [username, setUsername] = useState('');
@@ -247,7 +245,7 @@ export default function CustomerPortalLoginPage() {
               </motion.div>
               <div className="min-w-0">
                 <h1 className="text-[18px] sm:text-[19px] font-black tracking-tight uppercase leading-tight truncate">
-                  {company?.companyName || 'VITTA INDUSTRIES'}
+                  {PORTAL_BRAND_NAME}
                 </h1>
                 <p className="text-[11px] sm:text-[11.5px] text-emerald-50/90 font-medium leading-snug mt-0.5 truncate">
                   B2B Online Ordering, Wishlist &amp; Quotation Portal

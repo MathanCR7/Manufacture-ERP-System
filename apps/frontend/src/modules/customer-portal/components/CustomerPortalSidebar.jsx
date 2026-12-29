@@ -1,28 +1,92 @@
-import { useLocation, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, LogOut, X } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  X,
+  Plus,
+  Minus,
+  Store
+} from 'lucide-react';
+import {
+  PORTAL_BRAND_NAME,
+  PORTAL_BRAND_TAGLINE,
   PORTAL_NAV_ITEMS,
-  PORTAL_NAV_GROUPS,
+  PORTAL_NAV_GROUP_META,
   PORTAL_ROUTES
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
+// Exact animation springs & easings copied from ERP AppShell SidebarNav.jsx
+const SPRING_PILL = { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 };
+const ACCORDION_EASE = [0.22, 1, 0.36, 1];
+const BADGE_POP = {
+  initial: { scale: 0.6, opacity: 0 },
+  animate: { scale: 1, opacity: 1 },
+  exit: { scale: 0.6, opacity: 0 },
+  transition: { type: 'spring', stiffness: 500, damping: 24 }
+};
+
+function MiniIconBadge({ icon: Icon, toneClass, size = 'sm', active = false }) {
+  const boxClass =
+    size === 'md'
+      ? 'h-7.5 w-7.5 rounded-lg'
+      : size === 'top'
+        ? 'h-6.5 w-6.5 rounded-lg'
+        : 'h-5.5 w-5.5 rounded-md';
+  const iconClass =
+    size === 'md' ? 'h-4 w-4' : size === 'top' ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5';
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center transition-all duration-200 ${boxClass} ${toneClass} ${
+        active ? 'shadow-xs ring-1 ring-black/5 dark:ring-white/10 scale-105' : 'group-hover/btn:scale-105'
+      }`}
+    >
+      <Icon className={iconClass} />
+    </span>
+  );
+}
+
+function AnimatedPlusMinus({ expanded, active }) {
+  return (
+    <span
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors ${
+        active
+          ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300'
+          : 'text-slate-400 group-hover/btn:bg-slate-200/70 group-hover/btn:text-slate-600 dark:group-hover/btn:bg-slate-700/70 dark:group-hover/btn:text-slate-200'
+      }`}
+    >
+      <motion.span
+        animate={{ rotate: expanded ? 180 : 0 }}
+        transition={{ duration: 0.2, ease: ACCORDION_EASE }}
+        className="flex items-center justify-center"
+      >
+        {expanded ? <Minus className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+      </motion.span>
+    </span>
+  );
+}
+
 /**
- * Collapsible, attractive Customer Store Sidebar matching the ERP AppShell aesthetic:
- * - Desktop: smooth w-[236px] <-> w-[70px] with a floating circular < / > toggle on the border
- * - Grouped sections when expanded, centered icons with tooltips & pill badges when collapsed
- * - Mobile/Tablet: slide-out drawer with full labels, badges, and logout action
+ * HORECA Customer Store Sidebar using the exact ERP AppShell SidebarNav animations:
+ * - MotionConfig reducedMotion="user"
+ * - Smooth collapsible desktop rail (248px <-> 72px) with floating < / > toggle
+ * - Colored MiniIconBadge squares on every item & group
+ * - Spring layoutId active pill & left tree rail indicator dot
+ * - Animated accordion groups with staggered child slides
+ * - Fixed-position hover flyout/tooltip when collapsed (never clipped by scroll)
  */
 export default function CustomerPortalSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const {
-    company,
     customer,
-    companyInitials,
     navBadges,
     sidebarCollapsed,
+    setSidebarCollapsed,
     toggleSidebar,
     mobileSidebarOpen,
     setMobileSidebarOpen,
@@ -32,169 +96,495 @@ export default function CustomerPortalSidebar() {
     setCartCollapsed
   } = useCustomerPortal();
 
-  const handleNav = (item) => {
-    setCartPopupVisible(false);
-    setMobileSidebarOpen(false);
-    if (item.id === 'add_order') {
-      setViewMode('list');
-      setCartCollapsed(false);
-    } else if (item.id === 'catalog') {
-      setViewMode('grid');
+  const [expandedGroups, setExpandedGroups] = useState({
+    Shop: true,
+    Orders: true,
+    Accounts: true,
+    Account: false
+  });
+  const [flyout, setFlyout] = useState(null);
+  const closeTimerRef = useRef(null);
+
+  const dashboardItem = useMemo(
+    () => PORTAL_NAV_ITEMS.find((it) => it.id === 'dashboard'),
+    []
+  );
+
+  const groupedSections = useMemo(
+    () =>
+      PORTAL_NAV_GROUP_META.map((meta) => ({
+        ...meta,
+        items: PORTAL_NAV_ITEMS.filter((it) => it.group === meta.id)
+      })),
+    []
+  );
+
+  const isActive = useCallback(
+    (item) => item.matchPaths.includes(location.pathname),
+    [location.pathname]
+  );
+
+  const activeGroupId = useMemo(() => {
+    const hit = PORTAL_NAV_ITEMS.find((it) => it.matchPaths.includes(location.pathname));
+    return hit?.group || null;
+  }, [location.pathname]);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
-    navigate(item.path);
+  }, []);
+
+  const scheduleCloseFlyout = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => setFlyout(null), 110);
+  }, [clearCloseTimer]);
+
+  const openFlyout = useCallback(
+    (payload, targetEl) => {
+      if (!sidebarCollapsed || !targetEl) return;
+      clearCloseTimer();
+      const rect = targetEl.getBoundingClientRect();
+      const estHeight = payload.type === 'group' ? 220 : 48;
+      const top = Math.max(12, Math.min(rect.top, window.innerHeight - estHeight - 16));
+      setFlyout({ ...payload, pathname: location.pathname, top, left: rect.right + 12 });
+    },
+    [sidebarCollapsed, clearCloseTimer, location.pathname]
+  );
+
+  const activeFlyout =
+    sidebarCollapsed && flyout && flyout.pathname === location.pathname ? flyout : null;
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+
+  const toggleGroup = (groupId) => {
+    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
-  const isActive = (item) => item.matchPaths.includes(location.pathname);
+  const handleItemNavigate = useCallback(
+    (item) => {
+      setFlyout(null);
+      setCartPopupVisible(false);
+      setMobileSidebarOpen(false);
+      if (item.id === 'add_order') {
+        setViewMode('list');
+        setCartCollapsed(false);
+      } else if (item.id === 'catalog') {
+        setViewMode('grid');
+      }
+    },
+    [setCartPopupVisible, setMobileSidebarOpen, setViewMode, setCartCollapsed]
+  );
 
-  const groupedItems = PORTAL_NAV_GROUPS.map((group) => ({
-    group,
-    items: PORTAL_NAV_ITEMS.filter((item) => item.group === group)
-  }));
+  const getGroupBadgeSum = (items) =>
+    items.reduce((sum, it) => sum + (it.badgeKey ? navBadges[it.badgeKey] || 0 : 0), 0);
 
-  const brandName = company?.companyName || 'VITTA INDUSTRIES';
+  const dashActive = dashboardItem ? isActive(dashboardItem) : false;
 
   return (
-    <>
-      {/* Desktop Fixed Collapsible Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 h-screen relative z-40 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-200 ease-in-out select-none ${
-          sidebarCollapsed ? 'w-[70px]' : 'w-[236px]'
-        }`}
+    <MotionConfig reducedMotion="user">
+      {/* Desktop Collapsible Animated Sidebar */}
+      <motion.aside
+        initial={false}
+        animate={{ width: sidebarCollapsed ? 72 : 248 }}
+        transition={{ duration: 0.24, ease: ACCORDION_EASE }}
+        className="hidden lg:flex flex-col shrink-0 h-screen relative z-40 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 select-none shadow-xs"
       >
-        {/* Brand Header (height synced to fixed top header h-14 sm:h-16) */}
+        {/* Brand Header (HORECA with Store icon badge) */}
         <button
           type="button"
           onClick={() => navigate(PORTAL_ROUTES.store)}
+          title={PORTAL_BRAND_NAME}
+          aria-label="Go to Dashboard"
           className={`h-14 sm:h-16 shrink-0 border-b border-slate-200/80 dark:border-slate-800 flex items-center cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
             sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-4'
           }`}
-          title={brandName}
-          aria-label="Go to Dashboard"
         >
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-100 dark:border-indigo-800/70 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
-            {company?.logoUrl ? (
-              <img
-                src={company.logoUrl}
-                alt={brandName}
-                className="w-full h-full object-contain p-0.5"
-              />
-            ) : (
-              <span className="font-black text-[12px] tracking-tight text-indigo-600 dark:text-indigo-300">
-                {companyInitials}
-              </span>
+          <motion.div
+            whileHover={{ rotate: -6, scale: 1.06 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+            className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25"
+          >
+            <Store className="w-4.5 h-4.5 stroke-[2.2]" />
+          </motion.div>
+          <AnimatePresence initial={false}>
+            {!sidebarCollapsed && (
+              <motion.div
+                key="brand-text"
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -6 }}
+                transition={{ duration: 0.16 }}
+                className="min-w-0 text-left leading-tight overflow-hidden"
+              >
+                <div className="font-black text-[15px] tracking-wide uppercase bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 bg-clip-text text-transparent truncate">
+                  {PORTAL_BRAND_NAME}
+                </div>
+                <div className="text-[9px] font-bold tracking-[0.14em] uppercase text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                  {PORTAL_BRAND_TAGLINE}
+                </div>
+              </motion.div>
             )}
-          </div>
-          {!sidebarCollapsed && (
-            <div className="min-w-0 text-left leading-tight">
-              <div className="font-black text-[12.5px] tracking-wide uppercase text-indigo-600 dark:text-indigo-400 truncate">
-                {brandName}
-              </div>
-              <div className="text-[9.5px] font-semibold tracking-[0.12em] uppercase text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                Customer Store Portal
-              </div>
-            </div>
-          )}
+          </AnimatePresence>
         </button>
 
-        {/* Floating Circular Collapse Toggle on Right Border (matches ERP reference) */}
-        <button
+        {/* Floating Circular Collapse Toggle on Right Border */}
+        <motion.button
+          whileHover={{ scale: 1.12 }}
+          whileTap={{ scale: 0.92 }}
           type="button"
-          onClick={toggleSidebar}
+          onClick={() => {
+            setFlyout(null);
+            toggleSidebar();
+          }}
           title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3 top-[52px] z-50 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow text-slate-500 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 flex items-center justify-center cursor-pointer transition-all hover:scale-105"
+          className="absolute -right-3 top-[52px] z-50 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow text-slate-500 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 flex items-center justify-center cursor-pointer transition-colors"
         >
           {sidebarCollapsed ? (
             <ChevronRight className="w-3.5 h-3.5" />
           ) : (
             <ChevronLeft className="w-3.5 h-3.5" />
           )}
-        </button>
+        </motion.button>
 
-        {/* Scrollable Nav List */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2.5 space-y-3">
-          {groupedItems.map(({ group, items }) => (
-            <div key={group} className="space-y-0.5">
-              {!sidebarCollapsed ? (
-                <div className="px-2.5 pb-1 text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
-                  {group}
+        {/* Scrollable Navigation Tree */}
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2.5 space-y-2.5 scrollbar-thin">
+          {/* Overview: Dashboard Standalone Link */}
+          {dashboardItem && (
+            <div className="space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-2.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                  Overview
                 </div>
-              ) : (
-                group !== 'Overview' && (
-                  <div className="h-px mx-2 mb-1.5 bg-slate-100 dark:bg-slate-800" />
-                )
               )}
-
-              {items.map((nav) => {
-                const Icon = nav.icon;
-                const active = isActive(nav);
-                const badge = nav.badgeKey ? navBadges[nav.badgeKey] || 0 : 0;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => handleNav(nav)}
-                    title={sidebarCollapsed ? nav.label : undefined}
-                    aria-label={nav.label}
-                    aria-current={active ? 'page' : undefined}
-                    className={`relative w-full h-9.5 rounded-xl flex items-center transition-all cursor-pointer group ${
-                      sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+              <div
+                onMouseEnter={(e) =>
+                  openFlyout(
+                    {
+                      type: 'link',
+                      label: dashboardItem.label,
+                      iconSpec: { icon: dashboardItem.icon, toneClass: dashboardItem.toneClass }
+                    },
+                    e.currentTarget
+                  )
+                }
+                onMouseLeave={scheduleCloseFlyout}
+                className={sidebarCollapsed ? 'flex justify-center' : ''}
+              >
+                <motion.div whileHover={sidebarCollapsed ? { scale: 1.06 } : { x: 2 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    to={dashboardItem.path}
+                    onClick={() => handleItemNavigate(dashboardItem)}
+                    aria-current={dashActive ? 'page' : undefined}
+                    className={`group/btn relative flex items-center rounded-xl transition-colors duration-150 ${
+                      sidebarCollapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
                     } ${
-                      active
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold shadow-2xs ring-1 ring-indigo-100 dark:ring-indigo-900/60'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
+                      dashActive
+                        ? 'font-semibold text-indigo-700 dark:text-indigo-300'
+                        : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
                     }`}
                   >
-                    {active && (
-                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-indigo-600 dark:bg-indigo-400" />
+                    {dashActive && (
+                      <motion.span
+                        layoutId="cpSidebarActivePill"
+                        transition={SPRING_PILL}
+                        className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                      />
                     )}
-                    <Icon
-                      className={`w-[17px] h-[17px] shrink-0 transition-transform group-hover:scale-105 ${
-                        active ? 'text-indigo-600 dark:text-indigo-400' : ''
-                      }`}
-                    />
-                    {!sidebarCollapsed && (
-                      <span className="text-[12.5px] truncate">{nav.label}</span>
+                    <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                      <MiniIconBadge
+                        icon={dashboardItem.icon}
+                        toneClass={dashboardItem.toneClass}
+                        size={sidebarCollapsed ? 'md' : 'top'}
+                        active={dashActive}
+                      />
+                      {!sidebarCollapsed && (
+                        <span className="text-[13px] truncate">{dashboardItem.label}</span>
+                      )}
+                    </span>
+                    {sidebarCollapsed && dashActive && (
+                      <span className="absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
                     )}
-                    {badge > 0 && (
-                      <span
-                        className={
-                          sidebarCollapsed
-                            ? 'absolute top-1 right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-indigo-600 text-white font-mono font-bold text-[8.5px] inline-flex items-center justify-center ring-2 ring-white dark:ring-slate-900'
-                            : `ml-auto px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold ${
-                                active
-                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                              }`
-                        }
-                      >
-                        {badge > 99 ? '99+' : badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  </Link>
+                </motion.div>
+              </div>
             </div>
-          ))}
+          )}
+
+          {/* Animated Collapsible ERP Groups */}
+          {groupedSections.map((group) => {
+            const hasActiveChild = activeGroupId === group.id;
+            const isExpanded = Boolean(expandedGroups[group.id]) || hasActiveChild;
+            const groupBadgeCount = getGroupBadgeSum(group.items);
+
+            return (
+              <div
+                key={group.id}
+                onMouseEnter={(e) =>
+                  openFlyout({ type: 'group', group }, e.currentTarget)
+                }
+                onMouseLeave={scheduleCloseFlyout}
+                className={sidebarCollapsed ? 'flex flex-col items-center' : 'space-y-1'}
+              >
+                <motion.button
+                  type="button"
+                  whileHover={sidebarCollapsed ? { scale: 1.06 } : { x: 1.5 }}
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.16, ease: ACCORDION_EASE }}
+                  onClick={() => {
+                    if (sidebarCollapsed) {
+                      setSidebarCollapsed(false);
+                      setExpandedGroups((prev) => ({ ...prev, [group.id]: true }));
+                    } else {
+                      toggleGroup(group.id);
+                    }
+                  }}
+                  aria-expanded={sidebarCollapsed ? undefined : isExpanded}
+                  className={`group/btn relative flex items-center rounded-xl border transition-all duration-200 cursor-pointer ${
+                    sidebarCollapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
+                  } ${
+                    hasActiveChild
+                      ? 'border-indigo-100 bg-indigo-50/90 text-indigo-700 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/10 dark:text-indigo-300'
+                      : isExpanded && !sidebarCollapsed
+                        ? 'border-slate-200/70 bg-slate-100/80 text-slate-900 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-100'
+                        : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <MiniIconBadge
+                    icon={group.icon}
+                    toneClass={group.toneClass}
+                    size={sidebarCollapsed ? 'md' : 'top'}
+                    active={hasActiveChild || isExpanded}
+                  />
+
+                  {!sidebarCollapsed && (
+                    <>
+                      <span
+                        className={`flex-1 truncate text-left text-[13px] ${
+                          hasActiveChild || isExpanded ? 'font-semibold' : 'font-medium'
+                        }`}
+                      >
+                        {group.label}
+                      </span>
+                      <AnimatePresence initial={false}>
+                        {groupBadgeCount > 0 && (
+                          <motion.span
+                            key={`gb-${group.id}`}
+                            {...BADGE_POP}
+                            className="mr-0.5 shrink-0 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                          >
+                            {groupBadgeCount}
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                      <AnimatedPlusMinus expanded={isExpanded} active={hasActiveChild} />
+                    </>
+                  )}
+
+                  {sidebarCollapsed && hasActiveChild && (
+                    <span className="absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                  )}
+
+                  {sidebarCollapsed && groupBadgeCount > 0 && (
+                    <motion.span
+                      {...BADGE_POP}
+                      className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-extrabold tabular-nums text-white ring-2 ring-white dark:bg-indigo-500 dark:ring-slate-900"
+                    >
+                      {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
+                    </motion.span>
+                  )}
+                </motion.button>
+
+                {/* Animated Accordion Children with Left Tree Line & Sliding Dot */}
+                <AnimatePresence initial={false}>
+                  {isExpanded && !sidebarCollapsed && (
+                    <motion.div
+                      key={`acc-${group.id}`}
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.26, ease: ACCORDION_EASE }}
+                      className="w-full overflow-hidden"
+                    >
+                      <div className="ml-[20px] mt-1 space-y-0.5 border-l border-slate-200 pl-3 pb-1 dark:border-slate-800">
+                        {group.items.map((item, idx) => {
+                          const active = isActive(item);
+                          const badgeCount = item.badgeKey ? navBadges[item.badgeKey] || 0 : 0;
+                          return (
+                            <motion.div
+                              key={item.id}
+                              initial={{ opacity: 0, x: -6 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{
+                                duration: 0.18,
+                                delay: Math.min(idx * 0.025, 0.16),
+                                ease: ACCORDION_EASE
+                              }}
+                              whileHover={{ x: 2 }}
+                              whileTap={{ scale: 0.985 }}
+                              className="relative"
+                            >
+                              <Link
+                                to={item.path}
+                                onClick={() => handleItemNavigate(item)}
+                                aria-current={active ? 'page' : undefined}
+                                className={`group/btn relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] transition-colors duration-150 ${
+                                  active
+                                    ? 'font-semibold text-indigo-700 dark:text-indigo-300'
+                                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                                }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="cpSidebarActivePill"
+                                    transition={SPRING_PILL}
+                                    className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                                  />
+                                )}
+                                {active && (
+                                  <motion.span
+                                    layoutId="cpSidebarTreeDot"
+                                    transition={SPRING_PILL}
+                                    className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900"
+                                  />
+                                )}
+                                <span className="relative z-10 flex min-w-0 items-center gap-2">
+                                  <MiniIconBadge
+                                    icon={item.icon}
+                                    toneClass={item.toneClass}
+                                    size="sm"
+                                    active={active}
+                                  />
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                <AnimatePresence initial={false}>
+                                  {badgeCount > 0 && (
+                                    <motion.span
+                                      key={`ib-${item.id}`}
+                                      {...BADGE_POP}
+                                      className={`relative z-10 shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums ${
+                                        item.id === 'wishlist'
+                                          ? 'bg-rose-500 text-white'
+                                          : item.id === 'cart'
+                                            ? 'bg-emerald-600 text-white'
+                                            : 'bg-indigo-600 text-white'
+                                      }`}
+                                    >
+                                      {badgeCount > 99 ? '99+' : badgeCount}
+                                    </motion.span>
+                                  )}
+                                </AnimatePresence>
+                              </Link>
+                            </motion.div>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </nav>
 
         {/* Bottom Subtle Account Chip */}
         {!sidebarCollapsed && (
           <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
             <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center gap-2 min-w-0">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
               <div className="min-w-0 leading-tight">
                 <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
                   {customer?.name || 'Customer'}
                 </div>
-                <div className="text-[9.5px] text-slate-400 truncate">B2B Portal Live</div>
+                <div className="text-[9.5px] text-slate-400 truncate">
+                  {PORTAL_BRAND_NAME} • Live
+                </div>
               </div>
             </div>
           </div>
         )}
-      </aside>
+      </motion.aside>
 
-      {/* Mobile / Tablet Slide-Out Drawer */}
+      {/* Collapsed Desktop Fixed Flyout / Tooltip (Never Clipped by Scroll) */}
+      <AnimatePresence>
+        {activeFlyout && (
+          <motion.div
+            key={activeFlyout.type === 'group' ? `fly-${activeFlyout.group.id}` : `tip-${activeFlyout.label}`}
+            initial={{ opacity: 0, x: -8, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -6, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: ACCORDION_EASE }}
+            onMouseEnter={clearCloseTimer}
+            onMouseLeave={scheduleCloseFlyout}
+            style={{ top: activeFlyout.top, left: activeFlyout.left - 12 }}
+            className="fixed z-[100] hidden pl-3 lg:block"
+          >
+            {activeFlyout.type === 'link' ? (
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-800 shadow-xl backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100">
+                <MiniIconBadge
+                  icon={activeFlyout.iconSpec.icon}
+                  toneClass={activeFlyout.iconSpec.toneClass}
+                  size="sm"
+                />
+                <span>{activeFlyout.label}</span>
+              </div>
+            ) : (
+              <div className="w-60 overflow-hidden rounded-2xl border border-slate-200/90 border-l-4 border-l-indigo-500 bg-white/95 py-2 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:border-l-indigo-400 dark:bg-slate-900/95">
+                <div className="mb-1 flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+                  <span className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                    {activeFlyout.group.label}
+                  </span>
+                  <MiniIconBadge
+                    icon={activeFlyout.group.icon}
+                    toneClass={activeFlyout.group.toneClass}
+                    size="sm"
+                  />
+                </div>
+                <div className="space-y-0.5 px-2 py-1">
+                  {activeFlyout.group.items.map((item) => {
+                    const active = isActive(item);
+                    const badgeCount = item.badgeKey ? navBadges[item.badgeKey] || 0 : 0;
+                    return (
+                      <Link
+                        key={item.id}
+                        to={item.path}
+                        onClick={() => handleItemNavigate(item)}
+                        className={`group/btn flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
+                          active
+                            ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <MiniIconBadge
+                            icon={item.icon}
+                            toneClass={item.toneClass}
+                            size="sm"
+                            active={active}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {badgeCount > 0 && (
+                          <span className="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-white">
+                            {badgeCount}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile / Tablet Slide-Out Drawer (always expanded) */}
       <AnimatePresence>
         {mobileSidebarOpen && (
           <div className="lg:hidden fixed inset-0 z-50 flex">
@@ -210,22 +600,16 @@ export default function CustomerPortalSidebar() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="relative z-10 w-[264px] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl"
+              className="relative z-10 w-[268px] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl"
             >
               <div className="h-14 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-100 dark:border-indigo-800 flex items-center justify-center shrink-0 overflow-hidden">
-                    {company?.logoUrl ? (
-                      <img src={company.logoUrl} alt={brandName} className="w-full h-full object-contain p-0.5" />
-                    ) : (
-                      <span className="font-black text-[11px] text-indigo-600 dark:text-indigo-300">
-                        {companyInitials}
-                      </span>
-                    )}
+                  <div className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Store className="w-4 h-4 stroke-[2.2]" />
                   </div>
                   <div className="min-w-0 leading-tight">
-                    <div className="font-black text-[12px] uppercase text-indigo-600 dark:text-indigo-400 truncate">
-                      {brandName}
+                    <div className="font-black text-[14px] uppercase bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 bg-clip-text text-transparent truncate">
+                      {PORTAL_BRAND_NAME}
                     </div>
                     <div className="text-[9.5px] text-slate-400 truncate">{customer?.name}</div>
                   </div>
@@ -241,41 +625,59 @@ export default function CustomerPortalSidebar() {
               </div>
 
               <nav className="flex-1 overflow-y-auto p-3 space-y-3">
-                {groupedItems.map(({ group, items }) => (
-                  <div key={group} className="space-y-0.5">
+                {dashboardItem && (
+                  <Link
+                    to={dashboardItem.path}
+                    onClick={() => handleItemNavigate(dashboardItem)}
+                    className={`group/btn w-full h-10 px-2.5 rounded-xl flex items-center gap-2.5 text-[12.5px] transition-colors ${
+                      dashActive
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+                    }`}
+                  >
+                    <MiniIconBadge
+                      icon={dashboardItem.icon}
+                      toneClass={dashboardItem.toneClass}
+                      size="sm"
+                      active={dashActive}
+                    />
+                    <span>{dashboardItem.label}</span>
+                  </Link>
+                )}
+
+                {groupedSections.map((group) => (
+                  <div key={group.id} className="space-y-0.5">
                     <div className="px-2.5 pb-1 text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                      {group}
+                      {group.label}
                     </div>
-                    {items.map((nav) => {
-                      const Icon = nav.icon;
+                    {group.items.map((nav) => {
                       const active = isActive(nav);
                       const badge = nav.badgeKey ? navBadges[nav.badgeKey] || 0 : 0;
                       return (
-                        <button
+                        <Link
                           key={nav.id}
-                          type="button"
-                          onClick={() => handleNav(nav)}
+                          to={nav.path}
+                          onClick={() => handleItemNavigate(nav)}
                           aria-current={active ? 'page' : undefined}
-                          className={`w-full h-9.5 px-2.5 rounded-xl flex items-center gap-2.5 text-[12.5px] transition-all cursor-pointer ${
+                          className={`group/btn w-full h-9.5 px-2.5 rounded-xl flex items-center gap-2.5 text-[12.5px] transition-colors ${
                             active
                               ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold'
                               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
                           }`}
                         >
-                          <Icon className="w-4 h-4 shrink-0" />
+                          <MiniIconBadge
+                            icon={nav.icon}
+                            toneClass={nav.toneClass}
+                            size="sm"
+                            active={active}
+                          />
                           <span className="truncate">{nav.label}</span>
                           {badge > 0 && (
-                            <span
-                              className={`ml-auto px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold ${
-                                active
-                                  ? 'bg-indigo-600 text-white'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                              }`}
-                            >
+                            <span className="ml-auto px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold bg-indigo-600 text-white">
                               {badge}
                             </span>
                           )}
-                        </button>
+                        </Link>
                       );
                     })}
                   </div>
@@ -299,6 +701,6 @@ export default function CustomerPortalSidebar() {
           </div>
         )}
       </AnimatePresence>
-    </>
+    </MotionConfig>
   );
 }

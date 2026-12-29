@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { fmtINR, fmtRoundOff } from '../constants/portalConstants';
+import { PORTAL_BRAND_NAME, fmtINR, fmtRoundOff } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
@@ -23,7 +23,6 @@ import { useCustomerPortal } from '../context/customerPortalContext';
  */
 export default function CustomerPortalModals() {
   const {
-    company,
     cartTotals,
     flyItems,
     setFlyItems,
@@ -85,7 +84,7 @@ export default function CustomerPortalModals() {
                   </h4>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
                     Are you sure you want to sign out of{' '}
-                    <strong>{company?.companyName || 'Storefront'}</strong>?
+                    <strong>{PORTAL_BRAND_NAME}</strong>?
                     {cartTotals.count > 0 && (
                       <span className="block mt-1 text-amber-700 dark:text-amber-400 font-semibold">
                         You have {cartTotals.count} unit(s) in your cart that will be cleared on logout.

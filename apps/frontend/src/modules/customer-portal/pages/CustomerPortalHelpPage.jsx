@@ -1,5 +1,6 @@
 import { HelpCircle, Phone, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PORTAL_BRAND_NAME } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
@@ -16,7 +17,7 @@ export default function CustomerPortalHelpPage() {
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           Need help with pricing, delivery dates, dispatch lots, or invoices? Contact{' '}
-          <strong>{company?.companyName || 'our sales team'}</strong> directly:
+          <strong>{PORTAL_BRAND_NAME} sales team</strong> directly:
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 flex items-center gap-2.5">

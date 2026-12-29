@@ -21,6 +21,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import {
+  PORTAL_BRAND_NAME,
   ORDER_STATUS_META,
   fmtINR,
   fmtCompactINR,
@@ -37,7 +38,6 @@ export default function CustomerPortalHeader() {
   const {
     account,
     customer,
-    company,
     customerInitials,
     isDark,
     toggleTheme,
@@ -270,8 +270,8 @@ export default function CustomerPortalHeader() {
           </h1>
           <p className="text-[10.5px] text-slate-400 dark:text-slate-500 truncate">
             {pageMeta.isDashboard
-              ? `${myOrders.length} orders • ${company?.companyName || 'Storefront'}`
-              : `${company?.companyName || 'Storefront'}${account?.username ? ` • @${account.username}` : ''}`}
+              ? `${myOrders.length} orders • ${PORTAL_BRAND_NAME}`
+              : `${PORTAL_BRAND_NAME}${account?.username ? ` • @${account.username}` : ''}`}
           </p>
         </div>
       </div>
@@ -293,8 +293,8 @@ export default function CustomerPortalHeader() {
           )}
         </button>
 
-        {/* Universal Search Bar with Ctrl+K (Desktop) */}
-        <div ref={universalSearchRef} className="relative hidden md:block w-52 lg:w-68 xl:w-80">
+        {/* Universal Search Bar — exact same width as ERP AppShell header (w-44 lg:w-64) */}
+        <div ref={universalSearchRef} className="relative hidden md:block w-44 lg:w-64">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             ref={searchInputRef}
@@ -313,7 +313,7 @@ export default function CustomerPortalHeader() {
             }}
             placeholder="Search anything..."
             aria-label="Universal search across your products, orders, invoices, and wishlist"
-            className="w-full h-9 pl-9 pr-14 rounded-lg bg-slate-100 hover:bg-slate-200/70 focus:bg-white dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:focus:bg-slate-950 text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 border border-transparent focus:border-indigo-400 outline-none transition-all"
+            className="w-full py-1.5 pl-9 pr-14 rounded-lg bg-slate-100 hover:bg-slate-200/70 focus:bg-white dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:focus:bg-slate-950 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 border border-transparent focus:border-indigo-400 outline-none transition-all"
           />
           {searchTerm ? (
             <button
@@ -349,43 +349,54 @@ export default function CustomerPortalHeader() {
           <Search className="w-[18px] h-[18px]" />
         </button>
 
-        {/* Compact + Add Order Pill */}
+        {/* Attractive Gradient + Add Order Pill */}
         {pageMeta.id !== 'add_order' && (
-          <button
+          <motion.button
+            whileHover={{ y: -1, scale: 1.02 }}
+            whileTap={{ scale: 0.96 }}
             type="button"
             onClick={() => navigateToView('add_order')}
-            className="hidden sm:inline-flex items-center gap-1.5 h-8.5 px-3 rounded-lg text-[12.5px] font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1.5 h-8.5 px-3.5 rounded-xl text-[12px] font-bold bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white shadow-sm shadow-indigo-500/25 hover:shadow-md hover:shadow-indigo-500/35 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <span className="w-4 h-4 rounded-md bg-white/20 flex items-center justify-center">
+              <Plus className="w-3 h-3 stroke-[2.6]" />
+            </span>
             <span>Add Order</span>
-          </button>
+          </motion.button>
         )}
 
-        {/* Compact Cart Pill + 3-Second "Added to Cart" Popup */}
+        {/* Attractive Rich Emerald Cart Pill + 3-Second "Added to Cart" Popup */}
         <div className="relative">
           <motion.button
             ref={headerCartRef}
             type="button"
             onClick={handleHeaderCartClick}
+            whileHover={{ y: -1, scale: 1.02 }}
+            whileTap={{ scale: 0.95 }}
             key={`hdr-cart-${cartTotals.count}`}
-            animate={cartTotals.count > 0 ? { scale: [1, 1.05, 1] } : {}}
-            transition={{ duration: 0.22 }}
-            className={`relative h-8.5 px-2.5 sm:px-3 rounded-lg border text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+            animate={cartTotals.count > 0 ? { scale: [1, 1.06, 1] } : {}}
+            transition={{ duration: 0.24 }}
+            className={`relative h-8.5 px-2.5 sm:px-3.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shadow-sm ${
               cartTotals.count > 0
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
+                ? 'bg-gradient-to-r from-[#064635] via-[#0B6A4F] to-emerald-600 hover:from-[#053A2C] hover:to-emerald-500 text-white shadow-emerald-700/25 hover:shadow-md hover:shadow-emerald-700/35'
+                : 'bg-emerald-50 hover:bg-emerald-100/90 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-[#064635] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80'
             }`}
             title="Open / Toggle Order Cart"
           >
-            <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xl:inline font-mono font-bold">
+            <ShoppingCart className="w-3.5 h-3.5 shrink-0 stroke-[2.3]" />
+            <span className="hidden xl:inline font-mono font-extrabold">
               {fmtCompactINR(cartTotals.estimatedTotal)}
             </span>
             <span className="hidden sm:inline xl:hidden">Cart</span>
             {cartTotals.count > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white font-mono font-black text-[9.5px] inline-flex items-center justify-center">
+              <motion.span
+                initial={{ scale: 0.5 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                className="min-w-[19px] h-[19px] px-1 rounded-full bg-amber-400 text-slate-900 font-mono font-black text-[9.5px] inline-flex items-center justify-center shadow-xs"
+              >
                 {cartTotals.count}
-              </span>
+              </motion.span>
             )}
           </motion.button>
 
@@ -584,7 +595,7 @@ export default function CustomerPortalHeader() {
                     {customer?.name || account?.username}
                   </p>
                   <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                    @{account?.username || 'customer'} • {company?.companyName || 'Storefront'}
+                    @{account?.username || 'customer'} • {PORTAL_BRAND_NAME}
                   </p>
                 </div>
                 <button

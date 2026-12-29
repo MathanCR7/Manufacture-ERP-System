@@ -9,6 +9,7 @@ import usePortalTheme from '../hooks/usePortalTheme';
 import { CustomerPortalContext } from './customerPortalContext';
 import {
   PORTAL_ROUTES,
+  PORTAL_BRAND_SHORT,
   VIEW_MODE_KEY,
   SIDEBAR_COLLAPSED_KEY,
   PAGE_META_BY_PATH,
@@ -790,7 +791,7 @@ export default function CustomerPortalProvider({ children }) {
     [wishlistIdSet.size, cartTotals.count, myOrders.length]
   );
 
-  const companyInitials = useMemo(() => getInitials(company?.companyName, 'VI'), [company?.companyName]);
+  const companyInitials = PORTAL_BRAND_SHORT;
   const customerInitials = useMemo(
     () => getInitials(liveCustomer?.name || account?.username, 'CU'),
     [liveCustomer?.name, account?.username]
