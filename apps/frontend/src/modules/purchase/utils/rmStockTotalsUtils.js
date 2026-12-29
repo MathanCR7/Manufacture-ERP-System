@@ -101,6 +101,41 @@ export function computeRmStockPageTotals(rows = []) {
 }
 
 /**
+ * Resolve FIFO-backed OUT STK Amount (Consumed, incl. tax) and Available Amount (Free stock, incl. tax),
+ * matching the Valuation popover breakdown on /rm/stock/in-out.
+ */
+export function resolveRmOutAndAvailableAmounts(mat) {
+  if (!mat) return { outAmount: 0, availableAmount: 0 };
+  const bd = mat.valuationBreakdown;
+
+  const curStock = Number(mat.currentStock || 0) || 0;
+  const wipStock = Number(mat.inProgressStock || 0) || 0;
+  const availStock =
+    mat.availableStock !== undefined && mat.availableStock !== null
+      ? Number(mat.availableStock || 0) || 0
+      : Math.max(0, curStock - wipStock);
+  const valIncl = Number(
+    mat.valueWithTax !== undefined && mat.valueWithTax !== null
+      ? mat.valueWithTax
+      : mat.valuation || 0
+  ) || 0;
+  const rateIncl = Number(mat.rateWithTax || mat.ratePerUnit || 0) || 0;
+  const outQty = Number(mat.periodOutQty || mat.lifetimeOut || 0) || 0;
+
+  const outAmount =
+    bd?.consumed?.total !== undefined && bd?.consumed?.total !== null
+      ? roundTo(bd.consumed.total, 2)
+      : roundTo(outQty * rateIncl, 2);
+
+  const availableAmount =
+    bd?.available?.total !== undefined && bd?.available?.total !== null
+      ? roundTo(bd.available.total, 2)
+      : roundTo(curStock > 0 ? valIncl * Math.min(1, availStock / curStock) : 0, 2);
+
+  return { outAmount, availableAmount };
+}
+
+/**
  * Compute page-wise totals for /rm/stock/in-out Material Summary and Date Matrix views.
  */
 export function computeRmInOutMaterialPageTotals(rows = []) {
@@ -112,6 +147,8 @@ export function computeRmInOutMaterialPageTotals(rows = []) {
     inQty: 0,
     outQty: 0,
     netQty: 0,
+    outAmount: 0,
+    availableAmount: 0,
     valuation: 0,
     wipMaterialCount: 0,
     rejectedCount: 0,
@@ -133,6 +170,7 @@ export function computeRmInOutMaterialPageTotals(rows = []) {
       mat.netMovement !== undefined && mat.netMovement !== null
         ? Number(mat.netMovement || 0)
         : inQty - outQty;
+    const { outAmount, availableAmount } = resolveRmOutAndAvailableAmounts(mat);
 
     acc.totalQty += totalQty;
     acc.availableQty += availableQty;
@@ -140,6 +178,8 @@ export function computeRmInOutMaterialPageTotals(rows = []) {
     acc.inQty += inQty;
     acc.outQty += outQty;
     acc.netQty += netQty;
+    acc.outAmount += outAmount;
+    acc.availableAmount += availableAmount;
     acc.valuation += Number(mat.valuation || 0) || 0;
 
     if (wipQty > 0) acc.wipMaterialCount += 1;
@@ -156,6 +196,8 @@ export function computeRmInOutMaterialPageTotals(rows = []) {
     inQty: roundTo(acc.inQty, 4),
     outQty: roundTo(acc.outQty, 4),
     netQty: roundTo(acc.netQty, 4),
+    outAmount: roundTo(acc.outAmount, 2),
+    availableAmount: roundTo(acc.availableAmount, 2),
     valuation: roundTo(acc.valuation, 2),
     wipMaterialCount: acc.wipMaterialCount,
     rejectedCount: acc.rejectedCount,

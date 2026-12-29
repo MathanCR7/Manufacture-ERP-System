@@ -98,6 +98,35 @@ export function resolveMatFactor(mat) {
 }
 
 /**
+ * Resolves FIFO-backed OUT STK Amount (Consumed, incl. tax) & Available Amount (Free stock, incl. tax)
+ * identically to the /rm/stock/in-out Valuation popover & table columns.
+ */
+export function resolveRmExportAmounts(mat) {
+  if (!mat) return { outAmount: 0, availableAmount: 0 };
+  const bd = mat.valuationBreakdown;
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+  const curStock = Number(mat.currentStock || 0) || 0;
+  const wipStock = Number(mat.inProgressStock || 0) || 0;
+  const availStock = mat.availableStock !== undefined && mat.availableStock !== null
+    ? Number(mat.availableStock || 0) || 0
+    : Math.max(0, curStock - wipStock);
+  const valIncl = Number(mat.valueWithTax !== undefined && mat.valueWithTax !== null ? mat.valueWithTax : (mat.valuation || 0)) || 0;
+  const rateIncl = Number(mat.rateWithTax || mat.ratePerUnit || 0) || 0;
+  const outQty = Number(mat.periodOutQty || mat.lifetimeOut || 0) || 0;
+
+  const outAmount = bd?.consumed?.total !== undefined && bd?.consumed?.total !== null
+    ? r2(bd.consumed.total)
+    : r2(outQty * rateIncl);
+
+  const availableAmount = bd?.available?.total !== undefined && bd?.available?.total !== null
+    ? r2(bd.available.total)
+    : r2(curStock > 0 ? valIncl * Math.min(1, availStock / curStock) : 0);
+
+  return { outAmount, availableAmount };
+}
+
+/**
  * Formats numeric quantity cleanly without dropping small fractional amounts (e.g. 0.3 Kg, 0.015 Kg).
  */
 export function formatNum(val, decimals = 3) {
@@ -322,7 +351,7 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
     ]
   });
 
-  const totalCols = 11 + Math.max(1, matrixDates.length);
+  const totalCols = 13 + Math.max(1, matrixDates.length);
   const now = new Date();
   const subtitle = `Manufacturing Inventory Matrix (Base & Alternate UOM Synchronized) • Period: ${(period || 'all').toUpperCase()} • Items: ${materials.length} • Dates: ${matrixDates.length} • Generated: ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`;
   addStandardHeaderBanners(wsMatrix, totalCols, 'RAW MATERIAL STOCK IN-OUT MOVEMENT MATRIX REPORT', subtitle);
@@ -340,6 +369,8 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
     { title: 'Available Stock\n(Base + Alt)', width: 17, align: 'right', hdrColor: COLORS.ACCENT_GREEN_HDR },
     { title: `IN STK\n(${String(period).toUpperCase()})`, width: 15, align: 'right', hdrColor: COLORS.IN_HDR },
     { title: `OUT STK\n(${String(period).toUpperCase()})`, width: 15, align: 'right', hdrColor: COLORS.OUT_HDR },
+    { title: 'OUT STK Amt\n(Incl. Tax ₹)', width: 16, align: 'right', hdrColor: COLORS.OUT_HDR },
+    { title: 'Available Amt\n(Incl. Tax ₹)', width: 16, align: 'right', hdrColor: COLORS.ACCENT_GREEN_HDR },
     { title: 'Total Valuation\n(Incl. Tax ₹)', width: 18, align: 'right', hdrColor: COLORS.TABLE_HEADER },
     { title: 'Latest Batch / PO', width: 24, align: 'left', hdrColor: COLORS.TABLE_HEADER }
   ];
@@ -356,7 +387,7 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
   });
 
   matrixDates.forEach((dateStr, dIdx) => {
-    const colNum = 12 + dIdx;
+    const colNum = 14 + dIdx;
     const cell = headerRow.getCell(colNum);
     cell.value = dateStr;
     cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.WHITE } };
@@ -372,6 +403,8 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
   let sumAvailableStock = 0;
   let sumPeriodIn = 0;
   let sumPeriodOut = 0;
+  let sumOutAmt = 0;
+  let sumAvailAmt = 0;
   let sumValuation = 0;
   let sumValuationWithoutTax = 0;
   const dateInSums = new Array(matrixDates.length).fill(0);
@@ -385,6 +418,7 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
     const free = mat.availableStock !== undefined ? Number(mat.availableStock) : Math.max(0, cur - wip);
     const pIn = Number(mat.periodInQty || 0);
     const pOut = Number(mat.periodOutQty || 0);
+    const { outAmount, availableAmount } = resolveRmExportAmounts(mat);
     const val = Number(mat.valuation !== undefined ? mat.valuation : (mat.valueWithTax || 0));
     const valWithoutTax = Number(mat.valueWithoutTax !== undefined ? mat.valueWithoutTax : val);
     const uomStr = cleanUOM(mat.uom);
@@ -398,6 +432,8 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
     sumAvailableStock += free;
     sumPeriodIn += pIn;
     sumPeriodOut += pOut;
+    sumOutAmt += outAmount;
+    sumAvailAmt += availableAmount;
     sumValuation += val;
     sumValuationWithoutTax += valWithoutTax;
 
@@ -460,7 +496,29 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
       cOut.font = { name: 'Segoe UI', size: 9, color: { argb: COLORS.MUTED_TEXT } };
     }
 
-    const cVal = row.getCell(10);
+    const cOutAmt = row.getCell(10);
+    cOutAmt.value = outAmount;
+    cOutAmt.numFmt = '₹#,##0.00';
+    cOutAmt.alignment = { vertical: 'middle', horizontal: 'right', wrapText: true };
+    if (outAmount > 0) {
+      cOutAmt.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.OUT_TEXT } };
+      cOutAmt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
+    } else {
+      cOutAmt.font = { name: 'Segoe UI', size: 9, color: { argb: COLORS.MUTED_TEXT } };
+    }
+
+    const cAvailAmt = row.getCell(11);
+    cAvailAmt.value = availableAmount;
+    cAvailAmt.numFmt = '₹#,##0.00';
+    cAvailAmt.alignment = { vertical: 'middle', horizontal: 'right', wrapText: true };
+    if (availableAmount > 0) {
+      cAvailAmt.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.IN_TEXT } };
+      cAvailAmt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.IN_FILL } };
+    } else {
+      cAvailAmt.font = { name: 'Segoe UI', size: 9, color: { argb: COLORS.MUTED_TEXT } };
+    }
+
+    const cVal = row.getCell(12);
     cVal.value = val;
     cVal.numFmt = '₹#,##0.00';
     cVal.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.TEXT_MAIN } };
@@ -470,13 +528,13 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
     const refParts = [];
     if (mat.poReferenceNo) refParts.push(`PO: ${mat.poReferenceNo}`);
     if (mat.lastIn?.batch) refParts.push(`Lot: ${mat.lastIn.batch}`);
-    const cRef = row.getCell(11);
+    const cRef = row.getCell(13);
     cRef.value = refParts.length > 0 ? refParts.join('\n') : '—';
     cRef.font = { name: 'Segoe UI', size: 8.5, color: { argb: 'FF334155' } };
     cRef.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
 
     matrixDates.forEach((dStr, dIdx) => {
-      const colNum = 12 + dIdx;
+      const colNum = 14 + dIdx;
       const cell = row.getCell(colNum);
       const cData = matrixData[mat.id]?.[dStr] || { inQty: 0, outQty: 0, wipQty: 0, wipProductionNos: [], transactions: [] };
       const hasIn = cData.inQty > 0;
@@ -589,17 +647,29 @@ function buildStockInOutMatrixSheet(workbook, sheetName, { materials = [], matri
   totRow.getCell(9).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
   totRow.getCell(9).alignment = { vertical: 'middle', horizontal: 'right' };
 
-  totRow.getCell(10).value = sumValuation;
+  totRow.getCell(10).value = Number(sumOutAmt.toFixed(2));
   totRow.getCell(10).numFmt = '₹#,##0.00';
-  totRow.getCell(10).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.NAVY_HEADER } };
+  totRow.getCell(10).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.OUT_TEXT } };
+  totRow.getCell(10).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
   totRow.getCell(10).alignment = { vertical: 'middle', horizontal: 'right' };
 
-  totRow.getCell(11).value = `Excl.Tax ₹${sumValuationWithoutTax.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-  totRow.getCell(11).font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: COLORS.MUTED_TEXT } };
-  totRow.getCell(11).alignment = { vertical: 'middle', horizontal: 'left' };
+  totRow.getCell(11).value = Number(sumAvailAmt.toFixed(2));
+  totRow.getCell(11).numFmt = '₹#,##0.00';
+  totRow.getCell(11).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.IN_TEXT } };
+  totRow.getCell(11).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.IN_FILL } };
+  totRow.getCell(11).alignment = { vertical: 'middle', horizontal: 'right' };
+
+  totRow.getCell(12).value = sumValuation;
+  totRow.getCell(12).numFmt = '₹#,##0.00';
+  totRow.getCell(12).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.NAVY_HEADER } };
+  totRow.getCell(12).alignment = { vertical: 'middle', horizontal: 'right' };
+
+  totRow.getCell(13).value = `Excl.Tax ₹${sumValuationWithoutTax.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  totRow.getCell(13).font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: COLORS.MUTED_TEXT } };
+  totRow.getCell(13).alignment = { vertical: 'middle', horizontal: 'left' };
 
   matrixDates.forEach((_, dIdx) => {
-    const c = totRow.getCell(12 + dIdx);
+    const c = totRow.getCell(14 + dIdx);
     const parts = [];
     if (dateInSums[dIdx] > 0) parts.push(`+${formatNum(dateInSums[dIdx], 3)} IN`);
     if (dateOutSums[dIdx] > 0) parts.push(`-${formatNum(dateOutSums[dIdx], 3)} OUT`);
@@ -637,7 +707,7 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
 
   const now = new Date();
   const subtitle = `Master RM Summary (Base + Alternate UOM & WIP Synced) • Period: ${(period || 'all').toUpperCase()} • Items: ${materials.length} • Generated: ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`;
-  addStandardHeaderBanners(ws, 18, 'RAW MATERIAL MASTER STOCK SUMMARY REPORT', subtitle);
+  addStandardHeaderBanners(ws, 20, 'RAW MATERIAL MASTER STOCK SUMMARY REPORT', subtitle);
 
   const headerRow = ws.getRow(5);
   headerRow.height = 30;
@@ -654,6 +724,8 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
     { title: 'Available Stock\n(Alt UOM)', width: 16, align: 'right', hdrColor: COLORS.ACCENT_GREEN_HDR },
     { title: `IN STK\n(${String(period).toUpperCase()})`, width: 14, align: 'right', hdrColor: COLORS.IN_HDR },
     { title: `OUT STK\n(${String(period).toUpperCase()})`, width: 14, align: 'right', hdrColor: COLORS.OUT_HDR },
+    { title: 'OUT STK Amt\n(Incl. Tax ₹)', width: 16, align: 'right', hdrColor: COLORS.OUT_HDR },
+    { title: 'Available Amt\n(Incl. Tax ₹)', width: 16, align: 'right', hdrColor: COLORS.ACCENT_GREEN_HDR },
     { title: 'Net Flow', width: 13, align: 'right', hdrColor: COLORS.TABLE_HEADER },
     { title: 'Std Rate (₹)', width: 14, align: 'right', hdrColor: COLORS.TABLE_HEADER },
     { title: 'Total Valuation (₹)', width: 18, align: 'right', hdrColor: COLORS.TABLE_HEADER },
@@ -678,6 +750,8 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
   let sumAvail = 0;
   let sumIn = 0;
   let sumOut = 0;
+  let sumOutAmt = 0;
+  let sumAvailAmt = 0;
   let sumVal = 0;
 
   materials.forEach((mat, mIdx) => {
@@ -687,6 +761,7 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
     const free = mat.availableStock !== undefined ? Number(mat.availableStock) : Math.max(0, cur - wip);
     const pIn = Number(mat.periodInQty || 0);
     const pOut = Number(mat.periodOutQty || 0);
+    const { outAmount, availableAmount } = resolveRmExportAmounts(mat);
     const net = pIn - pOut;
     const val = Number(mat.valuation !== undefined ? mat.valuation : (mat.valueWithTax || 0));
     const uomStr = cleanUOM(mat.uom);
@@ -700,6 +775,8 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
     sumAvail += free;
     sumIn += pIn;
     sumOut += pOut;
+    sumOutAmt += outAmount;
+    sumAvailAmt += availableAmount;
     sumVal += val;
 
     const isEven = mIdx % 2 === 0;
@@ -769,30 +846,52 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
       cOut.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
     }
 
-    const cNet = row.getCell(13);
+    const cOutAmt = row.getCell(13);
+    cOutAmt.value = outAmount;
+    cOutAmt.numFmt = '₹#,##0.00';
+    cOutAmt.alignment = { vertical: 'middle', horizontal: 'right' };
+    if (outAmount > 0) {
+      cOutAmt.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.OUT_TEXT } };
+      cOutAmt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
+    } else {
+      cOutAmt.font = { name: 'Segoe UI', size: 9, color: { argb: COLORS.MUTED_TEXT } };
+    }
+
+    const cAvailAmt = row.getCell(14);
+    cAvailAmt.value = availableAmount;
+    cAvailAmt.numFmt = '₹#,##0.00';
+    cAvailAmt.alignment = { vertical: 'middle', horizontal: 'right' };
+    if (availableAmount > 0) {
+      cAvailAmt.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.IN_TEXT } };
+      cAvailAmt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.IN_FILL } };
+    } else {
+      cAvailAmt.font = { name: 'Segoe UI', size: 9, color: { argb: COLORS.MUTED_TEXT } };
+    }
+
+    const cNet = row.getCell(15);
     cNet.value = net;
     cNet.numFmt = '+#,##0.###;-#,##0.###;0';
     cNet.alignment = { vertical: 'middle', horizontal: 'right' };
     if (net > 0) cNet.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.IN_TEXT } };
     else if (net < 0) cNet.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: COLORS.OUT_TEXT } };
 
-    row.getCell(14).value = Number(mat.ratePerUnit || 0);
-    row.getCell(14).numFmt = '₹#,##0.00';
-    row.getCell(14).alignment = { vertical: 'middle', horizontal: 'right' };
+    row.getCell(16).value = Number(mat.ratePerUnit || 0);
+    row.getCell(16).numFmt = '₹#,##0.00';
+    row.getCell(16).alignment = { vertical: 'middle', horizontal: 'right' };
 
-    const cVal = row.getCell(15);
+    const cVal = row.getCell(17);
     cVal.value = val;
     cVal.numFmt = '₹#,##0.00';
     cVal.font = { name: 'Segoe UI', size: 9.5, bold: true };
     cVal.alignment = { vertical: 'middle', horizontal: 'right' };
     cVal.note = buildValuationCellNote(mat, cur, val, uomStr);
 
-    row.getCell(16).value = mat.poReferenceNo || '—';
-    row.getCell(16).alignment = { vertical: 'middle', horizontal: 'center' };
-    row.getCell(17).value = mat.lastIn?.batch || mat.lastOut?.ref || '—';
-    row.getCell(17).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    row.getCell(18).value = mat.poReferenceNo || '—';
+    row.getCell(18).alignment = { vertical: 'middle', horizontal: 'center' };
+    row.getCell(19).value = mat.lastIn?.batch || mat.lastOut?.ref || '—';
+    row.getCell(19).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 
-    const cQc = row.getCell(18);
+    const cQc = row.getCell(20);
     cQc.value = mat.hasLabRejection ? `LAB REJECTED (${mat.labRejectedQty || 0})` : (wip > 0 ? 'QC PASSED • WIP ACTIVE' : 'QC PASSED');
     cQc.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: mat.hasLabRejection ? COLORS.OUT_TEXT : COLORS.IN_TEXT } };
     cQc.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
@@ -828,10 +927,22 @@ function buildMasterSummarySheet(workbook, sheetName, { materials = [], period =
     c.alignment = { vertical: 'middle', horizontal: 'right' };
   });
 
-  totRow.getCell(15).value = sumVal;
-  totRow.getCell(15).numFmt = '₹#,##0.00';
-  totRow.getCell(15).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.NAVY_HEADER } };
-  totRow.getCell(15).alignment = { vertical: 'middle', horizontal: 'right' };
+  totRow.getCell(13).value = Number(sumOutAmt.toFixed(2));
+  totRow.getCell(13).numFmt = '₹#,##0.00';
+  totRow.getCell(13).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.OUT_TEXT } };
+  totRow.getCell(13).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.OUT_FILL } };
+  totRow.getCell(13).alignment = { vertical: 'middle', horizontal: 'right' };
+
+  totRow.getCell(14).value = Number(sumAvailAmt.toFixed(2));
+  totRow.getCell(14).numFmt = '₹#,##0.00';
+  totRow.getCell(14).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.IN_TEXT } };
+  totRow.getCell(14).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.IN_FILL } };
+  totRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'right' };
+
+  totRow.getCell(17).value = sumVal;
+  totRow.getCell(17).numFmt = '₹#,##0.00';
+  totRow.getCell(17).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: COLORS.NAVY_HEADER } };
+  totRow.getCell(17).alignment = { vertical: 'middle', horizontal: 'right' };
 
   totRow.eachCell({ includeEmpty: true }, (c) => {
     c.border = BORDERS.totals;

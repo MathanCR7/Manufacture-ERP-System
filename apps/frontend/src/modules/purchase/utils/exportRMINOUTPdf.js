@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import {
   cleanUOM,
   resolveMatFactor,
+  resolveRmExportAmounts,
   formatNum,
   formatAltQty,
   formatBaseWithAlt,
@@ -296,20 +297,22 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
   const showIndividualDates = matrixDates.length > 0 && matrixDates.length <= 4;
 
   const baseCols = [
-    { title: 'RM Code', width: 19, align: 'center' },
-    { title: 'Material Name & Category', width: 45, align: 'left' },
-    { title: 'Base / Alt UOM', width: 22, align: 'center' },
-    { title: 'Total Stock\n(Base + Alt)', width: 27, align: 'right' },
-    { title: 'Floor WIP\n(Base + Alt)', width: 27, align: 'right', hdrBg: [180, 83, 9] },
-    { title: 'Available\n(Base + Alt)', width: 27, align: 'right', hdrBg: [4, 120, 87] },
-    { title: 'IN STK', width: 20, align: 'right', hdrBg: [6, 95, 70] },
-    { title: 'OUT STK', width: 20, align: 'right', hdrBg: [136, 19, 55] },
-    { title: 'Valuation (Rs.)', width: 24, align: 'right' }
+    { title: 'RM Code', width: 17, align: 'center' },
+    { title: 'Material Name & Category', width: 39, align: 'left' },
+    { title: 'Base / Alt UOM', width: 18, align: 'center' },
+    { title: 'Total Stock\n(Base + Alt)', width: 22, align: 'right' },
+    { title: 'Floor WIP\n(Base + Alt)', width: 22, align: 'right', hdrBg: [180, 83, 9] },
+    { title: 'Available\n(Base + Alt)', width: 22, align: 'right', hdrBg: [4, 120, 87] },
+    { title: 'IN STK', width: 16, align: 'right', hdrBg: [6, 95, 70] },
+    { title: 'OUT STK', width: 16, align: 'right', hdrBg: [136, 19, 55] },
+    { title: 'OUT STK Amt\n(Rs.)', width: 21, align: 'right', hdrBg: [136, 19, 55] },
+    { title: 'Avail Amt\n(Rs.)', width: 21, align: 'right', hdrBg: [4, 120, 87] },
+    { title: 'Valuation\n(Rs.)', width: 21, align: 'right' }
   ];
 
   const dateCols = showIndividualDates
-    ? matrixDates.map((d) => ({ title: d, width: Math.max(18, Math.floor(46 / matrixDates.length)), align: 'center', hdrBg: [51, 65, 85] }))
-    : [{ title: `Date Movements (${matrixDates.length} Dates)`, width: 46, align: 'left', hdrBg: [51, 65, 85] }];
+    ? matrixDates.map((d) => ({ title: d, width: Math.max(10, Math.floor(42 / matrixDates.length)), align: 'center', hdrBg: [51, 65, 85] }))
+    : [{ title: `Date Movements (${matrixDates.length} Dates)`, width: 42, align: 'left', hdrBg: [51, 65, 85] }];
 
   const columns = [...baseCols, ...dateCols];
 
@@ -318,6 +321,8 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
   let sumAvl = 0;
   let sumIn = 0;
   let sumOut = 0;
+  let sumOutAmt = 0;
+  let sumAvailAmt = 0;
   let sumVal = 0;
 
   const rows = materials.map((mat) => {
@@ -326,6 +331,7 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
     const free = mat.availableStock !== undefined ? Number(mat.availableStock) : Math.max(0, cur - wip);
     const pIn = Number(mat.periodInQty || 0);
     const pOut = Number(mat.periodOutQty || 0);
+    const { outAmount, availableAmount } = resolveRmExportAmounts(mat);
     const val = Number(mat.valuation !== undefined ? mat.valuation : (mat.valueWithTax || 0));
     const uomStr = cleanUOM(mat.uom);
     const factor = resolveMatFactor(mat);
@@ -338,6 +344,8 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
     sumAvl += free;
     sumIn += pIn;
     sumOut += pOut;
+    sumOutAmt += outAmount;
+    sumAvailAmt += availableAmount;
     sumVal += val;
 
     const baseCells = [
@@ -355,6 +363,12 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
       pOut > 0
         ? { text: `${formatNum(pOut, 3)} ${uomStr}`, bold: true, fill: PAL.outBg, color: PAL.outTxt }
         : { text: '0', color: PAL.muted },
+      outAmount > 0
+        ? { text: fmtMoney(outAmount), bold: true, fill: PAL.outBg, color: PAL.outTxt }
+        : { text: fmtMoney(0), color: PAL.muted },
+      availableAmount > 0
+        ? { text: fmtMoney(availableAmount), bold: true, fill: PAL.inBg, color: PAL.inTxt }
+        : { text: fmtMoney(0), color: PAL.muted },
       { text: fmtMoney(val), bold: true }
     ];
 
@@ -418,6 +432,8 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
     { text: formatNum(sumAvl, 3), color: PAL.inTxt },
     { text: formatNum(sumIn, 3), color: PAL.inTxt, fill: PAL.inBg },
     { text: formatNum(sumOut, 3), color: PAL.outTxt, fill: PAL.outBg },
+    { text: fmtMoney(sumOutAmt), color: PAL.outTxt, fill: PAL.outBg },
+    { text: fmtMoney(sumAvailAmt), color: PAL.inTxt, fill: PAL.inBg },
     { text: fmtMoney(sumVal) },
     ...dateCols.map(() => ({ text: '—' }))
   ];
@@ -427,21 +443,25 @@ function renderMatrixSection(doc, curY, { materials = [], matrixDates = [], matr
 
 function renderSummarySection(doc, curY, { materials = [], period = 'all', bannerTitle, bannerSub, companyName }) {
   const columns = [
-    { title: 'Code', width: 18, align: 'center' },
-    { title: 'Raw Material Name & Category', width: 46, align: 'left' },
-    { title: 'UOM Config', width: 22, align: 'center' },
-    { title: 'Total Stock\n(Base / Alt)', width: 28, align: 'right' },
-    { title: 'Floor WIP\n(Base / Alt)', width: 28, align: 'right', hdrBg: [180, 83, 9] },
-    { title: 'Available\n(Base / Alt)', width: 28, align: 'right', hdrBg: [4, 120, 87] },
-    { title: `IN / OUT\n(${String(period).toUpperCase()})`, width: 25, align: 'right', hdrBg: [6, 95, 70] },
-    { title: 'Rate & Valuation', width: 29, align: 'right' },
-    { title: 'Latest PO & Batch Lot', width: 32, align: 'left' },
-    { title: 'QC Status', width: 21, align: 'center' }
+    { title: 'Code', width: 16, align: 'center' },
+    { title: 'Raw Material Name & Category', width: 38, align: 'left' },
+    { title: 'UOM Config', width: 18, align: 'center' },
+    { title: 'Total Stock\n(Base / Alt)', width: 22, align: 'right' },
+    { title: 'Floor WIP\n(Base / Alt)', width: 22, align: 'right', hdrBg: [180, 83, 9] },
+    { title: 'Available\n(Base / Alt)', width: 22, align: 'right', hdrBg: [4, 120, 87] },
+    { title: `IN / OUT\n(${String(period).toUpperCase()})`, width: 21, align: 'right', hdrBg: [6, 95, 70] },
+    { title: 'OUT STK Amt\n(Rs.)', width: 21, align: 'right', hdrBg: [136, 19, 55] },
+    { title: 'Avail Amt\n(Rs.)', width: 21, align: 'right', hdrBg: [4, 120, 87] },
+    { title: 'Rate & Valuation', width: 26, align: 'right' },
+    { title: 'Latest PO & Batch Lot', width: 30, align: 'left' },
+    { title: 'QC Status', width: 20, align: 'center' }
   ];
 
   let sumTot = 0;
   let sumWip = 0;
   let sumAvl = 0;
+  let sumOutAmt = 0;
+  let sumAvailAmt = 0;
   let sumVal = 0;
 
   const rows = materials.map((mat) => {
@@ -450,6 +470,7 @@ function renderSummarySection(doc, curY, { materials = [], period = 'all', banne
     const free = mat.availableStock !== undefined ? Number(mat.availableStock) : Math.max(0, cur - wip);
     const pIn = Number(mat.periodInQty || 0);
     const pOut = Number(mat.periodOutQty || 0);
+    const { outAmount, availableAmount } = resolveRmExportAmounts(mat);
     const val = Number(mat.valuation !== undefined ? mat.valuation : (mat.valueWithTax || 0));
     const uomStr = cleanUOM(mat.uom);
     const factor = resolveMatFactor(mat);
@@ -460,6 +481,8 @@ function renderSummarySection(doc, curY, { materials = [], period = 'all', banne
     sumTot += cur;
     sumWip += wip;
     sumAvl += free;
+    sumOutAmt += outAmount;
+    sumAvailAmt += availableAmount;
     sumVal += val;
 
     return [
@@ -470,6 +493,8 @@ function renderSummarySection(doc, curY, { materials = [], period = 'all', banne
       wip > 0 ? { text: formatBaseWithAlt(wip, mat), bold: true, fill: PAL.wipBg, color: PAL.wipTxt } : { text: '0', color: PAL.muted },
       { text: formatBaseWithAlt(free, mat), bold: true, color: PAL.inTxt },
       { text: `IN: +${formatNum(pIn, 3)}\nOUT: -${formatNum(pOut, 3)}`, bold: true },
+      outAmount > 0 ? { text: fmtMoney(outAmount), bold: true, fill: PAL.outBg, color: PAL.outTxt } : { text: fmtMoney(0), color: PAL.muted },
+      availableAmount > 0 ? { text: fmtMoney(availableAmount), bold: true, fill: PAL.inBg, color: PAL.inTxt } : { text: fmtMoney(0), color: PAL.muted },
       { text: `@ ${fmtMoney(mat.ratePerUnit || 0)}\nVal: ${fmtMoney(val)}`, bold: true },
       { text: `PO: ${mat.poReferenceNo || '—'}\nLot: ${mat.lastIn?.batch || mat.lastOut?.ref || '—'}` },
       mat.hasLabRejection
@@ -486,6 +511,8 @@ function renderSummarySection(doc, curY, { materials = [], period = 'all', banne
     { text: formatNum(sumWip, 3), fill: PAL.wipBg, color: PAL.wipTxt },
     { text: formatNum(sumAvl, 3), color: PAL.inTxt },
     { text: '—' },
+    { text: fmtMoney(sumOutAmt), fill: PAL.outBg, color: PAL.outTxt },
+    { text: fmtMoney(sumAvailAmt), fill: PAL.inBg, color: PAL.inTxt },
     { text: fmtMoney(sumVal) },
     { text: '—' },
     { text: '—' }

@@ -10,6 +10,7 @@ import {
   computeRmTransactionStreamPageTotals,
   formatPageQty,
   formatFullINR,
+  resolveRmOutAndAvailableAmounts,
 } from '@/modules/purchase/utils/rmStockTotalsUtils';
 import {
   Package,
@@ -1443,7 +1444,7 @@ export default function RMINOUTStockPage() {
       if (prev === `${field}_asc`) return `${field}_desc`;
       if (prev === `${field}_desc`) return `${field}_asc`;
       // Default initial direction: numbers descending, strings ascending
-      const defaultDescFields = ['stock', 'wip', 'free', 'in', 'out', 'net', 'valuation', 'amount', 'rate', 'date'];
+      const defaultDescFields = ['stock', 'wip', 'free', 'in', 'out', 'outAmt', 'availAmt', 'net', 'valuation', 'amount', 'rate', 'date'];
       return defaultDescFields.includes(field) ? `${field}_desc` : `${field}_asc`;
     });
   };
@@ -1550,6 +1551,14 @@ export default function RMINOUTStockPage() {
       // Period Outward
       if (sortBy === 'out_desc') return Number(b.periodOutQty || 0) - Number(a.periodOutQty || 0);
       if (sortBy === 'out_asc') return Number(a.periodOutQty || 0) - Number(b.periodOutQty || 0);
+
+      // OUT STK Amount (Consumed, incl. tax)
+      if (sortBy === 'outAmt_desc') return resolveRmOutAndAvailableAmounts(b).outAmount - resolveRmOutAndAvailableAmounts(a).outAmount;
+      if (sortBy === 'outAmt_asc') return resolveRmOutAndAvailableAmounts(a).outAmount - resolveRmOutAndAvailableAmounts(b).outAmount;
+
+      // Available Amount (Free stock, incl. tax)
+      if (sortBy === 'availAmt_desc') return resolveRmOutAndAvailableAmounts(b).availableAmount - resolveRmOutAndAvailableAmounts(a).availableAmount;
+      if (sortBy === 'availAmt_asc') return resolveRmOutAndAvailableAmounts(a).availableAmount - resolveRmOutAndAvailableAmounts(b).availableAmount;
 
       // Net Movement
       if (sortBy === 'net_desc') return Number(b.netMovement || 0) - Number(a.netMovement || 0);
@@ -2187,6 +2196,8 @@ export default function RMINOUTStockPage() {
         'Available Stock (Free for Orders)': free,
         [`Period Inward IN (${period})`]: m.periodInQty || 0,
         [`Period Outward OUT (${period})`]: m.periodOutQty || 0,
+        'OUT STK Amount (₹)': resolveRmOutAndAvailableAmounts(m).outAmount,
+        'Available Amount (₹)': resolveRmOutAndAvailableAmounts(m).availableAmount,
         'Net Movement': m.netMovement || 0,
         'Standard Rate (₹/Unit)': rate,
         'Total Valuation (₹)': val,
@@ -2266,6 +2277,8 @@ export default function RMINOUTStockPage() {
         'WIP (In Progress)': wip,
         [`Period Inward IN (${period})`]: Number(m.periodInQty || 0),
         [`Period Outward OUT (${period})`]: Number(m.periodOutQty || 0),
+        'OUT STK Amount (₹)': resolveRmOutAndAvailableAmounts(m).outAmount,
+        'Available Amount (₹)': resolveRmOutAndAvailableAmounts(m).availableAmount,
         'Total Valuation (₹)': val
       };
 
@@ -3062,6 +3075,8 @@ export default function RMINOUTStockPage() {
               <option value="free_desc">Free Stock (High → Low)</option>
               <option value="in_desc">Period IN (High → Low)</option>
               <option value="out_desc">Period OUT (High → Low)</option>
+              <option value="outAmt_desc">OUT STK Amt (High → Low)</option>
+              <option value="availAmt_desc">Available Amt (High → Low)</option>
               <option value="net_desc">Net Movement (+ to -)</option>
               <option value="valuation_desc">Valuation (High → Low)</option>
               <option value="rate_desc">Standard Rate (High → Low)</option>
@@ -3304,6 +3319,32 @@ export default function RMINOUTStockPage() {
                     </button>
                   </TableHead>
 
+                  {/* 6b. OUT STK Amount Header (Red) */}
+                  <TableHead className="sticky top-0 bg-slate-100 dark:bg-black text-right w-[86px] min-w-[86px] border-b border-slate-200 dark:border-neutral-800 px-1.5 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSort('outAmt')}
+                      className="group inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400 hover:text-rose-400 transition-colors cursor-pointer select-none ml-auto text-[10px] leading-tight text-right"
+                      title="Sort by OUT STK Amount (Consumed, incl. tax)"
+                    >
+                      <span>OUT STK Amt (₹)</span>
+                      {renderSortIndicator('outAmt')}
+                    </button>
+                  </TableHead>
+
+                  {/* 6c. Available Amount Header (Green) */}
+                  <TableHead className="sticky top-0 bg-slate-100 dark:bg-black text-right w-[86px] min-w-[86px] border-b border-slate-200 dark:border-neutral-800 px-1.5 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSort('availAmt')}
+                      className="group inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-400 transition-colors cursor-pointer select-none ml-auto text-[10px] leading-tight text-right"
+                      title="Sort by Available Stock Amount (Free stock, incl. tax)"
+                    >
+                      <span>AVL Amt (₹)</span>
+                      {renderSortIndicator('availAmt')}
+                    </button>
+                  </TableHead>
+
                   {/* 7. Net Flow Header */}
                   <TableHead className="sticky top-0 bg-slate-100 dark:bg-black text-right w-[70px] min-w-[70px] border-b border-slate-200 dark:border-neutral-800 px-1.5 py-1.5">
                     <button
@@ -3353,14 +3394,14 @@ export default function RMINOUTStockPage() {
                 {isAnyLoading ? (
                   Array.from({ length: 6 }).map((_, idx) => (
                     <TableRow key={idx}>
-                      <TableCell colSpan={11} className="py-3">
+                      <TableCell colSpan={13} className="py-3">
                         <Skeleton className="h-5 w-full rounded-md" />
                       </TableCell>
                     </TableRow>
                   ))
                 ) : paginatedMaterials.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-slate-400">
+                    <TableCell colSpan={13} className="py-10 text-center text-slate-400">
                       <div className="flex flex-col items-center justify-center space-y-1.5">
                         <Package className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -3556,6 +3597,28 @@ export default function RMINOUTStockPage() {
                             )}
                           </TableCell>
 
+                          {/* 6b. OUT STK Amount (Red) */}
+                          <TableCell
+                            className={`text-right ${pyClass} font-mono font-bold text-rose-600 dark:text-rose-400 cursor-pointer hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors select-none`}
+                            onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
+                            onMouseLeave={handleValuationMouseLeave}
+                            onClick={(e) => handleValuationClick(e, mat)}
+                            title="FIFO Consumed / OUT STK Amount (incl. tax)"
+                          >
+                            ₹{resolveRmOutAndAvailableAmounts(mat).outAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          </TableCell>
+
+                          {/* 6c. Available Amount (Green) */}
+                          <TableCell
+                            className={`text-right ${pyClass} font-mono font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition-colors select-none`}
+                            onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
+                            onMouseLeave={handleValuationMouseLeave}
+                            onClick={(e) => handleValuationClick(e, mat)}
+                            title="FIFO Free Available Stock Amount (incl. tax)"
+                          >
+                            ₹{resolveRmOutAndAvailableAmounts(mat).availableAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          </TableCell>
+
                           {/* 7. Net Movement */}
                           <TableCell className={`text-right ${pyClass} font-mono`}>
                             <span className={`inline-block px-1.5 py-0.2 rounded-sm font-semibold text-[11px] ${
@@ -3629,7 +3692,7 @@ export default function RMINOUTStockPage() {
                         {/* Inline Expandable Date-Wise Sub-Table */}
                         {isExpanded && (
                           <TableRow className="bg-slate-50/50 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800">
-                            <TableCell colSpan={11} className="p-2.5 sm:p-3">
+                            <TableCell colSpan={13} className="p-2.5 sm:p-3">
                               <div className="space-y-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 shadow-inner">
                                 <div className="flex items-center justify-between flex-wrap gap-2">
                                   <div className="flex items-center gap-2 flex-wrap">
@@ -3886,6 +3949,12 @@ export default function RMINOUTStockPage() {
                     <td className="py-1.5 px-1.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400">
                       -{formatPageQty(materialPageTotals.outQty)}
                     </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400">
+                      {formatFullINR(materialPageTotals.outAmount, 0)}
+                    </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      {formatFullINR(materialPageTotals.availableAmount, 0)}
+                    </td>
                     <td className={`py-1.5 px-1.5 text-right font-mono font-bold ${materialPageTotals.netQty >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
                       {materialPageTotals.netQty > 0 ? '+' : ''}{formatPageQty(materialPageTotals.netQty)}
                     </td>
@@ -4041,6 +4110,18 @@ export default function RMINOUTStockPage() {
                         <span className="text-[9px] text-rose-700 dark:text-rose-400 font-semibold block">Period OUT</span>
                         <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
                           {outQty > 0 ? `-${outQty.toLocaleString('en-IN', { maximumFractionDigits: 1 })}` : '0'}
+                        </span>
+                      </div>
+                      <div className="p-1 rounded-lg bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800/50">
+                        <span className="text-[9px] text-rose-700 dark:text-rose-400 font-semibold block">OUT Amt</span>
+                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                          ₹{resolveRmOutAndAvailableAmounts(mat).outAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </span>
+                      </div>
+                      <div className="p-1 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50">
+                        <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold block">AVL Amt</span>
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          ₹{resolveRmOutAndAvailableAmounts(mat).availableAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                         </span>
                       </div>
                       <div className="p-1 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-700/50">
@@ -4527,6 +4608,38 @@ export default function RMINOUTStockPage() {
                         </button>
                       </TableHead>
 
+                      {/* 9b. OUT STK Amount (Red, Pinned Top) */}
+                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[86px] min-w-[86px] max-w-[86px] font-bold text-rose-600 dark:text-rose-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('outAmt')}
+                          className="group inline-flex items-center gap-0.5 font-bold text-rose-600 dark:text-rose-400 hover:text-rose-400 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight text-right"
+                          title="Sort by OUT STK Amount (Consumed, incl. tax)"
+                        >
+                          <span className="flex flex-col items-end leading-[1.1]">
+                            <span>OUT STK Amt</span>
+                            <span className="text-[8px] font-medium opacity-80 whitespace-nowrap">(₹)</span>
+                          </span>
+                          {renderSortIndicator('outAmt')}
+                        </button>
+                      </TableHead>
+
+                      {/* 9c. Available Amount (Green, Pinned Top) */}
+                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[86px] min-w-[86px] max-w-[86px] font-bold text-emerald-600 dark:text-emerald-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('availAmt')}
+                          className="group inline-flex items-center gap-0.5 font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-400 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight text-right"
+                          title="Sort by Available Stock Amount (Free stock, incl. tax)"
+                        >
+                          <span className="flex flex-col items-end leading-[1.1]">
+                            <span>AVL Amt</span>
+                            <span className="text-[8px] font-medium opacity-80 whitespace-nowrap">(₹)</span>
+                          </span>
+                          {renderSortIndicator('availAmt')}
+                        </button>
+                      </TableHead>
+
                       {/* 10. Total Valuation (Pinned Top) */}
                       <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[78px] min-w-[78px] max-w-[78px] font-semibold text-slate-800 dark:text-white border-r border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
@@ -4563,14 +4676,14 @@ export default function RMINOUTStockPage() {
                     {isAnyLoading ? (
                       Array.from({ length: 6 }).map((_, idx) => (
                         <TableRow key={idx}>
-                          <TableCell colSpan={10 + Math.max(1, matrixDates.length)} className="py-4">
+                          <TableCell colSpan={12 + Math.max(1, matrixDates.length)} className="py-4">
                             <Skeleton className="h-6 w-full rounded-md" />
                           </TableCell>
                         </TableRow>
                       ))
                     ) : paginatedMaterials.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={10 + Math.max(1, matrixDates.length)} className="py-12 text-center text-slate-400">
+                        <TableCell colSpan={12 + Math.max(1, matrixDates.length)} className="py-12 text-center text-slate-400">
                           <div className="flex flex-col items-center justify-center space-y-2">
                             <Package className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                             <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -4690,6 +4803,28 @@ export default function RMINOUTStockPage() {
                                 ) : '0'}
                               </div>
                               {renderAltUomSub(mat.periodOutQty, mat, 'text-rose-600/80 dark:text-rose-400/80', true)}
+                            </TableCell>
+
+                            {/* 9b. OUT STK Amount (Red) */}
+                            <TableCell
+                              className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1 px-1 w-[86px] min-w-[86px] max-w-[86px] text-[10.5px] cursor-pointer hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors select-none"
+                              onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
+                              onMouseLeave={handleValuationMouseLeave}
+                              onClick={(e) => handleValuationClick(e, mat)}
+                              title="FIFO Consumed / OUT STK Amount (incl. tax)"
+                            >
+                              ₹{resolveRmOutAndAvailableAmounts(mat).outAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                            </TableCell>
+
+                            {/* 9c. Available Amount (Green) */}
+                            <TableCell
+                              className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1 px-1 w-[86px] min-w-[86px] max-w-[86px] text-[10.5px] cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition-colors select-none"
+                              onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
+                              onMouseLeave={handleValuationMouseLeave}
+                              onClick={(e) => handleValuationClick(e, mat)}
+                              title="FIFO Free Available Stock Amount (incl. tax)"
+                            >
+                              ₹{resolveRmOutAndAvailableAmounts(mat).availableAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                             </TableCell>
 
                             <TableCell
@@ -4815,6 +4950,12 @@ export default function RMINOUTStockPage() {
                         </td>
                         <td className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1.5 px-1">
                           -{formatPageQty(materialPageTotals.outQty)}
+                        </td>
+                        <td className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1.5 px-1">
+                          {formatFullINR(materialPageTotals.outAmount, 0)}
+                        </td>
+                        <td className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1.5 px-1">
+                          {formatFullINR(materialPageTotals.availableAmount, 0)}
                         </td>
                         <td className="text-right font-mono font-black text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700 py-1.5 px-1">
                           {formatFullINR(materialPageTotals.valuation, 0)}
@@ -4964,8 +5105,16 @@ export default function RMINOUTStockPage() {
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] text-slate-500">
-                            Valuation: <strong className="font-semibold text-slate-700 dark:text-slate-300">₹{val.toLocaleString('en-IN')}</strong>
+                          <div className="flex items-center gap-3 flex-wrap text-[10px] text-slate-500">
+                            <span>
+                              OUT Amt: <strong className="font-mono font-bold text-rose-600 dark:text-rose-400">₹{resolveRmOutAndAvailableAmounts(mat).outAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                            </span>
+                            <span>
+                              AVL Amt: <strong className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹{resolveRmOutAndAvailableAmounts(mat).availableAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                            </span>
+                            <span>
+                              Valuation: <strong className="font-semibold text-slate-700 dark:text-slate-300">₹{val.toLocaleString('en-IN')}</strong>
+                            </span>
                           </div>
                         </div>
 
