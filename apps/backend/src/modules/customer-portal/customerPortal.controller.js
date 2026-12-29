@@ -237,6 +237,12 @@ function buildBillingBreakdown(record = {}, items = null) {
  * Strips internal ERP IDs, SO/INV/QT numbers, and confidential stock quantities
  * before returning an order payload to the customer storefront.
  */
+const INTERNAL_DOC_REF_RE = /\b(?:SO|INV|QT|PO|CO|SMP|PL)[-\s_#]*\d{4,}\b/gi;
+const scrubInternalDocRefs = (text) => {
+  if (!text) return '';
+  return String(text).replace(INTERNAL_DOC_REF_RE, '').replace(/\s{2,}/g, ' ').trim();
+};
+
 function sanitizeOrderForCustomer(ord, opts = {}) {
   if (!ord) return ord;
   const meta = ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
@@ -289,9 +295,9 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
     lrNo: ord.lrNo || null,
     ewayBillNo: ord.ewayBillNo || null,
     allocatedLotNo: ord.allocatedLotNo || null,
-    adminQuotationNote: ord.adminQuotationNote || '',
+    adminQuotationNote: scrubInternalDocRefs(ord.adminQuotationNote),
     paymentChannel: ord.paymentChannel || null,
-    paymentReference: ord.paymentReference || null,
+    paymentReference: isErp ? null : (scrubInternalDocRefs(ord.paymentReference) || null),
     createdAt: ord.createdAt,
     updatedAt: ord.updatedAt,
     orderReceivedAt: ord.orderReceivedAt || null,
@@ -321,7 +327,13 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
     billingBreakdown,
     // Internal SO/INV/QT numbers are NEVER exposed to customers
     documentHistory: [],
-    statusHistory: Array.isArray(ord.statusHistory) ? ord.statusHistory : []
+    statusHistory: Array.isArray(ord.statusHistory)
+      ? ord.statusHistory.map((ev) => ({
+          ...ev,
+          label: scrubInternalDocRefs(ev.label),
+          detail: scrubInternalDocRefs(ev.detail)
+        }))
+      : []
   };
 }
 
