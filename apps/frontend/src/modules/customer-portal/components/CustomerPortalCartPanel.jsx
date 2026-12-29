@@ -5,7 +5,6 @@ import {
   X,
   AlertTriangle,
   Trash2,
-  Truck,
   Lock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -212,13 +211,6 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
                 placeholder="Packing or unloading instructions..."
                 className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
-            </div>
-
-            <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10px] text-emerald-900 dark:text-emerald-200 flex items-start gap-1.5 leading-snug">
-              <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                Package &amp; Delivery charges (18% IGST) are auto-calculated on your order. Delivery date &amp; mode are confirmed by our team.
-              </span>
             </div>
           </div>
         )}
