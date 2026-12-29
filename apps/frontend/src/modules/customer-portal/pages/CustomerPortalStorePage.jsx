@@ -30,14 +30,6 @@ const fmtCompactINR = (v) => {
   return Number.isInteger(n) ? `₹${n.toLocaleString('en-IN')}` : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
-const DELIVERY_MODES = [
-  'Road Transport',
-  'Rail Cargo',
-  'Air Cargo',
-  'Express Courier',
-  'Customer Self-Pickup'
-];
-
 const PAYMENT_UNLOCKED_STATUSES = [
   'ORDER_RECEIVED',
   'WAITING_FOR_DISPATCH',
@@ -287,15 +279,11 @@ export default function CustomerPortalStorePage() {
 
   const isCartOpenOnScreen = (activeView === 'catalog' && isDesktop && !cartCollapsed) || mobileCartOpen;
 
-  // Order metadata fields
+  // Order metadata fields (delivery date & mode of delivery are set by ERP after order review)
   const [deliveryAddress, setDeliveryAddress] = useState(customer?.address || '');
   const [billToAddress, setBillToAddress] = useState(customer?.address || '');
-  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState(() => {
-    const d = new Date(Date.now() + 2 * 86400000);
-    return d.toISOString().slice(0, 10);
-  });
-  const [deliveryMode, setDeliveryMode] = useState('Road Transport');
   const [customerNote, setCustomerNote] = useState('');
+  const [orderTypeFilter, setOrderTypeFilter] = useState('ALL'); // 'ALL' | 'PORTAL' | 'SALES_ORDER' | 'INVOICE' | 'QUOTATION'
 
   // Add-to-cart flying animation + 3-second Zepto-style "Added to Cart" popup
   const headerCartRef = useRef(null);
@@ -664,8 +652,6 @@ export default function CustomerPortalStorePage() {
         orderType: requestedType,
         deliveryAddress,
         billToAddress: showBillTo ? (billToAddress || deliveryAddress) : deliveryAddress,
-        requestedDeliveryDate: requestedDeliveryDate || null,
-        deliveryMode,
         customerNote
       }),
     onSuccess: (res, requestedType) => {
@@ -679,7 +665,7 @@ export default function CustomerPortalStorePage() {
       Swal.fire({
         icon: 'success',
         title: requestedType === 'QUOTATION' ? 'Quotation Request Placed!' : 'Sales Order Placed!',
-        text: `Order ${res.data.orderNumber} is now Order Placed. Our team will confirm packing, delivery charges & delivery schedule.`,
+        text: `Order ${res.data.orderNumber} is now Order Placed. Our team will confirm packing, delivery charges, delivery date & mode of delivery.`,
         timer: 2800,
         showConfirmButton: false
       });
@@ -790,7 +776,7 @@ export default function CustomerPortalStorePage() {
     }
     setDecisionAlert({
       title: requestedType === 'QUOTATION' ? 'Submit B2B Quotation Request?' : 'Place B2B Sales Order?',
-      message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, est. ${fmtINR(cartTotals.estimatedTotal)}) via ${deliveryMode} for delivery on ${requestedDeliveryDate || 'earliest date'}? Packing & delivery charges will be confirmed by our team.`,
+      message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, est. ${fmtINR(cartTotals.estimatedTotal)})? Packing charges, delivery charges, delivery date & mode of delivery will be confirmed by our team.`,
       confirmLabel: requestedType === 'QUOTATION' ? 'Submit Quotation Request' : 'Place Sales Order',
       tone: 'emerald',
       onConfirm: () => submitCartMut.mutate(requestedType)
@@ -814,8 +800,31 @@ export default function CustomerPortalStorePage() {
   };
 
   const pendingActionCount = myOrders.filter(
-    (o) => o.status === 'QUOTATION_SENT' || (PAYMENT_UNLOCKED_STATUSES.includes(o.status) && !['PAID', 'SUCCESS'].includes(o.paymentStatus))
+    (o) => o.source !== 'ERP' && (o.status === 'QUOTATION_SENT' || (PAYMENT_UNLOCKED_STATUSES.includes(o.status) && !['PAID', 'SUCCESS'].includes(o.paymentStatus)))
   ).length;
+
+  const orderFilterCounts = useMemo(() => {
+    const counts = { ALL: myOrders.length, PORTAL: 0, SALES_ORDER: 0, INVOICE: 0, QUOTATION: 0 };
+    myOrders.forEach((o) => {
+      if (o.source !== 'ERP') counts.PORTAL += 1;
+      const dt = String(o.erpDocumentType || '').toLowerCase();
+      if (dt === 'sales order') counts.SALES_ORDER += 1;
+      else if (dt === 'invoice') counts.INVOICE += 1;
+      else if (dt === 'quotation' || (o.source !== 'ERP' && o.orderType === 'QUOTATION')) counts.QUOTATION += 1;
+    });
+    return counts;
+  }, [myOrders]);
+
+  const filteredMyOrders = useMemo(() => {
+    if (orderTypeFilter === 'ALL') return myOrders;
+    if (orderTypeFilter === 'PORTAL') return myOrders.filter((o) => o.source !== 'ERP');
+    if (orderTypeFilter === 'SALES_ORDER') return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'sales order');
+    if (orderTypeFilter === 'INVOICE') return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'invoice');
+    if (orderTypeFilter === 'QUOTATION') {
+      return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'quotation' || (o.source !== 'ERP' && o.orderType === 'QUOTATION'));
+    }
+    return myOrders;
+  }, [myOrders, orderTypeFilter]);
 
   const hasFilters = categoryId !== 'ALL' || subcategoryId !== 'ALL' || quickFilter !== 'all' || searchTerm || minPrice || maxPrice;
 
@@ -969,30 +978,6 @@ export default function CustomerPortalStorePage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Delivery Date</Label>
-                <Input
-                  type="date"
-                  value={requestedDeliveryDate}
-                  onChange={(e) => setRequestedDeliveryDate(e.target.value)}
-                  className="h-9 text-[11px] font-mono mt-1 rounded-xl px-2.5 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                />
-              </div>
-              <div>
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode of Delivery</Label>
-                <SearchableSelect
-                  value={deliveryMode}
-                  onChange={(e) => setDeliveryMode(e.target.value)}
-                  className="w-full h-9 px-2 text-[11px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 mt-1"
-                >
-                  {DELIVERY_MODES.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </SearchableSelect>
-              </div>
-            </div>
-
             <div>
               <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Order / Packing Notes</Label>
               <Input
@@ -1001,6 +986,11 @@ export default function CustomerPortalStorePage() {
                 placeholder="Packing or unloading instructions..."
                 className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
+            </div>
+
+            <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10px] text-emerald-900 dark:text-emerald-200 flex items-start gap-1.5 leading-snug">
+              <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <span>Delivery date and mode of delivery are scheduled and confirmed by our team after order review.</span>
             </div>
           </div>
         )}
@@ -2093,23 +2083,64 @@ export default function CustomerPortalStorePage() {
             </span>
           </div>
 
+          {/* Order Filter Pills with Live Counts */}
+          {!ordersLoading && myOrders.length > 0 && (
+            <div className="flex items-center flex-wrap gap-1.5">
+              {[
+                { id: 'ALL', label: 'All Orders', count: orderFilterCounts.ALL },
+                { id: 'PORTAL', label: 'Store Orders', count: orderFilterCounts.PORTAL },
+                { id: 'SALES_ORDER', label: 'Sales Orders', count: orderFilterCounts.SALES_ORDER },
+                { id: 'INVOICE', label: 'Tax Invoices', count: orderFilterCounts.INVOICE },
+                { id: 'QUOTATION', label: 'Quotations', count: orderFilterCounts.QUOTATION }
+              ].map((tab) => {
+                const active = orderTypeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setOrderTypeFilter(tab.id)}
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {ordersLoading ? (
             <div className="p-10 text-center text-slate-400 text-xs">Loading your orders...</div>
-          ) : myOrders.length === 0 ? (
+          ) : filteredMyOrders.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
               <ShoppingBag className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="font-bold text-xs text-slate-600 dark:text-slate-300">No orders placed yet</p>
-              <Button size="sm" onClick={() => setActiveView('catalog')} className="h-7.5 text-[11px] bg-[#064635] text-white">Order Products</Button>
+              <p className="font-bold text-xs text-slate-600 dark:text-slate-300">
+                {myOrders.length === 0 ? 'No orders placed yet' : 'No orders match this filter'}
+              </p>
+              {myOrders.length === 0 ? (
+                <Button size="sm" onClick={() => setActiveView('catalog')} className="h-7.5 text-[11px] bg-[#064635] text-white">Order Products</Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setOrderTypeFilter('ALL')} className="h-7.5 text-[11px]">Show All Orders</Button>
+              )}
             </div>
           ) : (
             <div className="space-y-2.5">
-              {myOrders.map((order) => {
+              {filteredMyOrders.map((order) => {
                 const st = ORDER_STATUS_META[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
                 const isPaid = ['PAID', 'SUCCESS'].includes(order.paymentStatus);
                 const statusLabel = (order.status === 'SALES_ORDER_RAISED' && isPaid) ? 'Order Received' : st.label;
-                const canPay = PAYMENT_UNLOCKED_STATUSES.includes(order.status) && Boolean(order.erpSalesOrderId) && !isPaid;
+                const isErp = order.source === 'ERP';
+                const canPay = !isErp && PAYMENT_UNLOCKED_STATUSES.includes(order.status) && Boolean(order.erpSalesOrderId) && !isPaid;
                 const stockByProd = new Map(((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s]));
-                const hasDispatchDetails = Boolean(order.expectedDeliveryDate || order.requestedDeliveryDate || order.deliveryMode || order.transporterName || order.vehicleNo || order.lrNo || order.allocatedLotNo);
+                const displayDeliveryDate = order.expectedDeliveryDate || order.requestedDeliveryDate;
+                const docTrail = Array.isArray(order.documentHistory) ? order.documentHistory : [];
+                const statusEvents = Array.isArray(order.statusHistory) ? order.statusHistory : [];
 
                 return (
                   <div key={order.id} className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-2xs space-y-2.5">
@@ -2117,8 +2148,14 @@ export default function CustomerPortalStorePage() {
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-400">{order.orderNumber}</span>
-                          <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
-                            {order.orderType === 'QUOTATION' ? 'Quotation Request' : 'B2B Sale Order'}
+                          <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                            isErp && String(order.erpDocumentType || '').toLowerCase() === 'invoice'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                              : isErp
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}>
+                            {isErp ? `ERP ${order.erpDocumentType}` : (order.orderType === 'QUOTATION' ? 'Quotation Request' : 'Store Order')}
                           </span>
                           <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-bold border ${st.cls}`}>{statusLabel}</span>
                           {order.erpInvoiceId && order.status !== 'INVOICED' && (
@@ -2133,7 +2170,8 @@ export default function CustomerPortalStorePage() {
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                          Placed {new Date(order.createdAt).toLocaleString('en-IN')}
+                          {isErp ? 'Recorded ' : 'Placed '}{new Date(order.createdAt).toLocaleString('en-IN')}
+                          {order.erpStatus ? ` • ERP: ${order.erpStatus}` : ''}
                           {order.paymentChannel ? ` • Paid via ${order.paymentChannel}` : ''}
                           {order.paymentReference ? ` (Ref: ${order.paymentReference})` : ''}
                         </p>
@@ -2145,39 +2183,77 @@ export default function CustomerPortalStorePage() {
                       </div>
                     </div>
 
+                    {/* Linked Document History Trail (e.g. QT -> SO -> INV) */}
+                    {docTrail.length > 1 && (
+                      <div className="flex items-center flex-wrap gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-[10px]">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 mr-1 uppercase text-[9px] tracking-wider">History:</span>
+                        {docTrail.map((doc, dIdx) => (
+                          <span key={doc.id || doc.referenceNo} className="inline-flex items-center gap-1">
+                            {dIdx > 0 && <ChevronRight className="w-3 h-3 text-slate-400" />}
+                            <span className={`px-2 py-0.5 rounded-md font-mono font-bold border ${
+                              doc.referenceNo === order.orderNumber
+                                ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-700'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}>
+                              {doc.type}: {doc.referenceNo}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     <OrderLifecycleTimeline order={order} />
 
-                    {hasDispatchDetails && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
+                    {/* Delivery Date & Dispatch Details (always visible on every order) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Calendar className="w-2.5 h-2.5" /> Delivery Date</span>
+                        <strong className="font-mono">
+                          {displayDeliveryDate
+                            ? new Date(displayDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                            : 'Scheduled by ERP'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Truck className="w-2.5 h-2.5" /> Mode of Delivery</span>
+                        <strong>{order.deliveryMode || 'Assigned by ERP'}</strong>
+                      </div>
+                      {(order.transporterName || order.vehicleNo) && (
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Calendar className="w-2.5 h-2.5" /> Delivery Date</span>
+                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">Transporter / Vehicle</span>
+                          <strong className="font-mono">{[order.transporterName, order.vehicleNo].filter(Boolean).join(' • ')}</strong>
+                        </div>
+                      )}
+                      {(order.lrNo || order.allocatedLotNo || order.ewayBillNo) && (
+                        <div>
+                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">LR / Lot / e-Way</span>
                           <strong className="font-mono">
-                            {order.expectedDeliveryDate
-                              ? new Date(order.expectedDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-                              : order.requestedDeliveryDate
-                              ? new Date(order.requestedDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-                              : 'TBD'}
+                            {[order.lrNo ? `LR:${order.lrNo}` : '', order.allocatedLotNo ? `Lot:${order.allocatedLotNo}` : '', order.ewayBillNo ? `EWB:${order.ewayBillNo}` : ''].filter(Boolean).join(' • ')}
                           </strong>
                         </div>
-                        <div>
-                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Truck className="w-2.5 h-2.5" /> Mode</span>
-                          <strong>{order.deliveryMode || 'TBD'}</strong>
+                      )}
+                    </div>
+
+                    {/* Expandable Status & Activity History */}
+                    {statusEvents.length > 0 && (
+                      <details className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 px-2.5 py-1.5 text-[10px]">
+                        <summary className="font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                          Order History ({statusEvents.length} events)
+                        </summary>
+                        <div className="mt-1.5 space-y-1 pl-2 border-l-2 border-emerald-300 dark:border-emerald-800">
+                          {statusEvents.map((ev, evIdx) => (
+                            <div key={`${ev.label}-${evIdx}`} className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="text-slate-800 dark:text-slate-200 font-semibold">
+                                {ev.label}
+                                {ev.detail ? <span className="font-normal text-slate-500 dark:text-slate-400"> — {ev.detail}</span> : null}
+                              </span>
+                              <span className="font-mono text-[9.5px] text-slate-400">
+                                {ev.at ? new Date(ev.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                        {(order.transporterName || order.vehicleNo) && (
-                          <div>
-                            <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">Transporter / Vehicle</span>
-                            <strong className="font-mono">{[order.transporterName, order.vehicleNo].filter(Boolean).join(' • ')}</strong>
-                          </div>
-                        )}
-                        {(order.lrNo || order.allocatedLotNo || order.ewayBillNo) && (
-                          <div>
-                            <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">LR / Lot / e-Way</span>
-                            <strong className="font-mono">
-                              {[order.lrNo ? `LR:${order.lrNo}` : '', order.allocatedLotNo ? `Lot:${order.allocatedLotNo}` : '', order.ewayBillNo ? `EWB:${order.ewayBillNo}` : ''].filter(Boolean).join(' • ')}
-                            </strong>
-                          </div>
-                        )}
-                      </div>
+                      </details>
                     )}
 
                     <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-100 dark:border-slate-800 overflow-hidden text-[11px]">

@@ -866,31 +866,258 @@ async function createPortalOrder(req, res, next) {
   }
 }
 
+function mapErpStatusToPortalStatus(erpOrder) {
+  const docType = String(erpOrder?.type || '').toLowerCase();
+  const rawStatus = String(erpOrder?.status || '').toLowerCase();
+  if (rawStatus.includes('cancel') || rawStatus.includes('reject')) return 'CANCELLED';
+  if (docType === 'invoice') return 'INVOICED';
+  if (rawStatus.includes('delivered')) return 'DELIVERED';
+  if (rawStatus.includes('out for delivery') || rawStatus.includes('dispatched') || rawStatus.includes('shipped') || rawStatus.includes('ready for shipment')) {
+    return 'OUT_FOR_DELIVERY';
+  }
+  if (rawStatus.includes('shortage') || rawStatus.includes('production')) return 'ON_PRODUCTION';
+  if (rawStatus.includes('invoiced')) return 'INVOICED';
+  if (docType === 'quotation') return 'QUOTATION_SENT';
+  if (rawStatus.includes('confirmed') || rawStatus.includes('open') || rawStatus.includes('pending') || rawStatus.includes('waiting')) {
+    return 'WAITING_FOR_DISPATCH';
+  }
+  return 'ORDER_RECEIVED';
+}
+
+function normalizeErpPaymentStatus(rawPayment) {
+  const p = String(rawPayment || '').toUpperCase();
+  if (p === 'PAID' || p === 'SUCCESS') return 'PAID';
+  if (p === 'PARTIAL' || p === 'PARTIALLY_PAID') return 'PARTIAL';
+  return 'UNPAID';
+}
+
+function buildErpDocumentChain(erpOrder, erpById) {
+  const chain = [];
+  const visited = new Set();
+  let cur = erpOrder;
+  while (cur && !visited.has(cur.id)) {
+    visited.add(cur.id);
+    chain.unshift({
+      id: cur.id,
+      type: cur.type || 'Order',
+      referenceNo: cur.docNo || cur.referenceNo,
+      status: cur.status,
+      paymentStatus: cur.paymentStatus,
+      date: cur.createdAt,
+      deliveryDate: cur.deliveryDate || null,
+      grandTotal: Number(cur.grandTotal || 0)
+    });
+    cur = cur.sourceOrderId ? erpById.get(cur.sourceOrderId) : null;
+  }
+  return chain;
+}
+
+function buildOrderStatusHistory(record) {
+  const events = [];
+  if (record.createdAt) {
+    events.push({
+      label: record.source === 'ERP' ? `${record.erpDocumentType || 'Order'} Created` : 'Order Placed',
+      at: record.createdAt,
+      detail: record.orderNumber
+    });
+  }
+  if (Array.isArray(record.documentHistory) && record.documentHistory.length > 0) {
+    record.documentHistory.forEach((doc) => {
+      if (doc.referenceNo !== record.orderNumber) {
+        events.push({
+          label: `${doc.type}: ${doc.referenceNo}`,
+          at: doc.date,
+          detail: doc.status || ''
+        });
+      }
+    });
+  }
+  if (record.orderReceivedAt) events.push({ label: 'Order Received', at: record.orderReceivedAt, detail: '' });
+  if (record.salesOrderRaisedAt) events.push({ label: 'Sales Order Raised', at: record.salesOrderRaisedAt, detail: '' });
+  if (record.status === 'ON_PRODUCTION') {
+    events.push({ label: record.erpStatus || 'Order is on Production', at: record.updatedAt || record.createdAt, detail: 'Production scheduled' });
+  } else if (record.status === 'WAITING_FOR_DISPATCH') {
+    events.push({ label: 'Waiting for Dispatch', at: record.updatedAt || record.createdAt, detail: 'Awaiting dispatch & lot' });
+  }
+  if (record.outForDeliveryAt) events.push({ label: 'Out for Delivery', at: record.outForDeliveryAt, detail: record.deliveryMode || '' });
+  if (record.invoicedAt) events.push({ label: 'Tax Invoice Generated', at: record.invoicedAt, detail: '' });
+  if (record.deliveredAt) events.push({ label: 'Delivered', at: record.deliveredAt, detail: '' });
+  if (Array.isArray(record.deliveryNotes)) {
+    record.deliveryNotes.forEach((dn) => {
+      events.push({
+        label: `Dispatch Note (${dn.status || 'Update'})`,
+        at: dn.deliveryDate,
+        detail: dn.note || ''
+      });
+    });
+  }
+  return events.sort((a, b) => new Date(a.at || 0).getTime() - new Date(b.at || 0).getTime());
+}
+
 async function listMyPortalOrders(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
-    const orders = await prisma.customerPortalOrder.findMany({
-      where: { customerId: req.customerPortal.customerId },
-      include: {
-        items: true,
-        customer: { select: { id: true, name: true, email: true, phone: true, gstin: true, address: true } }
-      },
-      orderBy: { createdAt: 'desc' }
+    const customerId = req.customerPortal.customerId;
+    const [orders, erpOrders] = await Promise.all([
+      prisma.customerPortalOrder.findMany({
+        where: { customerId },
+        include: {
+          items: true,
+          customer: { select: { id: true, name: true, email: true, phone: true, gstin: true, address: true } }
+        },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.customerOrder.findMany({
+        where: {
+          customerId,
+          deletedAt: null,
+          type: { in: ['Sales Order', 'Invoice', 'Quotation', 'POS'] }
+        },
+        include: {
+          items: {
+            where: { isPackingCharge: false },
+            include: { product: { select: { id: true, code: true, name: true, imageUrl: true } } }
+          },
+          deliveries: { orderBy: { deliveryDate: 'asc' } }
+        },
+        orderBy: { createdAt: 'desc' }
+      })
+    ]);
+
+    const erpById = new Map((erpOrders || []).map((o) => [o.id, o]));
+    const linkedErpIds = new Set();
+    orders.forEach((ord) => {
+      if (ord.erpSalesOrderId) linkedErpIds.add(ord.erpSalesOrderId);
+      if (ord.erpInvoiceId) linkedErpIds.add(ord.erpInvoiceId);
+      if (ord.erpQuotationId) linkedErpIds.add(ord.erpQuotationId);
     });
-    const sanitized = orders.map((ord) => ({
-      ...ord,
-      stockCheckMeta: ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
-        ? {
-            allInStock: Boolean(ord.stockCheckMeta.allInStock),
-            nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
-            items: (ord.stockCheckMeta.items || []).map((it) => ({
+
+    // Exclude already-converted ancestor rows (e.g. QT -> SO -> INV shows once as the latest document with full chain history)
+    const convertedParentIds = new Set();
+    (erpOrders || []).forEach((o) => {
+      if (o.sourceOrderId && erpById.has(o.sourceOrderId)) {
+        convertedParentIds.add(o.sourceOrderId);
+      }
+    });
+
+    const sanitizedPortal = orders.map((ord) => {
+      const latestLinkedErpId = ord.erpInvoiceId || ord.erpSalesOrderId || ord.erpQuotationId;
+      const linkedErp = latestLinkedErpId ? erpById.get(latestLinkedErpId) : null;
+      const documentHistory = linkedErp ? buildErpDocumentChain(linkedErp, erpById) : [];
+      const row = {
+        ...ord,
+        source: 'PORTAL',
+        erpDocumentType: ord.orderType === 'QUOTATION' ? 'Quotation Request' : 'Store Order',
+        erpStatus: null,
+        documentHistory,
+        deliveryNotes: (linkedErp?.deliveries || []).map((d) => ({
+          deliveryDate: d.deliveryDate,
+          status: d.status,
+          note: d.note
+        })),
+        stockCheckMeta: ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
+          ? {
+              allInStock: Boolean(ord.stockCheckMeta.allInStock),
+              nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
+              items: (ord.stockCheckMeta.items || []).map((it) => ({
+                productId: it.productId,
+                inStock: Boolean(it.inStock)
+              }))
+            }
+          : null
+      };
+      row.statusHistory = buildOrderStatusHistory(row);
+      return row;
+    });
+
+    const mappedErpOrders = (erpOrders || [])
+      .filter((o) => !linkedErpIds.has(o.id) && !convertedParentIds.has(o.id))
+      .map((o) => {
+        const mappedStatus = mapErpStatusToPortalStatus(o);
+        const paymentStatus = normalizeErpPaymentStatus(o.paymentStatus);
+        const gstAmount = Number((Number(o.cgst || 0) + Number(o.sgst || 0) + Number(o.igst || 0)).toFixed(2));
+        const deliveryCharges = Number((Number(o.freight || 0) + Number(o.loadingCharges || 0) + Number(o.insurance || 0) + Number(o.otherCharges || 0)).toFixed(2));
+        const documentHistory = buildErpDocumentChain(o, erpById);
+        const isInvoice = String(o.type || '').toLowerCase() === 'invoice';
+        const isSalesOrder = String(o.type || '').toLowerCase() === 'sales order';
+        const row = {
+          id: `erp-${o.id}`,
+          source: 'ERP',
+          erpOrderId: o.id,
+          erpDocumentType: o.type,
+          erpStatus: o.status,
+          erpSalesOrderId: isSalesOrder ? o.id : null,
+          erpInvoiceId: isInvoice ? o.id : null,
+          orderNumber: o.docNo || o.referenceNo,
+          orderType: String(o.type || '').toLowerCase() === 'quotation' ? 'QUOTATION' : 'ORDER',
+          status: mappedStatus,
+          paymentStatus,
+          subtotal: Number(o.totalSubtotal || 0),
+          discountAmount: Number(o.discountValue || 0) + Number(o.invoiceDiscount || 0),
+          gstAmount,
+          cgstAmount: Number(o.cgst || 0),
+          sgstAmount: Number(o.sgst || 0),
+          igstAmount: Number(o.igst || 0),
+          packingCharges: Number(o.packingCharges || 0),
+          deliveryCharges,
+          roundOff: Number(o.roundOff || 0),
+          grandTotal: Number(o.grandTotal || 0),
+          paidAmount: Number(o.amountPaid || 0),
+          deliveryAddress: o.deliveryAddress || '',
+          billToAddress: o.billToAddress || o.deliveryAddress || '',
+          requestedDeliveryDate: null,
+          expectedDeliveryDate: o.deliveryDate || null,
+          deliveryMode: o.shippingMethod || null,
+          transporterName: o.transporterName || null,
+          vehicleNo: o.vehicleNo || null,
+          lrNo: o.lrNo || null,
+          ewayBillNo: o.ewayBillNo || null,
+          allocatedLotNo: null,
+          adminQuotationNote: o.quotationNote || '',
+          paymentChannel: o.paymentMode || null,
+          paymentReference: o.customerRefNo || null,
+          createdAt: o.createdAt,
+          updatedAt: o.updatedAt,
+          orderReceivedAt: (isSalesOrder || isInvoice) ? o.createdAt : null,
+          salesOrderRaisedAt: isSalesOrder ? o.createdAt : null,
+          invoicedAt: isInvoice ? o.createdAt : null,
+          deliveredAt: (isInvoice || String(o.status || '').toLowerCase().includes('delivered')) ? (o.deliveryDate || o.updatedAt || o.createdAt) : null,
+          documentHistory,
+          deliveryNotes: (o.deliveries || []).map((d) => ({
+            deliveryDate: d.deliveryDate,
+            status: d.status,
+            note: d.note
+          })),
+          items: (o.items || []).map((it) => {
+            const qty = Number(it.quantity || 0);
+            const unitPrice = Number(it.unitPrice || 0);
+            const gstRate = Number(it.gstRate || 0);
+            const taxable = Number(it.subtotal || (qty * unitPrice));
+            const lineTotal = Number((taxable * (1 + gstRate / 100)).toFixed(2));
+            return {
+              id: it.id,
               productId: it.productId,
-              inStock: Boolean(it.inStock)
-            }))
-          }
-        : null
-    }));
-    res.json(sanitized);
+              productCode: it.product?.code || null,
+              productName: it.productName || it.product?.name || 'Item',
+              uomName: it.uomName || 'PCS',
+              quantity: qty,
+              unitPrice,
+              gstRate,
+              taxableAmount: taxable,
+              lineTotal
+            };
+          }),
+          stockCheckMeta: null
+        };
+        row.statusHistory = buildOrderStatusHistory(row);
+        return row;
+      });
+
+    const combined = [...sanitizedPortal, ...mappedErpOrders].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+
+    res.json(combined);
   } catch (err) {
     next(err);
   }

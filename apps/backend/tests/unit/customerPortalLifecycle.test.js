@@ -12,6 +12,7 @@ const mockDb = {
     createMany: jest.fn()
   },
   customerOrder: {
+    findMany: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
@@ -451,5 +452,119 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     expect(resSplitOk.body.stockCheckMeta.items[0]).toEqual({ productId: 'p1', inStock: true });
     expect(resSplitOk.body.stockCheckMeta.items[0].availableQty).toBeUndefined();
     expect(resSplitOk.body.stockCheckMeta.items[0].shortfall).toBeUndefined();
+  });
+
+  test('listMyPortalOrders merges portal orders with ERP sales orders/invoices, deduplicates converted parents, and builds QT->SO->INV history', async () => {
+    mockDb.customerPortalOrder.findMany.mockResolvedValue([
+      {
+        id: 'cp-1',
+        orderNumber: 'CP-000001',
+        orderType: 'ORDER',
+        status: 'REQUESTED',
+        paymentStatus: 'UNPAID',
+        erpSalesOrderId: null,
+        erpInvoiceId: null,
+        erpQuotationId: null,
+        grandTotal: 389,
+        createdAt: new Date('2026-12-28T10:00:00Z'),
+        items: []
+      }
+    ]);
+    mockDb.customerOrder.findMany.mockResolvedValue([
+      {
+        id: 'so-open',
+        referenceNo: 'SO0008262712',
+        docNo: 'SO0008262712',
+        type: 'Sales Order',
+        status: 'Shortage (Production Required)',
+        paymentStatus: 'PENDING',
+        sourceOrderId: null,
+        totalSubtotal: 10360,
+        cgst: 317.28,
+        sgst: 317.27,
+        igst: 0,
+        packingCharges: 647.5,
+        freight: 0,
+        loadingCharges: 0,
+        insurance: 0,
+        otherCharges: 0,
+        roundOff: -0.05,
+        grandTotal: 11642,
+        amountPaid: 0,
+        deliveryDate: new Date('2026-12-29T12:00:00Z'),
+        shippingMethod: 'Road Transport',
+        createdAt: new Date('2026-12-28T09:00:00Z'),
+        updatedAt: new Date('2026-12-28T09:00:00Z'),
+        items: [{ id: 'i1', productId: 'p1', productName: 'Tender Coconut', quantity: 4, unitPrice: 950, subtotal: 3800, gstRate: 5, uomName: 'Ltr' }],
+        deliveries: []
+      },
+      {
+        id: 'qt-old',
+        referenceNo: 'QT0002262710',
+        docNo: 'QT0002262710',
+        type: 'Quotation',
+        status: 'Converted',
+        paymentStatus: 'PENDING',
+        sourceOrderId: null,
+        grandTotal: 27743,
+        createdAt: new Date('2026-10-21T08:00:00Z'),
+        items: [],
+        deliveries: []
+      },
+      {
+        id: 'so-old',
+        referenceNo: 'SO0002262711',
+        docNo: 'SO0002262711',
+        type: 'Sales Order',
+        status: 'Invoiced',
+        paymentStatus: 'PENDING',
+        sourceOrderId: 'qt-old',
+        grandTotal: 27743,
+        createdAt: new Date('2026-10-22T08:00:00Z'),
+        items: [],
+        deliveries: []
+      },
+      {
+        id: 'inv-old',
+        referenceNo: 'INV0005262712',
+        docNo: 'INV0005262712',
+        type: 'Invoice',
+        status: 'Delivered',
+        paymentStatus: 'PAID',
+        sourceOrderId: 'so-old',
+        totalSubtotal: 24750,
+        cgst: 752.67,
+        sgst: 752.67,
+        igst: 0,
+        packingCharges: 0,
+        freight: 1488,
+        loadingCharges: 0,
+        insurance: 0,
+        otherCharges: 0,
+        roundOff: -0.34,
+        grandTotal: 27743,
+        amountPaid: 27743,
+        deliveryDate: new Date('2026-10-24T12:00:00Z'),
+        shippingMethod: 'Road Transport',
+        createdAt: new Date('2026-10-24T12:00:00Z'),
+        updatedAt: new Date('2026-10-24T12:00:00Z'),
+        items: [],
+        deliveries: [{ deliveryDate: new Date('2026-10-24T12:00:00Z'), status: 'Delivered', note: 'Delivered OK' }]
+      }
+    ]);
+
+    const res = makeRes();
+    await controller.listMyPortalOrders({ customerPortal: { customerId: 'c-gk' } }, res, jest.fn());
+    expect(res.statusCode).toBe(200);
+    // Should only return CP-000001, SO0008262712, and INV0005262712 (qt-old & so-old folded into inv-old history)
+    expect(res.body.map((r) => r.orderNumber)).toEqual(['CP-000001', 'SO0008262712', 'INV0005262712']);
+    expect(res.body[1].status).toBe('ON_PRODUCTION');
+    expect(res.body[1].source).toBe('ERP');
+    expect(res.body[1].expectedDeliveryDate).toEqual(new Date('2026-12-29T12:00:00Z'));
+    expect(res.body[1].deliveryMode).toBe('Road Transport');
+    expect(res.body[2].status).toBe('INVOICED');
+    expect(res.body[2].paymentStatus).toBe('PAID');
+    expect(res.body[2].documentHistory.map((d) => d.referenceNo)).toEqual(['QT0002262710', 'SO0002262711', 'INV0005262712']);
+    expect(res.body[2].statusHistory.length).toBeGreaterThanOrEqual(4);
   });
 });
