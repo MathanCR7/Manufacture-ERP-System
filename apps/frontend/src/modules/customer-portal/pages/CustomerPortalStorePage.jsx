@@ -10,7 +10,8 @@ import {
   QrCode, Smartphone, ShieldCheck, AlertTriangle, X, Package,
   Info, Lock, Check, Truck, Calendar, Factory, LayoutGrid, List,
   PanelRightClose, PanelRightOpen, ChevronRight, SlidersHorizontal,
-  Heart, Sun, Moon, Sparkles
+  Heart, Sun, Moon, Sparkles, Home, FileText, Receipt, MapPin,
+  User, HelpCircle, Bell, Menu, ListOrdered, Phone, Mail, Building2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import CustomerPortalDashboard from '../components/CustomerPortalDashboard';
 
 const THEME_KEY = 'cp_store_theme';
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -254,7 +256,7 @@ export default function CustomerPortalStorePage() {
     }
   }, [theme]);
 
-  const [activeView, setActiveView] = useState('catalog'); // 'catalog' | 'wishlist' | 'orders'
+  const [activeView, setActiveView] = useState('dashboard'); // 'dashboard' | 'add_order' | 'catalog' | 'wishlist' | 'orders' | 'quotations' | 'track' | 'payments' | 'invoices' | 'addresses' | 'profile' | 'help'
   const [viewMode, setViewMode] = useState(() => {
     try {
       return localStorage.getItem('cp_store_view_mode') === 'list' ? 'list' : 'grid';
@@ -263,6 +265,12 @@ export default function CustomerPortalStorePage() {
     }
   });
   const [searchTerm, setSearchTerm] = useState('');
+  const [universalSearchOpen, setUniversalSearchOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [highlightedOrderId, setHighlightedOrderId] = useState(null);
+  const universalSearchRef = useRef(null);
+  const bellRef = useRef(null);
   const [categoryId, setCategoryId] = useState('ALL');
   const [subcategoryId, setSubcategoryId] = useState('ALL');
   const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'top_selling' | 'top_rated' | 'low_cost'
@@ -277,7 +285,8 @@ export default function CustomerPortalStorePage() {
   const [showBillTo, setShowBillTo] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
 
-  const isCartOpenOnScreen = (activeView === 'catalog' && isDesktop && !cartCollapsed) || mobileCartOpen;
+  const isCatalogView = activeView === 'catalog' || activeView === 'add_order';
+  const isCartOpenOnScreen = (isCatalogView && isDesktop && !cartCollapsed) || mobileCartOpen;
 
   // Order metadata fields (delivery date & mode of delivery are set by ERP after order review)
   const [deliveryAddress, setDeliveryAddress] = useState(customer?.address || '');
@@ -319,7 +328,7 @@ export default function CustomerPortalStorePage() {
     const onResize = () => {
       const desktopNow = window.innerWidth >= 1024;
       setIsDesktop(desktopNow);
-      if (desktopNow && !cartCollapsed && activeView === 'catalog') {
+      if (desktopNow && !cartCollapsed && (activeView === 'catalog' || activeView === 'add_order')) {
         setCartPopupVisible(false);
         if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
       }
@@ -327,6 +336,19 @@ export default function CustomerPortalStorePage() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [cartCollapsed, activeView]);
+
+  useEffect(() => {
+    const onOutsideClick = (ev) => {
+      if (universalSearchRef.current && !universalSearchRef.current.contains(ev.target)) {
+        setUniversalSearchOpen(false);
+      }
+      if (bellRef.current && !bellRef.current.contains(ev.target)) {
+        setBellOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    return () => document.removeEventListener('mousedown', onOutsideClick);
+  }, []);
 
   useEffect(() => () => {
     if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
@@ -785,7 +807,7 @@ export default function CustomerPortalStorePage() {
 
   const handleGoToCart = () => {
     setCartPopupVisible(false);
-    setActiveView('catalog');
+    setActiveView('add_order');
     if (window.innerWidth < 1024) {
       setMobileCartOpen(true);
     } else {
@@ -803,6 +825,154 @@ export default function CustomerPortalStorePage() {
     (o) => o.source !== 'ERP' && (o.status === 'QUOTATION_SENT' || (PAYMENT_UNLOCKED_STATUSES.includes(o.status) && !['PAID', 'SUCCESS'].includes(o.paymentStatus)))
   ).length;
 
+  // Live notifications computed strictly from THIS customer's own orders
+  const customerNotifications = useMemo(() => {
+    const items = [];
+    myOrders.forEach((o) => {
+      const isPaid = ['PAID', 'SUCCESS'].includes(o.paymentStatus);
+      if (o.status === 'ORDER_PLACED' || o.status === 'REQUESTED') {
+        items.push({ id: `wait-${o.id}`, tone: 'blue', text: `${o.orderNumber} is waiting for seller confirmation`, order: o });
+      } else if (o.status === 'QUOTATION_SENT') {
+        items.push({ id: `qt-${o.id}`, tone: 'blue', text: `Price quote ready on ${o.orderNumber} (${fmtINR(o.grandTotal)})`, order: o });
+      } else if (o.status === 'ON_PRODUCTION') {
+        items.push({ id: `prod-${o.id}`, tone: 'rose', text: `${o.orderNumber} is on production`, order: o });
+      } else if (o.status === 'OUT_FOR_DELIVERY' || o.status === 'DISPATCHED') {
+        items.push({ id: `ship-${o.id}`, tone: 'emerald', text: `${o.orderNumber} is out for delivery`, order: o });
+      }
+      if (!isPaid && o.status !== 'CANCELLED' && o.status !== 'QUOTATION_REJECTED') {
+        items.push({ id: `pay-${o.id}`, tone: 'rose', text: `Payment pending on ${o.orderNumber} (${fmtINR(o.grandTotal)})`, order: o });
+      }
+    });
+    return items;
+  }, [myOrders]);
+
+  // Universal Search strictly scoped to THIS customer's own products, orders, invoices & wishlist
+  const universalResults = useMemo(() => {
+    const q = searchTerm.trim();
+    if (!q) return { products: [], orders: [], wishlist: [] };
+    const prodHits = fuzzyFilterAndSort(products, q, (p) => [
+      p.name, p.code, p.sku, p.categoryName, p.subcategoryName, p.brand
+    ]).slice(0, 6);
+    const orderHits = fuzzyFilterAndSort(myOrders, q, (o) => [
+      o.orderNumber, o.erpDocumentType, o.status, o.erpStatus, o.paymentStatus,
+      o.deliveryMode, o.transporterName, o.vehicleNo, o.lrNo,
+      ...(o.items || []).map((it) => it.productName),
+      ...(o.documentHistory || []).map((d) => d.referenceNo)
+    ]).slice(0, 6);
+    const wishHits = fuzzyFilterAndSort(wishlistItems, q, (w) => [
+      w.name, w.code, w.categoryName, w.subcategoryName
+    ]).slice(0, 4);
+    return { products: prodHits, orders: orderHits, wishlist: wishHits };
+  }, [searchTerm, products, myOrders, wishlistItems]);
+
+  const navigatePortalView = useCallback((viewId) => {
+    setCartPopupVisible(false);
+    setMobileSidebarOpen(false);
+    setBellOpen(false);
+    setUniversalSearchOpen(false);
+    if (viewId === 'cart') {
+      setActiveView('add_order');
+      if (window.innerWidth < 1024) setMobileCartOpen(true);
+      else setCartCollapsed(false);
+      return;
+    }
+    if (viewId === 'add_order') {
+      setViewMode('list');
+      setCartCollapsed(false);
+      setActiveView('add_order');
+      return;
+    }
+    if (viewId === 'catalog') {
+      setViewMode('grid');
+      setActiveView('catalog');
+      return;
+    }
+    if (viewId === 'quotations') {
+      setOrderTypeFilter('QUOTATION');
+      setActiveView('quotations');
+      return;
+    }
+    if (viewId === 'invoices') {
+      setOrderTypeFilter('INVOICE');
+      setActiveView('invoices');
+      return;
+    }
+    if (viewId === 'orders') {
+      setOrderTypeFilter('ALL');
+      setActiveView('orders');
+      return;
+    }
+    setActiveView(viewId);
+  }, []);
+
+  const handleSelectOrderFromSearch = useCallback((order) => {
+    setUniversalSearchOpen(false);
+    setBellOpen(false);
+    setHighlightedOrderId(order.id);
+    setOrderTypeFilter('ALL');
+    setActiveView('orders');
+  }, []);
+
+  const handleSelectCategoryFromDashboard = useCallback((catId) => {
+    setCategoryId(catId);
+    setSubcategoryId('ALL');
+    setViewMode('grid');
+    setActiveView('catalog');
+  }, []);
+
+  const companyInitials = useMemo(() => {
+    const raw = String(company?.companyName || 'VI').trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return raw.slice(0, 2).toUpperCase() || 'VI';
+  }, [company?.companyName]);
+
+  const customerInitials = useMemo(() => {
+    const raw = String(customer?.name || account?.username || 'CU').trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return raw.slice(0, 2).toUpperCase() || 'CU';
+  }, [customer?.name, account?.username]);
+
+  const paymentSummary = useMemo(() => {
+    let totalPaid = 0;
+    let totalPending = 0;
+    myOrders.forEach((o) => {
+      if (o.status === 'CANCELLED' || o.status === 'QUOTATION_REJECTED') return;
+      const gt = Number(o.grandTotal || 0);
+      const paid = ['PAID', 'SUCCESS'].includes(o.paymentStatus) ? (Number(o.paidAmount || 0) || gt) : Number(o.paidAmount || 0);
+      totalPaid += paid;
+      totalPending += Math.max(0, gt - paid);
+    });
+    return {
+      totalPaid: Number(totalPaid.toFixed(2)),
+      totalPending: Number(totalPending.toFixed(2)),
+      count: myOrders.filter((o) => o.status !== 'CANCELLED').length
+    };
+  }, [myOrders]);
+
+  const sidebarNavItems = useMemo(() => ([
+    { id: 'dashboard', label: 'Dashboard', icon: Home, badge: 0 },
+    { id: 'add_order', label: 'Add Order', icon: Plus, badge: 0 },
+    { id: 'catalog', label: 'Products', icon: Package, badge: 0 },
+    { id: 'wishlist', label: 'Wishlist', icon: Heart, badge: wishlistIdSet.size },
+    { id: 'cart', label: 'Cart', icon: ShoppingCart, badge: cartTotals.count },
+    { id: 'orders', label: 'My Orders', icon: ListOrdered, badge: myOrders.length },
+    { id: 'quotations', label: 'Quotations', icon: FileText, badge: 0 },
+    { id: 'track', label: 'Track Delivery', icon: Truck, badge: 0 },
+    { id: 'payments', label: 'Payments', icon: CreditCard, badge: 0 },
+    { id: 'invoices', label: 'Invoices', icon: Receipt, badge: 0 },
+    { id: 'addresses', label: 'Addresses', icon: MapPin, badge: 0 },
+    { id: 'profile', label: 'Profile', icon: User, badge: 0 },
+    { id: 'help', label: 'Help & Support', icon: HelpCircle, badge: 0 }
+  ]), [wishlistIdSet.size, cartTotals.count, myOrders.length]);
+
+  const isOrdersListView = activeView === 'orders' || activeView === 'quotations' || activeView === 'invoices' || activeView === 'track';
+
+  const todayFormatted = useMemo(() => new Date().toLocaleDateString('en-IN', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }), []);
+
   const orderFilterCounts = useMemo(() => {
     const counts = { ALL: myOrders.length, PORTAL: 0, SALES_ORDER: 0, INVOICE: 0, QUOTATION: 0 };
     myOrders.forEach((o) => {
@@ -816,6 +986,11 @@ export default function CustomerPortalStorePage() {
   }, [myOrders]);
 
   const filteredMyOrders = useMemo(() => {
+    if (activeView === 'track') {
+      return myOrders.filter((o) =>
+        ['ORDER_PLACED', 'REQUESTED', 'ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)
+      );
+    }
     if (orderTypeFilter === 'ALL') return myOrders;
     if (orderTypeFilter === 'PORTAL') return myOrders.filter((o) => o.source !== 'ERP');
     if (orderTypeFilter === 'SALES_ORDER') return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'sales order');
@@ -824,7 +999,7 @@ export default function CustomerPortalStorePage() {
       return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'quotation' || (o.source !== 'ERP' && o.orderType === 'QUOTATION'));
     }
     return myOrders;
-  }, [myOrders, orderTypeFilter]);
+  }, [myOrders, orderTypeFilter, activeView]);
 
   const hasFilters = categoryId !== 'ALL' || subcategoryId !== 'ALL' || quickFilter !== 'all' || searchTerm || minPrice || maxPrice;
 
@@ -1073,236 +1248,540 @@ export default function CustomerPortalStorePage() {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#F2F6F4] dark:bg-[#07110F] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
-      {/* FULL-WIDTH SLEEK FOREST-EMERALD HEADER */}
-      <header className="sticky top-0 z-30 bg-[#064635] dark:bg-[#04241C] text-white border-b border-emerald-300/15 shadow-sm w-full">
-        <div className="w-full px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#DCFCE7] text-[#064635] flex items-center justify-center shrink-0 shadow-xs">
-              <ShoppingBag className="w-[18px] h-[18px]" />
-            </div>
-            <div className="min-w-0 leading-tight">
-              <div className="font-extrabold text-[13px] sm:text-[14.5px] tracking-tight uppercase truncate">
-                {company?.companyName || 'B2B Storefront'}
-              </div>
-              <div className="text-[10px] sm:text-[10.5px] text-emerald-100/85 truncate mt-0.5">
-                {customer?.name} {account?.username ? `(@${account.username})` : ''}
-              </div>
-            </div>
-          </div>
+    <div className="min-h-screen w-full bg-[#EEF2F7] dark:bg-[#07111F] text-slate-900 dark:text-slate-100 flex transition-colors">
+      {/* DESKTOP FIXED BLUE ICON SIDEBAR RAIL */}
+      <aside className="hidden lg:flex flex-col items-center w-[62px] shrink-0 bg-[#2F588C] dark:bg-[#0D1E38] text-white sticky top-0 h-screen py-3 gap-1.5 z-40 shadow-md overflow-y-auto overflow-x-hidden">
+        <button
+          type="button"
+          onClick={() => navigatePortalView('dashboard')}
+          className="w-10 h-10 rounded-xl bg-white text-[#2F588C] font-black text-[13px] tracking-tight flex items-center justify-center shrink-0 mb-2 shadow-sm cursor-pointer hover:scale-105 transition-transform"
+          title={company?.companyName || 'Customer Portal'}
+        >
+          {companyInitials}
+        </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {sidebarNavItems.map((nav) => {
+          const Icon = nav.icon;
+          const active =
+            activeView === nav.id ||
+            (nav.id === 'orders' && activeView === 'orders' && orderTypeFilter === 'ALL');
+          return (
             <button
+              key={nav.id}
               type="button"
-              onClick={() => {
-                setCartPopupVisible(false);
-                setActiveView('catalog');
-              }}
-              className={`h-9 px-3 sm:px-4 rounded-lg text-[11.5px] sm:text-[12px] font-bold transition-all cursor-pointer ${
-                activeView === 'catalog'
-                  ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
-                  : 'text-white/95 hover:bg-white/10'
+              onClick={() => navigatePortalView(nav.id)}
+              title={nav.label}
+              aria-label={nav.label}
+              className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                active
+                  ? 'bg-white text-[#2F588C] shadow-sm'
+                  : 'text-white/80 hover:text-white hover:bg-white/15'
               }`}
             >
-              Products
-            </button>
-
-            {/* Per-User Wishlist Tab */}
-            <button
-              type="button"
-              onClick={() => setActiveView('wishlist')}
-              className={`relative h-9 px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                activeView === 'wishlist'
-                  ? 'bg-rose-500 text-white shadow-xs'
-                  : 'text-white/95 hover:bg-white/10'
-              }`}
-              title="My Wishlist"
-            >
-              <Heart className={`w-3.5 h-3.5 ${activeView === 'wishlist' ? 'fill-white' : (wishlistIdSet.size > 0 ? 'fill-rose-400 text-rose-300' : '')}`} />
-              <span className="hidden sm:inline">Wishlist</span>
-              {wishlistIdSet.size > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[9.5px] font-extrabold bg-rose-500 text-white border border-white/30 inline-flex items-center justify-center">
-                  {wishlistIdSet.size}
+              <Icon className="w-[18px] h-[18px]" />
+              {nav.badge > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-400 text-slate-900 font-mono font-black text-[8.5px] inline-flex items-center justify-center border border-[#2F588C]">
+                  {nav.badge > 99 ? '99+' : nav.badge}
                 </span>
               )}
             </button>
+          );
+        })}
+      </aside>
 
-            <button
-              type="button"
-              onClick={() => setActiveView('orders')}
-              className={`relative h-9 px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                activeView === 'orders'
-                  ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
-                  : 'text-white/95 hover:bg-white/10'
-              }`}
+      {/* MOBILE / TABLET SLIDE-OUT SIDEBAR DRAWER */}
+      <AnimatePresence>
+        {mobileSidebarOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSidebarOpen(false)}
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              className="relative z-10 w-[250px] h-full bg-[#2F588C] dark:bg-[#0D1E38] text-white flex flex-col p-3.5 gap-1 overflow-y-auto shadow-2xl"
             >
-              <span className="hidden sm:inline">My Orders</span>
-              <span className="sm:hidden">Orders</span>
-              {pendingActionCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[9.5px] font-extrabold bg-amber-400 text-slate-900 inline-flex items-center justify-center">
-                  {pendingActionCount}
-                </span>
-              )}
-            </button>
-
-            {/* Dark / Light Theme Button */}
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              type="button"
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              aria-label="Toggle theme"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-emerald-100" />}
-            </motion.button>
-
-            {/* Cart Button with TOTAL UNITS badge (e.g. 8 + 3 = 11) + 3-sec Popover (ONLY when cart is collapsed/closed) */}
-            <div className="relative">
-              <motion.button
-                ref={headerCartRef}
-                type="button"
-                onClick={() => {
-                  setCartPopupVisible(false);
-                  if (activeView !== 'catalog') setActiveView('catalog');
-                  if (window.innerWidth < 1024) {
-                    setMobileCartOpen(true);
-                  } else {
-                    setCartCollapsed((prev) => !prev);
-                  }
-                }}
-                key={`hdr-cart-${cartTotals.count}`}
-                animate={cartTotals.count > 0 ? { scale: [1, 1.06, 1] } : {}}
-                transition={{ duration: 0.25 }}
-                className="relative h-9 px-3 sm:px-3.5 rounded-lg bg-white text-[#064635] hover:bg-[#DCFCE7] text-[12px] font-bold inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
-                title="Open / Toggle Order Cart"
-              >
-                <ShoppingCart className="w-4 h-4" />
-                <span className="hidden md:inline">Cart</span>
-                <motion.span
-                  key={`badge-${cartTotals.count}`}
-                  initial={{ scale: 1.4 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 16 }}
-                  className="min-w-[24px] h-[21px] px-1.5 rounded-full bg-[#7C3AED] text-white font-mono font-extrabold text-[10.5px] inline-flex items-center justify-center"
+              <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-white/15">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white text-[#2F588C] font-black text-xs flex items-center justify-center shrink-0">
+                    {companyInitials}
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <div className="font-extrabold text-xs uppercase truncate">{company?.companyName || 'Storefront'}</div>
+                    <div className="text-[10px] text-white/75 truncate">{customer?.name}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+                  aria-label="Close menu"
                 >
-                  {cartTotals.count}
-                </motion.span>
-              </motion.button>
-
-              {/* 3-SECOND "ADDED TO CART" POPUP — ONLY displayed when Cart panel/drawer is collapsed or closed */}
-              <AnimatePresence>
-                {cartPopupVisible && popupCartItems.length > 0 && !isCartOpenOnScreen && (
-                  <motion.div
-                    key={`popup-${popupSeq}`}
-                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                    transition={{ duration: 0.2 }}
-                    className="absolute right-0 mt-2 w-[300px] sm:w-[320px] rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 shadow-2xl overflow-hidden z-[95] text-slate-900 dark:text-white"
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {sidebarNavItems.map((nav) => {
+                const Icon = nav.icon;
+                const active = activeView === nav.id;
+                return (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    onClick={() => navigatePortalView(nav.id)}
+                    className={`w-full px-3 py-2 rounded-xl flex items-center gap-3 text-[12.5px] font-semibold transition-all cursor-pointer ${
+                      active ? 'bg-white text-[#2F588C] font-bold shadow-xs' : 'text-white/85 hover:bg-white/10'
+                    }`}
                   >
-                    {/* Header */}
-                    <div className="px-3 py-2 bg-emerald-50/90 dark:bg-emerald-950/60 border-b border-emerald-100 dark:border-emerald-900 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        Added to Cart
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{nav.label}</span>
+                    {nav.badge > 0 && (
+                      <span className={`ml-auto px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-black ${active ? 'bg-[#2F588C] text-white' : 'bg-amber-400 text-slate-900'}`}>
+                        {nav.badge}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setCartPopupVisible(false)}
-                        className="p-0.5 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-slate-500 cursor-pointer"
-                        aria-label="Close popup"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    )}
+                  </button>
+                );
+              })}
+              <div className="mt-auto pt-3 border-t border-white/15 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setLogoutConfirmOpen(true)}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-3 text-[12.5px] font-bold text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
+                </button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
-                    {/* Recent items: Product Name + unit × quantity + green ₹price badge */}
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[240px] overflow-y-auto">
-                      {popupCartItems.map((it) => (
-                        <div key={it.productId} className="px-3 py-2 flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-900 flex items-center justify-center shrink-0 overflow-hidden">
-                            {it.imageUrl ? (
-                              <img src={it.imageUrl} alt={it.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[11px] font-bold truncate leading-tight">
-                              {it.name}
-                            </div>
-                            <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                              {it.uomName || 'pcs'} × <strong className="text-slate-900 dark:text-white">{it.quantity}</strong>
-                            </div>
-                            <div className="mt-1 inline-flex items-center gap-1.5">
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono font-black text-[10px]">
-                                {fmtCompactINR(it.salePrice)}
-                              </span>
-                              <span className="text-[9.5px] font-mono text-slate-400">
-                                = {fmtCompactINR(Number(it.salePrice) * Number(it.quantity))}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+      {/* MAIN CONTENT COLUMN */}
+      <div className="flex-1 min-w-0 flex flex-col p-2.5 sm:p-3.5 lg:p-4 gap-3.5 pb-20 lg:pb-6">
+        {/* ROUNDED GRADIENT HERO HEADER WITH UNIVERSAL SEARCH ONLY */}
+        <header className="relative z-30 rounded-2xl bg-gradient-to-r from-[#3863A0] via-[#6779A5] to-[#C87A8F] dark:from-[#1A355B] dark:via-[#2F335D] dark:to-[#5C2D49] text-white px-3.5 sm:px-5 py-3.5 shadow-sm space-y-3">
+          {/* Top Bar: Mobile Menu + Universal Search + Bell + Light/Dark Segmented + Customer Pill + Logout */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
 
-                    {/* Action + 3-second countdown bar */}
-                    <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-                      <button
-                        type="button"
-                        onClick={handleGoToCart}
-                        className="w-full h-8 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                      >
-                        Go to Cart ({cartTotals.count} units) <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <motion.div
-                      key={`bar-${popupSeq}`}
-                      initial={{ scaleX: 1 }}
-                      animate={{ scaleX: 0 }}
-                      transition={{ duration: 3, ease: 'linear' }}
-                      style={{ transformOrigin: 'left' }}
-                      className="h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-violet-500"
-                    />
+            {/* UNIVERSAL SEARCH BAR (strictly scoped to THIS logged-in customer's own data) */}
+            <div ref={universalSearchRef} className="relative flex-1 min-w-[180px] max-w-[640px]">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                value={searchTerm}
+                onFocus={() => setUniversalSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setUniversalSearchOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setUniversalSearchOpen(false);
+                }}
+                placeholder="Search products, orders, invoices..."
+                aria-label="Universal search across your products, orders, and invoices"
+                className="w-full h-9.5 pl-10 pr-8 rounded-full bg-white text-slate-800 placeholder:text-slate-400 text-[12.5px] font-medium shadow-xs outline-none focus:ring-2 focus:ring-white/60"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setUniversalSearchOpen(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {/* Grouped Live Universal Search Dropdown (own customer data ONLY) */}
+              <AnimatePresence>
+                {universalSearchOpen && searchTerm.trim().length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute left-0 right-0 mt-2 rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden z-[90] max-h-[380px] overflow-y-auto"
+                  >
+                    {universalResults.orders.length === 0 && universalResults.products.length === 0 && universalResults.wishlist.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-slate-500">
+                        No matching orders, invoices, or products found for &ldquo;{searchTerm}&rdquo;.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {universalResults.orders.length > 0 && (
+                          <div className="p-2">
+                            <div className="px-2 py-1 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
+                              Your Orders &amp; Invoices ({universalResults.orders.length})
+                            </div>
+                            {universalResults.orders.map((ord) => (
+                              <button
+                                key={ord.id}
+                                type="button"
+                                onClick={() => handleSelectOrderFromSearch(ord)}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-mono font-bold text-xs text-[#2F588C] dark:text-sky-400 truncate">
+                                    {ord.orderNumber}
+                                    <span className="ml-1.5 font-sans text-[10px] font-semibold text-slate-500">
+                                      {ord.source === 'ERP' ? `ERP ${ord.erpDocumentType}` : 'Store Order'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 truncate">
+                                    {(ORDER_STATUS_META[ord.status]?.label) || ord.status} • {ord.paymentStatus}
+                                  </div>
+                                </div>
+                                <span className="font-mono font-bold text-xs shrink-0">{fmtINR(ord.grandTotal)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {universalResults.products.length > 0 && (
+                          <div className="p-2">
+                            <div className="px-2 py-1 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
+                              Products ({universalResults.products.length})
+                            </div>
+                            {universalResults.products.map((prod) => (
+                              <button
+                                key={prod.id}
+                                type="button"
+                                onClick={() => {
+                                  setUniversalSearchOpen(false);
+                                  setCategoryId('ALL');
+                                  setSubcategoryId('ALL');
+                                  setActiveView('catalog');
+                                }}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs truncate">{prod.name}</div>
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">
+                                    {prod.code} • {prod.categoryName} • Min. {getMinOrderQty(prod)} {prod.uomName}
+                                  </div>
+                                </div>
+                                <span className="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400 shrink-0">
+                                  {fmtCompactINR(prod.salePrice)}/{prod.uomName}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
-            {/* Attractive Logout Button (triggers confirmation alert) */}
-            <motion.button
-              whileTap={{ scale: 0.94 }}
-              type="button"
-              onClick={() => setLogoutConfirmOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-[#D92D5A] hover:bg-[#BE123C] text-white inline-flex items-center gap-1.5 text-[12px] font-bold cursor-pointer shadow-xs transition-colors"
-              title="Sign Out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </motion.button>
-          </div>
-        </div>
-      </header>
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
+              {/* Notification Bell */}
+              <div ref={bellRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBellOpen((v) => !v)}
+                  className="h-9 px-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Notifications"
+                  aria-label="Order notifications"
+                >
+                  <Bell className="w-4 h-4" />
+                  <span className="min-w-[19px] h-[19px] px-1 rounded-full bg-amber-400 text-slate-900 font-mono font-black text-[10px] inline-flex items-center justify-center">
+                    {customerNotifications.length || pendingActionCount}
+                  </span>
+                </button>
+                <AnimatePresence>
+                  {bellOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      className="absolute right-0 mt-2 w-[290px] sm:w-[320px] rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden z-[90]"
+                    >
+                      <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                        <span className="text-xs font-extrabold">Your Notifications</span>
+                        <button type="button" onClick={() => setBellOpen(false)} className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="max-h-[260px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                        {customerNotifications.length === 0 ? (
+                          <div className="p-4 text-center text-xs text-slate-400">No pending alerts</div>
+                        ) : (
+                          customerNotifications.slice(0, 8).map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => handleSelectOrderFromSearch(n.order)}
+                              className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-start gap-2.5 text-[11px] cursor-pointer"
+                            >
+                              <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.tone === 'rose' ? 'bg-rose-500' : n.tone === 'emerald' ? 'bg-emerald-500' : 'bg-[#35639B]'}`} />
+                              <span>{n.text}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
 
-      {/* VIEW 1: FULL-SCREEN CATALOG (GRID + WHOLESALE ORDER SHEET) + FLOATING COLLAPSIBLE CART */}
-      {activeView === 'catalog' && (
-        <div className="flex-1 flex w-full min-h-0 relative lg:p-4 lg:gap-4 items-start">
-          <div className="flex-1 min-w-0 flex flex-col p-2.5 sm:p-4 lg:p-0 pb-20 lg:pb-0 space-y-3">
-            {/* Compact Filter, Wrapped Categories & View Switcher Panel */}
+              {/* Segmented Light / Dark Theme Pill */}
+              <div className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-white/20 backdrop-blur-xs">
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  className={`h-7.5 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                    theme === 'light' ? 'bg-white text-[#2F588C] shadow-xs' : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  <Sun className="w-3 h-3" />
+                  <span>Light</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={`h-7.5 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                    theme === 'dark' ? 'bg-white text-[#1E3A5F] shadow-xs' : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  <Moon className="w-3 h-3" />
+                  <span>Dark</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+                className="sm:hidden w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                aria-label="Toggle theme"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4" />}
+              </button>
+
+              {/* Customer Avatar Pill */}
+              <button
+                type="button"
+                onClick={() => navigatePortalView('profile')}
+                className="hidden md:inline-flex h-9 pl-1 pr-3 rounded-full bg-white/20 hover:bg-white/30 text-white items-center gap-2 text-[11.5px] font-bold cursor-pointer transition-colors max-w-[175px]"
+                title="My Profile"
+              >
+                <span className="w-7 h-7 rounded-full bg-amber-400 text-slate-900 font-black text-[10.5px] flex items-center justify-center shrink-0">
+                  {customerInitials}
+                </span>
+                <span className="truncate">{customer?.name || account?.username}</span>
+              </button>
+
+              {/* Logout Pill */}
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                type="button"
+                onClick={() => setLogoutConfirmOpen(true)}
+                className="h-9 px-3.5 rounded-full bg-[#D9536F] hover:bg-[#BE3E59] text-white inline-flex items-center gap-1.5 text-[11.5px] font-bold cursor-pointer shadow-xs transition-colors"
+                title="Sign Out"
+              >
+                <span className="hidden sm:inline">Logout</span>
+                <LogOut className="w-3.5 h-3.5 sm:hidden" />
+              </motion.button>
+            </div>
+          </div>
+
+          {/* Sub-Hero Greeting & Quick Action Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+            <div className="min-w-0 leading-tight">
+              <h1 className="text-[17px] sm:text-[21px] font-extrabold tracking-tight truncate">
+                {activeView === 'dashboard' && `Welcome back, ${customer?.name || 'Customer'}`}
+                {activeView === 'add_order' && 'Add Order'}
+                {activeView === 'catalog' && 'Products Catalog'}
+                {activeView === 'wishlist' && 'My Wishlist'}
+                {activeView === 'orders' && 'My Orders & Invoices'}
+                {activeView === 'quotations' && 'Quotations'}
+                {activeView === 'track' && 'Track Delivery'}
+                {activeView === 'payments' && 'Payments & Balance'}
+                {activeView === 'invoices' && 'Tax Invoices'}
+                {activeView === 'addresses' && 'Delivery & Billing Addresses'}
+                {activeView === 'profile' && 'Account Profile'}
+                {activeView === 'help' && 'Help & Support'}
+              </h1>
+              <p className="text-[11px] sm:text-[11.5px] text-white/85 mt-0.5 truncate">
+                {activeView === 'dashboard'
+                  ? `${todayFormatted}. You have ${myOrders.length} orders.`
+                  : `${company?.companyName || 'Storefront'} • ${customer?.name || ''}${account?.username ? ` (@${account.username})` : ''}`}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {activeView !== 'add_order' && (
+                <button
+                  type="button"
+                  onClick={() => navigatePortalView('add_order')}
+                  className="h-9 px-3.5 rounded-full bg-white text-[#2C5282] hover:bg-slate-50 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Order</span>
+                </button>
+              )}
+
+              {/* Cart Anchor Pill + 3-sec "Added to Cart" Popup (ONLY when cart is collapsed/closed) */}
+              <div className="relative">
+                <motion.button
+                  ref={headerCartRef}
+                  type="button"
+                  onClick={() => {
+                    setCartPopupVisible(false);
+                    if (!isCatalogView) {
+                      navigatePortalView('add_order');
+                    } else if (window.innerWidth < 1024) {
+                      setMobileCartOpen(true);
+                    } else {
+                      setCartCollapsed((prev) => !prev);
+                    }
+                  }}
+                  key={`hdr-cart-${cartTotals.count}`}
+                  animate={cartTotals.count > 0 ? { scale: [1, 1.05, 1] } : {}}
+                  transition={{ duration: 0.22 }}
+                  className="h-9 px-3.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 text-white text-[11.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Open / Toggle Order Cart"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Cart</span>
+                  <span className="font-mono font-extrabold">{fmtCompactINR(cartTotals.estimatedTotal)}</span>
+                  {cartTotals.count > 0 && (
+                    <span className="min-w-[19px] h-[19px] px-1 rounded-full bg-amber-400 text-slate-900 font-mono font-black text-[9.5px] inline-flex items-center justify-center">
+                      {cartTotals.count}
+                    </span>
+                  )}
+                </motion.button>
+
+                {/* 3-SECOND "ADDED TO CART" POPUP — ONLY displayed when Cart panel/drawer is collapsed or closed */}
+                <AnimatePresence>
+                  {cartPopupVisible && popupCartItems.length > 0 && !isCartOpenOnScreen && (
+                    <motion.div
+                      key={`popup-${popupSeq}`}
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ duration: 0.2 }}
+                      className="absolute right-0 mt-2 w-[300px] sm:w-[320px] rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 shadow-2xl overflow-hidden z-[95] text-slate-900 dark:text-white"
+                    >
+                      <div className="px-3 py-2 bg-emerald-50/90 dark:bg-emerald-950/60 border-b border-emerald-100 dark:border-emerald-900 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          Added to Cart
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCartPopupVisible(false)}
+                          className="p-0.5 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-slate-500 cursor-pointer"
+                          aria-label="Close popup"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[240px] overflow-y-auto">
+                        {popupCartItems.map((it) => (
+                          <div key={it.productId} className="px-3 py-2 flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-900 flex items-center justify-center shrink-0 overflow-hidden">
+                              {it.imageUrl ? (
+                                <img src={it.imageUrl} alt={it.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-bold truncate leading-tight">{it.name}</div>
+                              <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                {it.uomName || 'pcs'} × <strong className="text-slate-900 dark:text-white">{it.quantity}</strong>
+                              </div>
+                              <div className="mt-1 inline-flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono font-black text-[10px]">
+                                  {fmtCompactINR(it.salePrice)}
+                                </span>
+                                <span className="text-[9.5px] font-mono text-slate-400">
+                                  = {fmtCompactINR(Number(it.salePrice) * Number(it.quantity))}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+                        <button
+                          type="button"
+                          onClick={handleGoToCart}
+                          className="w-full h-8 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          Go to Cart ({cartTotals.count} units) <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <motion.div
+                        key={`bar-${popupSeq}`}
+                        initial={{ scaleX: 1 }}
+                        animate={{ scaleX: 0 }}
+                        transition={{ duration: 3, ease: 'linear' }}
+                        style={{ transformOrigin: 'left' }}
+                        className="h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-violet-500"
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* VIEW 0: CUSTOMER DASHBOARD (EXACT LIVE LAYOUT) */}
+        {activeView === 'dashboard' && (
+          <CustomerPortalDashboard
+            myOrders={myOrders}
+            products={products}
+            categories={categories}
+            cartTotals={cartTotals}
+            notifications={customerNotifications}
+            isDark={theme === 'dark'}
+            onNavigateView={navigatePortalView}
+            onSelectOrder={handleSelectOrderFromSearch}
+            onSelectCategory={handleSelectCategoryFromDashboard}
+          />
+        )}
+
+      {/* VIEW 1: ADD ORDER & PRODUCTS CATALOG (GRID + WHOLESALE ORDER SHEET) + FLOATING COLLAPSIBLE CART */}
+      {isCatalogView && (
+        <div className="flex-1 flex w-full min-h-0 relative lg:gap-4 items-start">
+          <div className="flex-1 min-w-0 flex flex-col space-y-3">
+            {/* Compact Filter, Wrapped Categories & View Switcher Panel (uses Universal Search in Header) */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <div className="relative flex-1 min-w-[175px]">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search products by name, code, SKU, brand..."
-                    className="pl-8 h-8 text-[11.5px] rounded-xl bg-slate-50/80 dark:bg-slate-950/60"
-                  />
-                </div>
+                {searchTerm.trim() ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[11px] font-bold text-[#2F588C] dark:text-sky-300">
+                    <Search className="w-3 h-3" />
+                    Search: &ldquo;{searchTerm}&rdquo;
+                    <button type="button" onClick={() => setSearchTerm('')} className="hover:text-rose-600 cursor-pointer" aria-label="Clear search filter">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                    {filteredProducts.length} / {products.length} products • Min. order qty applies
+                  </span>
+                )}
 
+                <div className="flex items-center gap-1.5 ml-auto flex-wrap">
                 <SearchableSelect
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
@@ -1372,6 +1851,7 @@ export default function CustomerPortalStorePage() {
                     <span>Show Cart ({cartTotals.count})</span>
                   </button>
                 )}
+                </div>
               </div>
 
               <AnimatePresence>
@@ -2070,9 +2550,17 @@ export default function CustomerPortalStorePage() {
         </main>
       )}
 
-      {/* VIEW 3: MY ORDERS */}
-      {activeView === 'orders' && (
-        <main className="flex-1 w-full px-2.5 sm:px-4 py-3 space-y-2.5">
+      {/* VIEW 3: MY ORDERS / QUOTATIONS / INVOICES / TRACK DELIVERY */}
+      {isOrdersListView && (
+        <main className="flex-1 w-full space-y-2.5">
+          {highlightedOrderId && (
+            <div className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-[11px] text-[#2F588C] dark:text-sky-300">
+              <span>Showing selected order from search</span>
+              <button type="button" onClick={() => setHighlightedOrderId(null)} className="font-bold hover:underline cursor-pointer">
+                Clear highlight
+              </button>
+            </div>
+          )}
           <div className="px-3 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
             <div className="flex items-center gap-1.5">
               <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
@@ -2143,7 +2631,7 @@ export default function CustomerPortalStorePage() {
                 const statusEvents = Array.isArray(order.statusHistory) ? order.statusHistory : [];
 
                 return (
-                  <div key={order.id} className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-2xs space-y-2.5">
+                  <div key={order.id} className={`bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs space-y-2.5 border ${highlightedOrderId === order.id ? 'border-[#35639B] ring-2 ring-[#35639B]/25' : 'border-slate-200/90 dark:border-slate-800'}`}>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -2374,6 +2862,172 @@ export default function CustomerPortalStorePage() {
           )}
         </main>
       )}
+
+      {/* VIEW 4: PAYMENTS & BALANCE */}
+      {activeView === 'payments' && (
+        <main className="flex-1 w-full space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="rounded-2xl bg-emerald-600 dark:bg-emerald-800 text-white p-4 shadow-sm">
+              <div className="text-[11px] text-white/85">Total Paid</div>
+              <div className="text-2xl font-black font-mono mt-1">{fmtINR(paymentSummary.totalPaid)}</div>
+            </div>
+            <div className="rounded-2xl bg-[#C95C6E] dark:bg-[#8E3A49] text-white p-4 shadow-sm">
+              <div className="text-[11px] text-white/85">Pending Balance</div>
+              <div className="text-2xl font-black font-mono mt-1">{fmtINR(paymentSummary.totalPending)}</div>
+            </div>
+            <div className="rounded-2xl bg-[#466EA5] dark:bg-[#2F4E7C] text-white p-4 shadow-sm">
+              <div className="text-[11px] text-white/85">Active Orders / Invoices</div>
+              <div className="text-2xl font-black font-mono mt-1">{paymentSummary.count}</div>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 text-[10.5px] text-slate-500">
+                  <tr>
+                    <th className="py-2.5 px-3 text-left font-bold">Order / Invoice</th>
+                    <th className="py-2.5 px-3 text-left font-bold">Date</th>
+                    <th className="py-2.5 px-3 text-left font-bold">Type</th>
+                    <th className="py-2.5 px-3 text-center font-bold">Payment Status</th>
+                    <th className="py-2.5 px-3 text-right font-bold">Amount</th>
+                    <th className="py-2.5 px-3 text-right font-bold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {myOrders.map((ord) => {
+                    const isPaid = ['PAID', 'SUCCESS'].includes(ord.paymentStatus);
+                    const canPay = ord.source !== 'ERP' && PAYMENT_UNLOCKED_STATUSES.includes(ord.status) && Boolean(ord.erpSalesOrderId) && !isPaid;
+                    return (
+                      <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#2F588C] dark:text-sky-400 whitespace-nowrap">{ord.orderNumber}</td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{new Date(ord.createdAt).toLocaleDateString('en-IN')}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{ord.source === 'ERP' ? `ERP ${ord.erpDocumentType}` : 'Store Order'}</td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isPaid ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}`}>
+                            {isPaid ? 'PAID' : ord.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{fmtINR(ord.grandTotal)}</td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {canPay ? (
+                            <Button size="sm" onClick={() => openCashfreeCheckout(ord)} className="h-7 px-2.5 text-[10px] bg-emerald-600 text-white font-bold">
+                              Pay Now
+                            </Button>
+                          ) : (
+                            <button type="button" onClick={() => handleSelectOrderFromSearch(ord)} className="text-[11px] font-bold text-[#2F588C] dark:text-sky-400 hover:underline cursor-pointer">
+                              View
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* VIEW 5: ADDRESSES */}
+      {activeView === 'addresses' && (
+        <main className="flex-1 w-full grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-2xs space-y-2.5">
+            <div className="flex items-center gap-2 text-[#2F588C] dark:text-sky-400 font-extrabold text-sm">
+              <MapPin className="w-4 h-4" /> Default Ship-To Address
+            </div>
+            <textarea
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              rows={3}
+              className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:ring-2 focus:ring-[#35639B]/30"
+              placeholder="Enter shipping address for new orders"
+            />
+            <p className="text-[10.5px] text-slate-500">Used automatically in your Cart when placing a new Sales Order or Quotation Request.</p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-2xs space-y-2.5">
+            <div className="flex items-center gap-2 text-[#2F588C] dark:text-sky-400 font-extrabold text-sm">
+              <Building2 className="w-4 h-4" /> Registered Bill-To Address
+            </div>
+            <textarea
+              value={billToAddress}
+              onChange={(e) => setBillToAddress(e.target.value)}
+              rows={3}
+              className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:ring-2 focus:ring-[#35639B]/30"
+              placeholder="Billing address"
+            />
+            <p className="text-[10.5px] text-slate-500">GSTIN: <strong className="font-mono text-slate-700 dark:text-slate-200">{customer?.gstin || 'Not provided'}</strong></p>
+          </div>
+        </main>
+      )}
+
+      {/* VIEW 6: PROFILE */}
+      {activeView === 'profile' && (
+        <main className="flex-1 w-full max-w-2xl">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-2xs space-y-4">
+            <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-900 font-black text-base flex items-center justify-center shrink-0">
+                {customerInitials}
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">{customer?.name || 'Customer'}</h2>
+                <p className="text-xs text-slate-500">@{account?.username || 'account'} • {company?.companyName || 'Storefront'}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950"><span className="text-[10px] text-slate-400 block uppercase font-bold">Phone</span><strong>{customer?.phone || '—'}</strong></div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950"><span className="text-[10px] text-slate-400 block uppercase font-bold">Email</span><strong>{customer?.email || '—'}</strong></div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950"><span className="text-[10px] text-slate-400 block uppercase font-bold">GSTIN</span><strong className="font-mono">{customer?.gstin || '—'}</strong></div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950"><span className="text-[10px] text-slate-400 block uppercase font-bold">Orders Placed</span><strong className="font-mono">{myOrders.length}</strong></div>
+            </div>
+            <div className="flex justify-end pt-1">
+              <Button size="sm" onClick={() => setLogoutConfirmOpen(true)} className="bg-[#D9536F] hover:bg-[#BE3E59] text-white font-bold">
+                <LogOut className="w-3.5 h-3.5 mr-1.5" /> Logout
+              </Button>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* VIEW 7: HELP & SUPPORT */}
+      {activeView === 'help' && (
+        <main className="flex-1 w-full max-w-2xl">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-2xs space-y-4">
+            <div className="flex items-center gap-2 text-[#2F588C] dark:text-sky-400 font-extrabold text-sm">
+              <HelpCircle className="w-5 h-5" /> Seller Contact &amp; Support
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Need help with pricing, delivery dates, dispatch lots, or invoices? Contact <strong>{company?.companyName || 'our sales team'}</strong> directly:
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 flex items-center gap-2.5">
+                <Phone className="w-4 h-4 text-[#2F588C] dark:text-sky-400 shrink-0" />
+                <div>
+                  <span className="text-[10px] text-slate-400 block font-bold uppercase">Phone</span>
+                  <strong>{company?.phone || 'Contact your sales representative'}</strong>
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 flex items-center gap-2.5">
+                <Mail className="w-4 h-4 text-[#2F588C] dark:text-sky-400 shrink-0" />
+                <div>
+                  <span className="text-[10px] text-slate-400 block font-bold uppercase">Email</span>
+                  <strong>{company?.email || 'Available via your ERP contact'}</strong>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => navigatePortalView('orders')} className="bg-[#325A8B] text-white font-bold">
+                View My Orders
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => navigatePortalView('add_order')}>
+                Place New Order
+              </Button>
+            </div>
+          </div>
+        </main>
+      )}
+      </div>
 
       {/* FLYING ADD-TO-CART ANIMATION LAYER */}
       <div className="pointer-events-none fixed inset-0 z-[120] overflow-hidden">
