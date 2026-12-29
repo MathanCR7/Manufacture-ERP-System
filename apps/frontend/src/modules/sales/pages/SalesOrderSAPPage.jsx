@@ -3451,7 +3451,11 @@ export default function SalesOrderPage() {
 
         const targetMode = modeParam === 'INVOICE'
           ? 'INVOICE'
-          : (modeParam === 'STANDARD' ? 'STANDARD' : 'QUOTATION');
+          : modeParam === 'STANDARD'
+          ? 'STANDARD'
+          : modeParam === 'QUOTATION'
+          ? 'QUOTATION'
+          : (String(po.orderType || 'ORDER').toUpperCase() === 'QUOTATION' ? 'QUOTATION' : 'STANDARD');
         setOrderMode(targetMode);
         fetchNextDocNo(targetMode);
 

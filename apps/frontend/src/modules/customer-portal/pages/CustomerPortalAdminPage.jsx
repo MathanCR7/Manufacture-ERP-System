@@ -77,21 +77,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
 
   // Modals State
   const [viewingOrder, setViewingOrder] = useState(null);
-  const [quotationOrder, setQuotationOrder] = useState(null);
-  const [quotForm, setQuotForm] = useState({
-    items: [],
-    packingCharges: 0,
-    packingGstRate: 18,
-    deliveryCharges: 0,
-    deliveryGstRate: 18,
-    otherCharges: 0,
-    discountAmount: 0,
-    isInterState: false,
-    roundOff: '',
-    expectedDeliveryDate: '',
-    deliveryMode: 'Road Transport',
-    adminQuotationNote: ''
-  });
 
   const [deliveryOrder, setDeliveryOrder] = useState(null);
   const [deliveryForm, setDeliveryForm] = useState({
@@ -176,42 +161,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     ]);
   }, [accounts, accountSearch]);
 
-  // Live Preview Calculation for Quotation Modal
-  const quotPreview = useMemo(() => {
-    let subtotal = 0;
-    let itemGst = 0;
-    for (const it of quotForm.items || []) {
-      const qty = Math.max(0, Number(it.quantity || 0));
-      const price = Math.max(0, Number(it.unitPrice || 0));
-      const disc = Math.max(0, Math.min(100, Number(it.discountPercent || 0)));
-      const gst = Math.max(0, Number(it.gstRate ?? 18));
-      const taxable = qty * price * (1 - disc / 100);
-      subtotal += taxable;
-      itemGst += taxable * (gst / 100);
-    }
-    const pkg = Math.max(0, Number(quotForm.packingCharges || 0));
-    const pkgGst = pkg * (Number(quotForm.packingGstRate || 0) / 100);
-    const del = Math.max(0, Number(quotForm.deliveryCharges || 0));
-    const delGst = del * (Number(quotForm.deliveryGstRate || 0) / 100);
-    const other = Math.max(0, Number(quotForm.otherCharges || 0));
-    const discVal = Math.max(0, Number(quotForm.discountAmount || 0));
-    const totalGst = itemGst + pkgGst + delGst;
-    const raw = Math.max(0, subtotal - discVal + totalGst + pkg + del + other);
-    const roundOff = quotForm.roundOff !== '' && quotForm.roundOff !== null
-      ? Number(quotForm.roundOff)
-      : Number((Math.round(raw) - raw).toFixed(2));
-    return {
-      subtotal,
-      totalGst,
-      pkg,
-      del,
-      other,
-      discVal,
-      roundOff,
-      grandTotal: Math.max(0, raw + roundOff)
-    };
-  }, [quotForm]);
-
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
     queryClient.invalidateQueries({ queryKey: ['cp-admin-accounts'] });
@@ -219,33 +168,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   };
 
   // Mutations
-  const sendQuotationMut = useMutation({
-    mutationFn: ({ id, payload }) => api.post(`/customer-portal/admin/orders/${id}/send-quotation`, payload),
-    onSuccess: () => {
-      invalidateAll();
-      setQuotationOrder(null);
-      setConfirmState(null);
-      Swal.fire({ icon: 'success', title: 'Quotation Sent', text: 'Customer can now review and accept this quotation.', timer: 2200, showConfirmButton: false });
-    },
-    onError: (err) => {
-      setConfirmState(null);
-      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || err.message });
-    }
-  });
-
-  const convertToSOMut = useMutation({
-    mutationFn: (id) => api.post(`/customer-portal/admin/orders/${id}/convert-to-sales-order`),
-    onSuccess: () => {
-      invalidateAll();
-      setConfirmState(null);
-      Swal.fire({ icon: 'success', title: 'Sales Order Raised!', text: 'Sales Order created in ERP and Cashfree payment unlocked for the customer.', timer: 2500, showConfirmButton: false });
-    },
-    onError: (err) => {
-      setConfirmState(null);
-      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || err.message });
-    }
-  });
-
   const updateStatusMut = useMutation({
     mutationFn: ({ id, ...payload }) => api.patch(`/customer-portal/admin/orders/${id}/status`, payload),
     onSuccess: (_res, vars) => {
@@ -258,19 +180,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         timer: 1800,
         showConfirmButton: false
       });
-    },
-    onError: (err) => {
-      setConfirmState(null);
-      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || err.message });
-    }
-  });
-
-  const raiseInvoiceMut = useMutation({
-    mutationFn: (id) => api.post(`/customer-portal/admin/orders/${id}/raise-invoice`),
-    onSuccess: () => {
-      invalidateAll();
-      setConfirmState(null);
-      Swal.fire({ icon: 'success', title: 'Invoice Raised!', text: 'Tax Invoice created & recorded under Customer Portal channel in Sales Reports.', timer: 2500, showConfirmButton: false });
     },
     onError: (err) => {
       setConfirmState(null);
@@ -322,33 +231,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     navigator.clipboard.writeText(text);
     setCopiedId(key);
     setTimeout(() => setCopiedId(''), 1800);
-  };
-
-  const openQuotationModal = (order) => {
-    setQuotationOrder(order);
-    setQuotForm({
-      items: (order.items || []).map((it) => ({
-        id: it.id,
-        productId: it.productId,
-        productName: it.productName,
-        uomName: it.uomName,
-        quantity: Number(it.quantity || 1),
-        unitPrice: Number(it.unitPrice || 0),
-        discountPercent: Number(it.discountPercent || 0),
-        gstRate: Number(it.gstRate ?? 18)
-      })),
-      packingCharges: Number(order.packingCharges || 0),
-      packingGstRate: Number(order.packingGstRate || 18),
-      deliveryCharges: Number(order.deliveryCharges || 0),
-      deliveryGstRate: Number(order.deliveryGstRate || 18),
-      otherCharges: Number(order.otherCharges || 0),
-      discountAmount: Number(order.discountAmount || 0),
-      isInterState: Boolean(order.isInterState),
-      roundOff: order.roundOff != null ? String(Number(order.roundOff)) : '',
-      expectedDeliveryDate: toDateInput(order.expectedDeliveryDate || order.requestedDeliveryDate),
-      deliveryMode: order.deliveryMode || 'Road Transport',
-      adminQuotationNote: order.adminQuotationNote || ''
-    });
   };
 
   const openDeliveryModal = (order, defaultStatus = 'OUT_FOR_DELIVERY') => {
@@ -599,12 +481,16 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 {filteredOrders.map((order) => {
                   const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
                   const paySt = PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.UNPAID;
+                  const isQuoteReq = String(order.orderType || 'ORDER').toUpperCase() === 'QUOTATION';
                   return (
                     <div key={order.id} className="p-3 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-mono font-bold text-indigo-600">{order.orderNumber}</span>
+                            <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black border ${isQuoteReq ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
+                              {isQuoteReq ? 'QUOTE REQ' : 'SALE ORDER'}
+                            </span>
                             <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${st.cls}`}>{st.label}</span>
                             <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${paySt.cls}`}>{paySt.label}</span>
                           </div>
@@ -620,48 +506,42 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                         <Button size="sm" variant="outline" onClick={() => setViewingOrder(order)} className="h-7 px-2 text-[10.5px]">
                           <Eye className="w-3 h-3 mr-1" /> View
                         </Button>
-                        {['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
-                          <>
+                        {['ORDER_PLACED', 'REQUESTED'].includes(order.status) && (
+                          isQuoteReq ? (
                             <Button
                               size="sm"
                               onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
                               className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
                             >
-                              <Send className="w-3 h-3 mr-1" /> Quote
+                              <Send className="w-3 h-3 mr-1" /> Convert to Quote
                             </Button>
+                          ) : (
                             <Button
                               size="sm"
                               onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
                               className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
                             >
-                              <CheckCircle2 className="w-3 h-3 mr-1" /> Convert SO
+                              <CheckCircle2 className="w-3 h-3 mr-1" /> Convert to SO
                             </Button>
-                          </>
+                          )
+                        )}
+                        {order.status === 'QUOTATION_SENT' && (
+                          <Button
+                            size="sm"
+                            onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
+                            className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
+                          >
+                            <Send className="w-3 h-3 mr-1" /> Re-Quote
+                          </Button>
                         )}
                         {order.status === 'QUOTATION_ACCEPTED' && (
-                          <>
-                            <Button
-                              size="sm"
-                              onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                              className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
-                            >
-                              <CheckCircle2 className="w-3 h-3 mr-1" /> Sales Order (/sales/order)
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setConfirmState({
-                                title: 'Convert Quotation to Sales Order?',
-                                message: `Create ERP Sales Order for ${order.customer?.name} (${fmtINR(order.grandTotal)}). System will auto-check stock and set Waiting for Dispatch or Order is on Production.`,
-                                confirmLabel: 'Yes, Convert to SO',
-                                tone: 'indigo',
-                                onConfirm: () => convertToSOMut.mutate(order.id)
-                              })}
-                              className="h-7 px-2 text-[10.5px] border-purple-200 text-purple-700"
-                            >
-                              Quick SO
-                            </Button>
-                          </>
+                          <Button
+                            size="sm"
+                            onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
+                            className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
+                          >
+                            <CheckCircle2 className="w-3 h-3 mr-1" /> Raise SO
+                          </Button>
                         )}
                         {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
                           <Button
@@ -734,6 +614,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                       const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
                       const paySt = PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.UNPAID;
                       const isPaid = ['PAID', 'SUCCESS'].includes(order.paymentStatus);
+                      const isQuoteReq = String(order.orderType || 'ORDER').toUpperCase() === 'QUOTATION';
 
                       return (
                         <TableRow key={order.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
@@ -745,8 +626,13 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                             >
                               {order.orderNumber}
                             </button>
-                            <div className="text-[9.5px] text-slate-400 truncate">
-                              {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })}
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className={`px-1 py-0.2 rounded text-[8px] font-black border ${isQuoteReq ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
+                                {isQuoteReq ? 'QUOTE' : 'SO'}
+                              </span>
+                              <span className="text-[9px] text-slate-400 truncate">
+                                {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })}
+                              </span>
                             </div>
                           </TableCell>
 
@@ -797,64 +683,52 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                 <Eye className="w-3 h-3" />
                               </Button>
 
-                              {['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
-                                <>
+                              {['ORDER_PLACED', 'REQUESTED'].includes(order.status) && (
+                                isQuoteReq ? (
                                   <Button
                                     size="sm"
                                     onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-                                    title="Quote in /sales/order"
+                                    className="h-6.5 px-2.5 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                                    title="Convert quotation request & send quote in /sales/order"
                                   >
                                     <Send className="w-3 h-3 mr-1" />
                                     Quote
                                   </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => openQuotationModal(order)}
-                                    className="h-6.5 px-1.5 text-[9.5px] border-indigo-200 text-indigo-600"
-                                    title="Quick Inline Quote Modal (with Delivery Date & Mode)"
-                                  >
-                                    Quick
-                                  </Button>
+                                ) : (
                                   <Button
                                     size="sm"
                                     onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                                    className="h-6.5 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
                                     title="Convert to Sales Order in /sales/order & run live stock check"
                                   >
-                                    SO
+                                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                                    Convert SO
                                   </Button>
-                                </>
+                                )
+                              )}
+
+                              {order.status === 'QUOTATION_SENT' && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
+                                  className="h-6.5 px-2.5 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                                  title="Update & re-send quote in /sales/order"
+                                >
+                                  <Send className="w-3 h-3 mr-1" />
+                                  Re-Quote
+                                </Button>
                               )}
 
                               {order.status === 'QUOTATION_ACCEPTED' && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
-                                    title="Raise Sales Order in /sales/order"
-                                  >
-                                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                                    Raise SO
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setConfirmState({
-                                      title: 'Quick Convert to Sales Order?',
-                                      message: `Convert ${order.orderNumber} (${fmtINR(order.grandTotal)}) into an active ERP Sales Order? Live stock check will set Waiting for Dispatch or Order is on Production.`,
-                                      confirmLabel: 'Raise Sales Order',
-                                      tone: 'indigo',
-                                      onConfirm: () => convertToSOMut.mutate(order.id)
-                                    })}
-                                    className="h-6.5 px-1.5 text-[9.5px] border-purple-200 text-purple-700"
-                                    title="1-Click Convert to Sales Order"
-                                  >
-                                    Quick SO
-                                  </Button>
-                                </>
+                                <Button
+                                  size="sm"
+                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
+                                  className="h-6.5 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                                  title="Raise Sales Order in /sales/order"
+                                >
+                                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                                  Raise SO
+                                </Button>
                               )}
 
                               {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
@@ -899,32 +773,15 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                               )}
 
                               {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                                    title="Raise Tax Invoice in /sales/order"
-                                  >
-                                    <Receipt className="w-3 h-3 mr-1" />
-                                    Invoice
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setConfirmState({
-                                      title: 'Quick Raise Tax Invoice (Delivered)?',
-                                      message: `Mark order ${order.orderNumber} as Delivered and raise Tax Invoice (${fmtINR(order.grandTotal)}) into Sales Reports?`,
-                                      confirmLabel: 'Raise Invoice',
-                                      tone: 'emerald',
-                                      onConfirm: () => raiseInvoiceMut.mutate(order.id)
-                                    })}
-                                    className="h-6.5 px-1.5 text-[9.5px] border-emerald-200 text-emerald-700"
-                                    title="1-Click Raise Invoice"
-                                  >
-                                    Quick INV
-                                  </Button>
-                                </>
+                                <Button
+                                  size="sm"
+                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
+                                  className="h-6.5 px-2 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                  title="Raise Tax Invoice in /sales/order"
+                                >
+                                  <Receipt className="w-3 h-3 mr-1" />
+                                  Invoice
+                                </Button>
                               )}
                             </div>
                           </TableCell>
@@ -1048,178 +905,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 );
               })
             )}
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: QUOTATION PRICING & CHARGES EDITOR */}
-      {quotationOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="font-black text-sm text-slate-900 dark:text-white">
-                  Prepare &amp; Send Quotation — {quotationOrder.orderNumber}
-                </h3>
-                <p className="text-[11px] text-slate-500">{quotationOrder.customer?.name} • Set rates, GST, Packing &amp; Delivery charges</p>
-              </div>
-              <button type="button" onClick={() => setQuotationOrder(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 overflow-y-auto space-y-3">
-              <div className="space-y-2">
-                {quotForm.items.map((it, idx) => (
-                  <div key={it.id || idx} className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                    <div className="sm:col-span-5">
-                      <div className="font-bold text-slate-900 dark:text-white truncate">{it.productName}</div>
-                      <div className="text-[10px] text-slate-400">Qty: {it.quantity} {it.uomName}</div>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Label className="text-[9.5px] text-slate-500">Rate (₹)</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={it.unitPrice}
-                        onChange={(e) => {
-                          const next = [...quotForm.items];
-                          next[idx] = { ...next[idx], unitPrice: e.target.value };
-                          setQuotForm({ ...quotForm, items: next });
-                        }}
-                        className="h-7.5 text-xs font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Label className="text-[9.5px] text-slate-500">Disc %</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={it.discountPercent}
-                        onChange={(e) => {
-                          const next = [...quotForm.items];
-                          next[idx] = { ...next[idx], discountPercent: e.target.value };
-                          setQuotForm({ ...quotForm, items: next });
-                        }}
-                        className="h-7.5 text-xs font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <Label className="text-[9.5px] text-slate-500">GST Rate %</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        value={it.gstRate}
-                        onChange={(e) => {
-                          const next = [...quotForm.items];
-                          next[idx] = { ...next[idx], gstRate: e.target.value };
-                          setQuotForm({ ...quotForm, items: next });
-                        }}
-                        className="h-7.5 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                <div>
-                  <Label className="text-[10px]">Packing Charges (₹)</Label>
-                  <Input type="number" min="0" value={quotForm.packingCharges} onChange={(e) => setQuotForm({ ...quotForm, packingCharges: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Packing GST %</Label>
-                  <Input type="number" min="0" value={quotForm.packingGstRate} onChange={(e) => setQuotForm({ ...quotForm, packingGstRate: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Delivery Charges (₹)</Label>
-                  <Input type="number" min="0" value={quotForm.deliveryCharges} onChange={(e) => setQuotForm({ ...quotForm, deliveryCharges: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Delivery GST %</Label>
-                  <Input type="number" min="0" value={quotForm.deliveryGstRate} onChange={(e) => setQuotForm({ ...quotForm, deliveryGstRate: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Other Charges (₹)</Label>
-                  <Input type="number" min="0" value={quotForm.otherCharges} onChange={(e) => setQuotForm({ ...quotForm, otherCharges: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Extra Discount (₹)</Label>
-                  <Input type="number" min="0" value={quotForm.discountAmount} onChange={(e) => setQuotForm({ ...quotForm, discountAmount: e.target.value })} className="h-8 text-xs font-mono" />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Round Off (Auto if blank)</Label>
-                  <Input type="number" step="0.01" value={quotForm.roundOff} onChange={(e) => setQuotForm({ ...quotForm, roundOff: e.target.value })} placeholder="Auto" className="h-8 text-xs font-mono" />
-                </div>
-                <div className="flex items-end pb-1">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                    <input type="checkbox" checked={quotForm.isInterState} onChange={(e) => setQuotForm({ ...quotForm, isInterState: e.target.checked })} />
-                    <span>Inter-State IGST</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                <div>
-                  <Label className="text-[10px]">Expected Delivery Date</Label>
-                  <Input
-                    type="date"
-                    value={quotForm.expectedDeliveryDate}
-                    onChange={(e) => setQuotForm({ ...quotForm, expectedDeliveryDate: e.target.value })}
-                    className="h-8 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Mode of Delivery</Label>
-                  <SearchableSelect
-                    value={quotForm.deliveryMode}
-                    onChange={(e) => setQuotForm({ ...quotForm, deliveryMode: e.target.value })}
-                    className="w-full h-8 px-2 text-xs font-semibold rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                  >
-                    {DELIVERY_MODES.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </SearchableSelect>
-                </div>
-              </div>
-
-              <div>
-                <Label className="text-[10px]">Quotation Notes / Terms for Customer</Label>
-                <Input
-                  value={quotForm.adminQuotationNote}
-                  onChange={(e) => setQuotForm({ ...quotForm, adminQuotationNote: e.target.value })}
-                  placeholder="Delivery timeline, packing details, payment terms..."
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
-                <div><span className="text-[9.5px] text-slate-500 block">Taxable</span><strong>{fmtINR(quotPreview.subtotal)}</strong></div>
-                <div><span className="text-[9.5px] text-slate-500 block">GST Total</span><strong>{fmtINR(quotPreview.totalGst)}</strong></div>
-                <div><span className="text-[9.5px] text-slate-500 block">Pkg + Del</span><strong>{fmtINR(quotPreview.pkg + quotPreview.del)}</strong></div>
-                <div><span className="text-[9.5px] text-slate-500 block">Round Off</span><strong>{quotPreview.roundOff >= 0 ? `+${quotPreview.roundOff}` : quotPreview.roundOff}</strong></div>
-                <div><span className="text-[9.5px] text-indigo-600 block font-sans font-bold">Grand Total</span><strong className="text-indigo-700 dark:text-indigo-300 text-sm">{fmtINR(quotPreview.grandTotal)}</strong></div>
-              </div>
-            </div>
-
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setQuotationOrder(null)}>Cancel</Button>
-              <Button
-                size="sm"
-                onClick={() => setConfirmState({
-                  title: 'Send Quotation to Customer?',
-                  message: `Send Quotation for ${quotationOrder.orderNumber} totaling ${fmtINR(quotPreview.grandTotal)} (including GST, packing charges, delivery & round-off)? Customer will need to accept it before a Sales Order can be raised.`,
-                  confirmLabel: 'Confirm & Send Quotation',
-                  tone: 'indigo',
-                  onConfirm: () => sendQuotationMut.mutate({ id: quotationOrder.id, payload: quotForm })
-                })}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-              >
-                <Send className="w-3.5 h-3.5 mr-1" /> Send Quotation
-              </Button>
-            </div>
           </div>
         </div>
       )}
