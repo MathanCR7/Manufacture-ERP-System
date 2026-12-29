@@ -217,7 +217,7 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10px] text-emerald-900 dark:text-emerald-200 flex items-start gap-1.5 leading-snug">
               <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <span>
-                6% Package &amp; Delivery charge (18% IGST) is auto-calculated on total product amount. Delivery date &amp; mode are confirmed by our team.
+                Package &amp; Delivery charges (18% IGST) are auto-calculated on your order. Delivery date &amp; mode are confirmed by our team.
               </span>
             </div>
           </div>

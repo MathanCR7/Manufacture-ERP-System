@@ -825,7 +825,7 @@ export default function CustomerPortalCatalogPage() {
                 <strong>{fmtINR(cartTotals.subtotal)}</strong>
               </div>
               <div>
-                <span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery (6%)</span>
+                <span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery</span>
                 <strong>{fmtINR(cartTotals.packingCharges)}</strong>
               </div>
               <div>

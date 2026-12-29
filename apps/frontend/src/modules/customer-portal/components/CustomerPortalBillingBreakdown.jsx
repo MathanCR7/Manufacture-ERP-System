@@ -67,7 +67,7 @@ export default function CustomerPortalBillingBreakdown({
 
       <div className={`${rowCls} text-slate-600 dark:text-slate-300`}>
         <span>
-          Package &amp; Delivery Charges ({packingGstRate}% IGST){packingCharges > 0 && breakdown.isAutoSixPercent ? ' • 6%' : ''}:
+          Package &amp; Delivery Charges ({packingGstRate}% IGST):
         </span>
         <span className="font-mono font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
           {cur(packingCharges)}

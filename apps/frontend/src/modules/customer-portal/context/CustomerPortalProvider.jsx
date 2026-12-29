@@ -527,7 +527,7 @@ export default function CustomerPortalProvider({ children }) {
         title: 'Place B2B Order?',
         message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, Total ${fmtINR(
           cartTotals.estimatedTotal
-        )} incl. 6% Packing & Delivery + GST)? Delivery date and mode will be assigned by our team.`,
+        )} incl. Packing & Delivery + GST)? Delivery date and mode will be assigned by our team.`,
         confirmLabel: 'Place Order',
         tone: 'emerald',
         onConfirm: () => submitCartMut.mutate()
