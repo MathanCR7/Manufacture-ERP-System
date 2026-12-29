@@ -32,10 +32,10 @@ const BADGE_POP = {
 function MiniIconBadge({ icon: Icon, toneClass, size = 'sm', active = false }) {
   const boxClass =
     size === 'md'
-      ? 'h-7.5 w-7.5 rounded-lg'
+      ? 'h-7 w-7 rounded-lg'
       : size === 'top'
-        ? 'h-6.5 w-6.5 rounded-lg'
-        : 'h-5.5 w-5.5 rounded-md';
+        ? 'h-6 w-6 rounded-lg'
+        : 'h-5 w-5 rounded-md';
   const iconClass =
     size === 'md' ? 'h-4 w-4' : size === 'top' ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5';
 
@@ -604,7 +604,7 @@ export default function CustomerPortalSidebar() {
             >
               <div className="h-14 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                     <Store className="w-4 h-4 stroke-[2.2]" />
                   </div>
                   <div className="min-w-0 leading-tight">
@@ -659,7 +659,7 @@ export default function CustomerPortalSidebar() {
                           to={nav.path}
                           onClick={() => handleItemNavigate(nav)}
                           aria-current={active ? 'page' : undefined}
-                          className={`group/btn w-full h-9.5 px-2.5 rounded-xl flex items-center gap-2.5 text-[12.5px] transition-colors ${
+                          className={`group/btn w-full h-9 px-2.5 rounded-xl flex items-center gap-2.5 text-[12.5px] transition-colors ${
                             active
                               ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold'
                               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'

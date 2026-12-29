@@ -313,7 +313,7 @@ export default function CustomerPortalHeader() {
             }}
             placeholder="Search anything..."
             aria-label="Universal search across your products, orders, invoices, and wishlist"
-            className="w-full py-1.5 pl-9 pr-14 rounded-lg bg-slate-100 hover:bg-slate-200/70 focus:bg-white dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:focus:bg-slate-950 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 border border-transparent focus:border-indigo-400 outline-none transition-all"
+            className="w-full h-9 py-1.5 pl-9 pr-14 rounded-lg bg-slate-100 hover:bg-slate-200/70 focus:bg-white dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:focus:bg-slate-950 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 border border-transparent focus:border-indigo-400 outline-none transition-all"
           />
           {searchTerm ? (
             <button
@@ -356,7 +356,7 @@ export default function CustomerPortalHeader() {
             whileTap={{ scale: 0.96 }}
             type="button"
             onClick={() => navigateToView('add_order')}
-            className="hidden sm:inline-flex items-center gap-1.5 h-8.5 px-3.5 rounded-xl text-[12px] font-bold bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white shadow-sm shadow-indigo-500/25 hover:shadow-md hover:shadow-indigo-500/35 transition-all cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-bold bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-500 hover:via-violet-500 hover:to-purple-500 text-white shadow-sm shadow-indigo-500/25 hover:shadow-md hover:shadow-indigo-500/35 transition-all cursor-pointer whitespace-nowrap"
           >
             <span className="w-4 h-4 rounded-md bg-white/20 flex items-center justify-center">
               <Plus className="w-3 h-3 stroke-[2.6]" />
@@ -376,7 +376,7 @@ export default function CustomerPortalHeader() {
             key={`hdr-cart-${cartTotals.count}`}
             animate={cartTotals.count > 0 ? { scale: [1, 1.06, 1] } : {}}
             transition={{ duration: 0.24 }}
-            className={`relative h-8.5 px-2.5 sm:px-3.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shadow-sm ${
+            className={`relative h-9 px-3 sm:px-3.5 rounded-lg text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shadow-sm ${
               cartTotals.count > 0
                 ? 'bg-gradient-to-r from-[#064635] via-[#0B6A4F] to-emerald-600 hover:from-[#053A2C] hover:to-emerald-500 text-white shadow-emerald-700/25 hover:shadow-md hover:shadow-emerald-700/35'
                 : 'bg-emerald-50 hover:bg-emerald-100/90 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-[#064635] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80'
