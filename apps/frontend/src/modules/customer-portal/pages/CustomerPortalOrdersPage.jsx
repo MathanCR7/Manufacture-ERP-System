@@ -14,7 +14,13 @@ import {
   Check,
   Package,
   Hash,
-  Minimize2
+  Minimize2,
+  LayoutGrid,
+  List,
+  ArrowRight,
+  Clock,
+  ShieldCheck,
+  Factory
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OrderLifecycleTimeline from '../components/OrderLifecycleTimeline';
@@ -25,18 +31,65 @@ import {
   fmtINR,
   isOrderPaid,
   canPayOrder,
+  getOrderStageRank,
   getOrderBillingBreakdown
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
-function getCardAccentBorder(status) {
-  if (['DELIVERED', 'INVOICED'].includes(status)) return 'border-l-emerald-500';
-  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) return 'border-l-sky-500';
-  if (status === 'ON_PRODUCTION') return 'border-l-orange-500';
-  if (['WAITING_FOR_DISPATCH', 'ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) {
-    return 'border-l-indigo-500';
+const ORDERS_VIEW_STORAGE_KEY = 'cp_orders_view_mode';
+
+function readInitialOrdersView() {
+  try {
+    return localStorage.getItem(ORDERS_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
   }
-  return 'border-l-[#35639B] dark:border-l-sky-400';
+}
+
+function getCardAccent(status) {
+  if (['DELIVERED', 'INVOICED'].includes(status)) {
+    return {
+      border: 'border-l-emerald-500',
+      topBar: 'from-emerald-500 to-teal-400',
+      miniBar: 'bg-emerald-500',
+      icon: ShieldCheck,
+      iconTone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+    };
+  }
+  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
+    return {
+      border: 'border-l-sky-500',
+      topBar: 'from-sky-500 to-cyan-400',
+      miniBar: 'bg-sky-500',
+      icon: Truck,
+      iconTone: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300'
+    };
+  }
+  if (status === 'ON_PRODUCTION') {
+    return {
+      border: 'border-l-orange-500',
+      topBar: 'from-orange-500 to-amber-400',
+      miniBar: 'bg-orange-500',
+      icon: Factory,
+      iconTone: 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-300'
+    };
+  }
+  if (['WAITING_FOR_DISPATCH', 'ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) {
+    return {
+      border: 'border-l-indigo-500',
+      topBar: 'from-indigo-500 to-violet-400',
+      miniBar: 'bg-indigo-500',
+      icon: Package,
+      iconTone: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
+    };
+  }
+  return {
+    border: 'border-l-[#35639B] dark:border-l-sky-400',
+    topBar: 'from-[#2F588C] to-sky-400',
+    miniBar: 'bg-[#2F588C] dark:bg-sky-400',
+    icon: Clock,
+    iconTone: 'bg-[#E8F0FA] text-[#1E3A5F] dark:bg-sky-950/60 dark:text-sky-300'
+  };
 }
 
 function getStatusPillTone(status) {
@@ -49,7 +102,7 @@ function getStatusPillTone(status) {
   if (status === 'ON_PRODUCTION') {
     return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800';
   }
-  if (['WAITING_FOR_DISPATCH'].includes(status)) {
+  if (status === 'WAITING_FOR_DISPATCH') {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
   }
   if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) {
@@ -105,9 +158,31 @@ function formatDeliveryDate(dateValue) {
   });
 }
 
+function MiniProgressDots({ status, miniBarClass }) {
+  const rank = getOrderStageRank(status);
+  return (
+    <div className="flex items-center gap-1.5" aria-label={`Progress step ${rank} of 5`}>
+      <div className="flex items-center gap-1 flex-1">
+        {[1, 2, 3, 4, 5].map((step) => (
+          <span
+            key={step}
+            className={`h-1.5 flex-1 rounded-full transition-colors ${
+              rank >= step ? miniBarClass : 'bg-slate-200 dark:bg-slate-700/80'
+            }`}
+          />
+        ))}
+      </div>
+      <span className="text-[9.5px] font-mono font-bold text-slate-400 shrink-0">
+        {rank}/5
+      </span>
+    </div>
+  );
+}
+
 function OrderAccordionCard({
   order,
   mode,
+  viewMode,
   isExpanded,
   isHighlighted,
   historyExpanded,
@@ -137,27 +212,35 @@ function OrderAccordionCard({
   const trackingId = order.lrNo || order.orderNumber;
   const hasCarrierLr = Boolean(order.lrNo);
   const transportName = order.transporterName || order.deliveryMode || 'To be assigned';
-  const accentBorder = getCardAccentBorder(order.status);
+  const accent = getCardAccent(order.status);
+  const StageIcon = accent.icon;
   const statusPillCls = getStatusPillTone(order.status);
   const isTrackMode = mode === 'track';
-  const isGridClosed = !isTrackMode && !isExpanded;
-
-  const latestEvent =
-    statusEvents.length > 0 ? statusEvents[statusEvents.length - 1] : null;
+  const isGridClosed = !isTrackMode && viewMode === 'grid' && !isExpanded;
+  const latestEvent = statusEvents.length > 0 ? statusEvents[statusEvents.length - 1] : null;
 
   return (
     <motion.div
       layout="position"
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-      className={`bg-white dark:bg-slate-900 rounded-2xl border border-l-4 ${accentBorder} shadow-2xs hover:shadow-md transition-shadow overflow-hidden ${
-        !isTrackMode && isExpanded ? 'md:col-span-2 xl:col-span-3' : ''
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={`group relative bg-white dark:bg-slate-900 rounded-2xl border shadow-2xs transition-all overflow-hidden ${
+        isGridClosed
+          ? 'hover:-translate-y-0.5 hover:shadow-lg hover:border-indigo-300/80 dark:hover:border-indigo-700/80'
+          : `border-l-4 ${accent.border} hover:shadow-md`
+      } ${
+        !isTrackMode && viewMode === 'grid' && isExpanded ? 'md:col-span-2 xl:col-span-3' : ''
       } ${
         isHighlighted
           ? 'border-indigo-500 ring-2 ring-indigo-500/20'
           : 'border-slate-200/90 dark:border-slate-800'
       }`}
     >
-      {/* Clickable Header Row (closed summary) */}
+      {/* Subtle Top Gradient Strip on Grid Cards */}
+      {isGridClosed && (
+        <div className={`h-1 w-full bg-gradient-to-r ${accent.topBar}`} />
+      )}
+
+      {/* Clickable Header */}
       <div
         role="button"
         tabIndex={0}
@@ -169,95 +252,142 @@ function OrderAccordionCard({
             onToggleExpand();
           }
         }}
-        className={`w-full text-left px-4 py-3 sm:px-5 sm:py-3.5 cursor-pointer select-none hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
-          isGridClosed ? 'flex flex-col justify-between gap-2.5 h-full' : 'flex flex-col sm:flex-row sm:items-center justify-between gap-2.5'
+        className={`w-full text-left cursor-pointer select-none transition-colors ${
+          isGridClosed
+            ? 'p-4 flex flex-col justify-between gap-3 h-[calc(100%-4px)] hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+            : 'px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
         }`}
       >
         {isGridClosed ? (
           <>
-            {/* Compact 3-per-row Grid Card (Closed State on My Orders) */}
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11px] truncate">
-                  {order.orderNumber}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10px] shrink-0">
-                  Customer Order
+            {/* Attractive Compact 3-Column Grid Card (Closed) */}
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
+                  >
+                    <StageIcon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-mono font-black text-[12.5px] text-[#0F1E33] dark:text-white truncate">
+                      {order.orderNumber}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-400">
+                      Customer Order · {itemCount} item{itemCount === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="w-7 h-7 rounded-lg bg-[#E8F0FA] group-hover:bg-indigo-100 dark:bg-slate-800 dark:group-hover:bg-indigo-950/60 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
+                  aria-hidden="true"
+                >
+                  <ChevronDown className="w-4 h-4" />
                 </span>
               </div>
-              <span
-                className="w-7 h-7 rounded-lg bg-[#E8F0FA] dark:bg-slate-800 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </span>
-            </div>
 
-            <div className="flex items-center flex-wrap gap-1.5">
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusPillCls}`}>
-                {statusLabel}
-              </span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  paid
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                    : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
-                }`}
-              >
-                {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
-              </span>
-            </div>
-
-            <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
-              Placed {formatPlacedDate(order.createdAt, true)} · {itemCount} item{itemCount === 1 ? '' : 's'}
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-end justify-between gap-2">
-              <div>
-                <div className="text-[9px] uppercase font-bold tracking-wider text-slate-400">
-                  Total Payable
-                </div>
-                <div className="text-base font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
-                  {fmtINR(order.grandTotal)}
-                </div>
-              </div>
-              <span className="text-[10.5px] font-bold text-[#2F588C] dark:text-sky-400 inline-flex items-center gap-0.5">
-                View details
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            {/* Wide Horizontal Header Bar (matches uploaded Image 1 & Image 2) */}
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11.5px]">
-                  {order.orderNumber}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10.5px]">
-                  Customer Order
-                </span>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${statusPillCls}`}>
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusPillCls}`}>
                   {statusLabel}
                 </span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
                     paid
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                       : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
                   }`}
                 >
-                  {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
+                  {paid && <CheckCircle2 className="w-2.5 h-2.5" />}
+                  {paid ? 'Paid' : 'Unpaid'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Placed {formatPlacedDate(order.createdAt)}
-                {order.paymentChannel ? ` · Paid via ${order.paymentChannel}` : ''}
-                {isTrackMode && !isExpanded ? ' · Click to view Tracking ID & Transport details' : ''}
-              </p>
+
+              <MiniProgressDots status={order.status} miniBarClass={accent.miniBar} />
+
+              <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400">
+                <span className="truncate">Placed {formatPlacedDate(order.createdAt, true)}</span>
+                {order.lrNo && (
+                  <span className="font-mono text-[9.5px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 px-1.5 py-0.5 rounded shrink-0">
+                    LR: {order.lrNo}
+                  </span>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                  Total Payable
+                </div>
+                <div className="text-lg font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
+                  {fmtINR(order.grandTotal)}
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-indigo-600 text-slate-700 group-hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:group-hover:bg-indigo-600 text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors shrink-0">
+                Details <ArrowRight className="w-3 h-3" />
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Wide Horizontal Bar (List View & Track Mode & Expanded Header) */}
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl hidden sm:flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
+              >
+                <StageIcon className="w-4 h-4" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11.5px]">
+                    {order.orderNumber}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10.5px]">
+                    Customer Order
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${statusPillCls}`}>
+                    {statusLabel}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1 ${
+                      paid
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                        : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
+                    }`}
+                  >
+                    {paid && <CheckCircle2 className="w-3 h-3" />}
+                    {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
+                  </span>
+                </div>
+                <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>Placed {formatPlacedDate(order.createdAt)}</span>
+                  <span>· {itemCount} item{itemCount === 1 ? '' : 's'}</span>
+                  {order.paymentChannel && <span>· Paid via {order.paymentChannel}</span>}
+                  {order.lrNo && !isExpanded && (
+                    <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">
+                      · Tracking: {order.lrNo}
+                    </span>
+                  )}
+                  {order.transporterName && !isExpanded && (
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      · {order.transporterName}
+                    </span>
+                  )}
+                  {isTrackMode && !isExpanded && !order.lrNo && (
+                    <span className="text-sky-600 dark:text-sky-400 font-medium">
+                      · Click to view Tracking ID &amp; Transport details
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+              {!isExpanded && (
+                <div className="hidden lg:block w-24">
+                  <MiniProgressDots status={order.status} miniBarClass={accent.miniBar} />
+                </div>
+              )}
               <div className="text-left sm:text-right">
                 <div className="text-[9.5px] uppercase font-bold tracking-wider text-slate-400">
                   Total Payable
@@ -277,7 +407,7 @@ function OrderAccordionCard({
         )}
       </div>
 
-      {/* Expanded Full Details (exact match to uploaded Image 2 + Tracking ID & Transport Name) */}
+      {/* Expanded Full Details */}
       <AnimatePresence initial={false}>
         {isExpanded && (
           <motion.div
@@ -366,7 +496,7 @@ function OrderAccordionCard({
                 </div>
               </div>
 
-              {/* Tracking History Panel (sleek bar stepper matching uploaded Image 2) */}
+              {/* Tracking History Panel (5 circular icons + respective date & time underneath) */}
               <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
                 <button
                   type="button"
@@ -386,9 +516,9 @@ function OrderAccordionCard({
 
                 {historyExpanded && (
                   <div className="space-y-3 pt-1">
-                    <OrderLifecycleTimeline order={order} variant="bar" />
+                    <OrderLifecycleTimeline order={order} variant="full" />
 
-                    <div className="space-y-1.5 text-[11.5px]">
+                    <div className="space-y-1.5 text-[11.5px] pt-1 border-t border-slate-100 dark:border-slate-800">
                       {statusEvents.length > 0 ? (
                         statusEvents.map((ev, idx) => (
                           <div key={`${ev.label}-${idx}`} className="flex items-start gap-2">
@@ -439,7 +569,7 @@ function OrderAccordionCard({
                 )}
               </div>
 
-              {/* Side-by-Side Items + Billing Breakdown Cards (exact match to Image 2) */}
+              {/* Side-by-Side Items + Billing Breakdown */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
                 <div className="lg:col-span-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
                   <div className="text-[12px] font-extrabold text-[#0F1E33] dark:text-white pb-2">
@@ -555,7 +685,7 @@ function OrderAccordionCard({
 }
 
 /**
- * Customer Orders (3-column collapsible grid) & Track Package (active non-delivered orders only).
+ * Customer Orders (Grid + List switcher, collapsible full details) & Track Package (active non-delivered only).
  * Displays strictly the unique Customer Order ID (CP<CC><FY4><MM><SEQ4>) — never internal SO or Invoice numbers.
  */
 export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
@@ -570,11 +700,35 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   } = useCustomerPortal();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState(readInitialOrdersView);
   const [expandedMap, setExpandedMap] = useState({});
   const [historyMap, setHistoryMap] = useState({});
   const [copiedKey, setCopiedKey] = useState(null);
 
   const isTrackMode = mode === 'track';
+
+  const handleSetViewMode = useCallback((nextMode) => {
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(ORDERS_VIEW_STORAGE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const summaryStats = useMemo(() => {
+    let activeCount = 0;
+    let deliveredCount = 0;
+    let unpaidAmount = 0;
+    myOrders.forEach((o) => {
+      if (ACTIVE_TRACK_STATUSES.includes(o.status)) activeCount += 1;
+      if (['DELIVERED', 'INVOICED'].includes(o.status)) deliveredCount += 1;
+      if (!isOrderPaid(o) && !['CANCELLED', 'QUOTATION_REJECTED'].includes(o.status)) {
+        unpaidAmount += Math.max(0, Number(o.grandTotal || 0) - Number(o.paidAmount || 0));
+      }
+    });
+    return { total: myOrders.length, activeCount, deliveredCount, unpaidAmount };
+  }, [myOrders]);
 
   const statusFilterCounts = useMemo(() => {
     const counts = {
@@ -599,7 +753,6 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
 
   const filteredMyOrders = useMemo(() => {
     if (isTrackMode) {
-      // Only show currently NOT delivered active orders on /customer-portal/track
       return myOrders.filter((o) => ACTIVE_TRACK_STATUSES.includes(o.status));
     }
     if (statusFilter === 'ALL') return myOrders;
@@ -676,7 +829,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   }, []);
 
   return (
-    <div className="flex-1 w-full space-y-3">
+    <div className="flex-1 w-full space-y-3.5">
       {highlightedOrderId && (
         <div className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-[11px] text-[#2F588C] dark:text-sky-300">
           <span>Showing selected order from search</span>
@@ -690,7 +843,67 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         </div>
       )}
 
-      <div className="px-3 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
+      {/* Compact Live KPI Strip (My Orders only) */}
+      {!isTrackMode && !ordersLoading && myOrders.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          {[
+            {
+              label: 'Total Orders',
+              value: summaryStats.total,
+              sub: 'All recorded orders',
+              tone: 'from-indigo-500 to-violet-500',
+              icon: ShoppingBag
+            },
+            {
+              label: 'Active / In Progress',
+              value: summaryStats.activeCount,
+              sub: 'Not yet delivered',
+              tone: 'from-sky-500 to-cyan-500',
+              icon: Truck
+            },
+            {
+              label: 'Delivered',
+              value: summaryStats.deliveredCount,
+              sub: 'Completed shipments',
+              tone: 'from-emerald-500 to-teal-500',
+              icon: ShieldCheck
+            },
+            {
+              label: 'Unpaid Balance',
+              value: fmtINR(summaryStats.unpaidAmount),
+              sub: 'Pending settlement',
+              tone: 'from-amber-500 to-orange-500',
+              icon: CreditCard
+            }
+          ].map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <div
+                key={kpi.label}
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex items-center gap-3"
+              >
+                <div
+                  className={`w-9 h-9 rounded-xl bg-gradient-to-br ${kpi.tone} text-white flex items-center justify-center shrink-0 shadow-xs`}
+                >
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                    {kpi.label}
+                  </div>
+                  <div className="text-base sm:text-lg font-black font-mono text-[#0F1E33] dark:text-white truncate mt-0.5">
+                    {kpi.value}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">{kpi.sub}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Info Banner */}
+      <div className="px-3.5 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
           <span>
@@ -698,12 +911,12 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               <>
                 Showing <strong>active (not yet delivered)</strong> packages only (
                 <strong>{filteredMyOrders.length}</strong>). Click any order to view{' '}
-                <strong>Tracking ID</strong>, <strong>Transport Name</strong>, and live updates.
+                <strong>Tracking ID</strong>, <strong>Transport Name</strong>, and live stage timestamps.
               </>
             ) : (
               <>
-                Orders are grouped in a compact <strong>3-column grid</strong>. Click any card to
-                open or close full tracking, items &amp; billing details.
+                Switch between <strong>Grid</strong> and <strong>List</strong> views anytime. Click
+                any order to open or close full tracking, items &amp; billing details.
               </>
             )}
           </span>
@@ -724,40 +937,80 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         </div>
       </div>
 
-      {/* Status Filter Pills (My Orders only) */}
+      {/* Status Filter Pills + Attractive Grid / List Switcher (My Orders) */}
       {!isTrackMode && !ordersLoading && myOrders.length > 0 && (
-        <div className="flex items-center flex-wrap gap-1.5">
-          {[
-            { id: 'ALL', label: 'All Orders', count: statusFilterCounts.ALL },
-            { id: 'PLACED', label: 'Order Placed', count: statusFilterCounts.PLACED },
-            { id: 'ON_PRODUCTION', label: 'On Production', count: statusFilterCounts.ON_PRODUCTION },
-            { id: 'WAITING', label: 'Waiting Dispatch', count: statusFilterCounts.WAITING },
-            { id: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', count: statusFilterCounts.OUT_FOR_DELIVERY },
-            { id: 'DELIVERED', label: 'Delivered', count: statusFilterCounts.DELIVERED }
-          ].map((tab) => {
-            const active = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center flex-wrap gap-1.5">
+            {[
+              { id: 'ALL', label: 'All Orders', count: statusFilterCounts.ALL },
+              { id: 'PLACED', label: 'Order Placed', count: statusFilterCounts.PLACED },
+              { id: 'ON_PRODUCTION', label: 'On Production', count: statusFilterCounts.ON_PRODUCTION },
+              { id: 'WAITING', label: 'Waiting Dispatch', count: statusFilterCounts.WAITING },
+              { id: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', count: statusFilterCounts.OUT_FOR_DELIVERY },
+              { id: 'DELIVERED', label: 'Delivered', count: statusFilterCounts.DELIVERED }
+            ].map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`h-8 px-3 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono leading-none ${
+                      active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Animated Grid / List Toggle */}
+          <div
+            className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xs self-start sm:self-auto shrink-0"
+            role="group"
+            aria-label="Order layout view switcher"
+          >
+            {[
+              { id: 'grid', label: 'Grid', icon: LayoutGrid },
+              { id: 'list', label: 'List', icon: List }
+            ].map((opt) => {
+              const Icon = opt.icon;
+              const active = viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSetViewMode(opt.id)}
+                  aria-pressed={active}
+                  className={`relative h-7 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    active
+                      ? 'text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="ordersViewModePill"
+                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 shadow-xs"
+                    />
+                  )}
+                  <Icon className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -804,9 +1057,9 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       ) : (
         <div
           className={
-            isTrackMode
+            isTrackMode || viewMode === 'list'
               ? 'space-y-3'
-              : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-stretch'
+              : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch'
           }
         >
           {filteredMyOrders.map((order) => (
@@ -814,6 +1067,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               key={order.id}
               order={order}
               mode={mode}
+              viewMode={viewMode}
               isExpanded={isOrderExpanded(order.id)}
               isHighlighted={highlightedOrderId === order.id}
               historyExpanded={
