@@ -27,6 +27,7 @@ router.get('/admin/accounts', authMiddleware, roleMiddleware(erpAdminRoles), con
 router.post('/admin/accounts', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.createOrUpdatePortalAccountAdmin);
 router.patch('/admin/accounts/:id/toggle', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.togglePortalAccountAdmin);
 
+router.get('/admin/pending-alerts', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPendingPortalOrderAlertsAdmin);
 router.get('/admin/orders', authMiddleware, roleMiddleware(erpAdminRoles), controller.listPortalOrdersAdmin);
 router.get('/admin/orders/:id', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPortalOrderAdmin);
 router.post('/admin/orders/:id/sync-from-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), controller.syncFromSalesOrderAdmin);

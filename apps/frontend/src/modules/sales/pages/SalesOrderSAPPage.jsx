@@ -3490,6 +3490,27 @@ export default function SalesOrderPage() {
         if (po.deliveryAddress) {
           setShipToAddress(po.deliveryAddress);
         }
+        if (po.billToAddress) {
+          setBillToAddress(po.billToAddress);
+        }
+        if (po.expectedDeliveryDate || po.requestedDeliveryDate) {
+          setDeliveryDate(parseDMYtoYMD(po.expectedDeliveryDate || po.requestedDeliveryDate));
+        }
+        if (po.deliveryMode) {
+          setShippingMethod(po.deliveryMode);
+        }
+        if (po.transporterName) {
+          setTransporterName(po.transporterName);
+        }
+        if (po.vehicleNo) {
+          setVehicleNo(po.vehicleNo);
+        }
+        if (po.lrNo) {
+          setLrNo(po.lrNo);
+        }
+        if (po.ewayBillNo) {
+          setEwayBillNo(po.ewayBillNo);
+        }
         if (po.packingCharges != null && Number(po.packingCharges) > 0) {
           setPackingCharges(Number(po.packingCharges));
         }
@@ -3572,9 +3593,10 @@ export default function SalesOrderPage() {
       queryClient.invalidateQueries(['orders-count']);
       setRemovedAttachmentUrls([]);
 
+      let portalSyncedStatus = null;
       if (portalOrderId) {
         try {
-          await api.post(`/customer-portal/admin/orders/${portalOrderId}/sync-from-sales-order`, {
+          const syncRes = await api.post(`/customer-portal/admin/orders/${portalOrderId}/sync-from-sales-order`, {
             erpOrderId: data.id,
             orderMode: variables?.orderMode || orderMode,
             subtotal: variables?.totalSubtotal,
@@ -3592,6 +3614,14 @@ export default function SalesOrderPage() {
             roundOff: variables?.roundOff,
             grandTotal: variables?.grandTotal,
             adminQuotationNote: variables?.remarks,
+            deliveryDate: variables?.deliveryDate,
+            shippingMethod: variables?.shippingMethod,
+            billToAddress: variables?.billToAddress,
+            shipToAddress: variables?.shipToAddress,
+            transporterName: variables?.transporterName,
+            vehicleNo: variables?.vehicleNo,
+            lrNo: variables?.lrNo,
+            ewayBillNo: variables?.ewayBillNo,
             items: (variables?.items || []).map((it) => ({
               productId: it.productId,
               productCode: it.productCode,
@@ -3604,7 +3634,9 @@ export default function SalesOrderPage() {
               gstRate: it.gstRate
             }))
           });
+          portalSyncedStatus = syncRes?.data?.status || null;
           queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
+          queryClient.invalidateQueries({ queryKey: ['cp-pending-alerts'] });
         } catch (syncErr) {
           console.error('Portal order sync warning:', syncErr);
           Swal.fire({
@@ -3675,6 +3707,11 @@ export default function SalesOrderPage() {
             ${isInvoice ? `
               <div class="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded p-2 text-xs text-blue-800 dark:text-blue-200 font-medium">
                 📄 Official GST Tax Invoice posted. Warehouse stock ledger has been atomically updated.
+              </div>
+            ` : ''}
+            ${portalSyncedStatus ? `
+              <div class="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded p-2 text-xs text-indigo-800 dark:text-indigo-200 font-medium">
+                🛒 Customer Store Status Updated: <strong>${portalSyncedStatus === 'WAITING_FOR_DISPATCH' ? 'Waiting for Dispatch (In Stock)' : portalSyncedStatus === 'ON_PRODUCTION' ? 'Order is on Production (Stock Shortage)' : portalSyncedStatus.replace(/_/g, ' ')}</strong>
               </div>
             ` : ''}
             ${!isSample && !isInvoice && !isQuotation && hasShortages ? `
@@ -4895,6 +4932,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           {portalOrderInfo && (
             <span className="text-[11px] font-bold text-indigo-200 bg-indigo-900/70 px-2.5 py-1 rounded-sm border border-indigo-500/50">
               Portal Order: {portalOrderInfo.orderNumber} • {portalOrderInfo.customer?.name}
+              {portalOrderInfo.deliveryMode ? ` • ${portalOrderInfo.deliveryMode}` : ''}
+              {portalOrderInfo.status ? ` • ${portalOrderInfo.status.replace(/_/g, ' ')}` : ''}
             </span>
           )}
         </div>

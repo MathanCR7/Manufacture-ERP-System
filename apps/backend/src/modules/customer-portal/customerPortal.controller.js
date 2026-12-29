@@ -28,6 +28,85 @@ const verifyPassword = (plain, stored) => {
   return crypto.timingSafeEqual(derived, keyBuf);
 };
 
+const DELIVERY_MODES = [
+  'Road Transport',
+  'Rail Cargo',
+  'Air Cargo',
+  'Express Courier',
+  'Customer Self-Pickup'
+];
+
+const PAYMENT_UNLOCKED_STATUSES = [
+  'ORDER_RECEIVED',
+  'WAITING_FOR_DISPATCH',
+  'ON_PRODUCTION',
+  'SALES_ORDER_RAISED',
+  'OUT_FOR_DELIVERY',
+  'DISPATCHED',
+  'DELIVERED',
+  'INVOICED'
+];
+
+const parseOptionalDate = (val) => {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  // Support DD-MM-YYYY as well as YYYY-MM-DD / ISO
+  const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  const parsed = dmy ? new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00.000Z`) : new Date(s);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+/**
+ * Checks live FinishedProduct.currentStock against ordered quantity per product line.
+ * Aggregates duplicate product lines so multi-line orders don't double-count stock.
+ * Returns WAITING_FOR_DISPATCH when every ordered product has enough stock, else ON_PRODUCTION.
+ */
+async function evaluateOrderStockAvailability(items = [], db = prisma) {
+  const validItems = (items || []).filter((it) => it && it.productId);
+  const productIds = [...new Set(validItems.map((it) => it.productId))];
+  const dbProducts = productIds.length > 0
+    ? await db.finishedProduct.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, code: true, name: true, productName: true, currentStock: true }
+      })
+    : [];
+  const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+  const cumulativeOrdered = new Map();
+  const breakdown = validItems.map((it) => {
+    const qty = Math.max(0, Number(it.quantity || 0));
+    const prod = prodMap.get(it.productId);
+    const availableQty = Number(prod?.currentStock || 0);
+    const prevOrdered = cumulativeOrdered.get(it.productId) || 0;
+    const totalOrdered = prevOrdered + qty;
+    cumulativeOrdered.set(it.productId, totalOrdered);
+    const shortfall = Number(Math.max(0, totalOrdered - availableQty).toFixed(3));
+    const inStock = shortfall <= 0;
+    return {
+      productId: it.productId,
+      productCode: it.productCode || prod?.code || null,
+      productName: it.productName || prod?.productName || prod?.name || 'Product',
+      orderedQty: qty,
+      cumulativeOrderedQty: totalOrdered,
+      availableQty,
+      shortfall,
+      inStock,
+      statusLabel: inStock ? 'In Stock (Waiting for Dispatch)' : `Order is on Production (Short ${shortfall})`
+    };
+  });
+
+  const shortageCount = breakdown.filter((b) => !b.inStock).length;
+  const allInStock = shortageCount === 0;
+  return {
+    allInStock,
+    shortageCount,
+    checkedAt: new Date().toISOString(),
+    nextSuggestedStatus: allInStock ? 'WAITING_FOR_DISPATCH' : 'ON_PRODUCTION',
+    items: breakdown
+  };
+}
+
 const generatePortalToken = () => crypto.randomBytes(24).toString('hex');
 
 const signPortalJwt = (account) => {
@@ -451,10 +530,25 @@ async function ratePortalProduct(req, res, next) {
 async function createPortalOrder(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
-    const { items = [], deliveryAddress, customerNote, isInterState = false } = req.body || {};
+    const {
+      items = [],
+      deliveryAddress,
+      billToAddress,
+      customerNote,
+      isInterState = false,
+      orderType = 'ORDER',
+      requestedDeliveryDate = null,
+      deliveryMode = null
+    } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Your cart is empty. Please add at least one end product.' });
     }
+
+    const normalizedOrderType = String(orderType || 'ORDER').toUpperCase() === 'QUOTATION' ? 'QUOTATION' : 'ORDER';
+    const cleanDeliveryMode = deliveryMode && DELIVERY_MODES.includes(String(deliveryMode).trim())
+      ? String(deliveryMode).trim()
+      : (deliveryMode ? String(deliveryMode).trim() : null);
+    const parsedReqDeliveryDate = parseOptionalDate(requestedDeliveryDate);
 
     const productIds = [...new Set(items.map((i) => i.productId).filter(Boolean))];
     const dbProducts = await prisma.finishedProduct.findMany({
@@ -495,6 +589,8 @@ async function createPortalOrder(req, res, next) {
       isInterState: Boolean(isInterState)
     });
 
+    const stockCheckMeta = await evaluateOrderStockAvailability(resolvedItems, prisma);
+
     const created = await prisma.$transaction(async (tx) => {
       const orderNumber = await generatePortalOrderNumber(tx);
       return tx.customerPortalOrder.create({
@@ -502,7 +598,8 @@ async function createPortalOrder(req, res, next) {
           orderNumber,
           customerId: req.customerPortal.customerId,
           portalAccountId: req.customerPortal.portalAccountId,
-          status: 'REQUESTED',
+          status: 'ORDER_PLACED',
+          orderType: normalizedOrderType,
           subtotal: financials.subtotal,
           discountAmount: financials.discountAmount,
           gstAmount: financials.gstAmount,
@@ -516,6 +613,11 @@ async function createPortalOrder(req, res, next) {
           paymentStatus: 'UNPAID',
           paidAmount: 0,
           deliveryAddress: deliveryAddress || req.customerPortal.customer?.address || '',
+          billToAddress: billToAddress || req.customerPortal.customer?.address || deliveryAddress || '',
+          requestedDeliveryDate: parsedReqDeliveryDate,
+          expectedDeliveryDate: parsedReqDeliveryDate,
+          deliveryMode: cleanDeliveryMode,
+          stockCheckMeta,
           customerNote: customerNote || '',
           items: {
             create: financials.items.map((it) => ({
@@ -546,7 +648,8 @@ async function createPortalOrder(req, res, next) {
       tableName: 'CustomerPortalOrder',
       recordId: created.id,
       newValue: {
-        orderNo: created.orderNo,
+        orderNumber: created.orderNumber,
+        orderType: created.orderType,
         customerName: created.customer?.name,
         grandTotal: created.grandTotal,
         status: created.status,
@@ -554,8 +657,8 @@ async function createPortalOrder(req, res, next) {
       notificationType: 'CUSTOMER_PORTAL_ORDER_CREATED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: created.id,
-      message: `New Customer Portal order ${created.orderNo || created.id} placed by ${created.customer?.name || 'Customer'} (₹${Number(created.grandTotal || 0).toFixed(2)}).`,
-      metadata: { orderNo: created.orderNo, customerId: created.customerId, grandTotal: created.grandTotal },
+      message: `New B2B Store ${normalizedOrderType === 'QUOTATION' ? 'Quotation Request' : 'Sale Order'} ${created.orderNumber} placed by ${created.customer?.name || 'Customer'} (₹${Number(created.grandTotal || 0).toFixed(2)}).`,
+      metadata: { orderNumber: created.orderNumber, orderNo: created.orderNumber, orderType: created.orderType, customerId: created.customerId, grandTotal: created.grandTotal },
     });
 
     res.status(201).json(created);
@@ -657,10 +760,10 @@ async function initiatePortalPayment(req, res, next) {
       return res.status(404).json({ error: 'Order not found.' });
     }
 
-    // Strict business rule: Customer can pay ONLY AFTER quotation accepted AND Sales Order raised
-    if (!['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED', 'INVOICED'].includes(order.status) || !order.erpSalesOrderId) {
+    // Strict business rule: Customer can pay once Sales Order is raised (or in fulfillment stages)
+    if (!PAYMENT_UNLOCKED_STATUSES.includes(order.status) || !order.erpSalesOrderId) {
       return res.status(400).json({
-        error: 'Payment is locked until you accept the quotation and the seller raises a Sales Order.'
+        error: 'Payment is locked until your order is accepted and a Sales Order is raised.'
       });
     }
 
@@ -1008,13 +1111,61 @@ async function togglePortalAccountAdmin(req, res, next) {
   }
 }
 
+async function getPendingPortalOrderAlertsAdmin(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const pending = await prisma.customerPortalOrder.findMany({
+      where: {
+        status: { in: ['ORDER_PLACED', 'REQUESTED'] }
+      },
+      include: {
+        customer: { select: { id: true, name: true, email: true, phone: true, gstin: true, address: true, customerType: true } },
+        portalAccount: { select: { id: true, username: true } },
+        items: {
+          include: {
+            product: { select: { id: true, code: true, name: true, productName: true, currentStock: true } }
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 25
+    });
+
+    const enriched = await Promise.all(
+      pending.map(async (ord) => {
+        const stockCheckMeta = await evaluateOrderStockAvailability(ord.items || [], prisma);
+        return {
+          ...ord,
+          stockCheckMeta
+        };
+      })
+    );
+
+    res.json({
+      count: enriched.length,
+      orders: enriched,
+      deliveryModes: DELIVERY_MODES
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function listPortalOrdersAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
     const { status = 'ALL', paymentStatus = 'ALL', search = '' } = req.query;
 
     const where = {};
-    if (status && status !== 'ALL') where.status = status;
+    if (status && status !== 'ALL') {
+      if (status === 'ORDER_PLACED' || status === 'REQUESTED') {
+        where.status = { in: ['ORDER_PLACED', 'REQUESTED'] };
+      } else if (status === 'OUT_FOR_DELIVERY') {
+        where.status = { in: ['OUT_FOR_DELIVERY', 'DISPATCHED'] };
+      } else {
+        where.status = status;
+      }
+    }
     if (paymentStatus && paymentStatus !== 'ALL') {
       if (paymentStatus === 'PAID') {
         where.paymentStatus = { in: ['PAID', 'SUCCESS'] };
@@ -1028,7 +1179,11 @@ async function listPortalOrdersAdmin(req, res, next) {
       include: {
         customer: { select: { id: true, name: true, email: true, phone: true, gstin: true, address: true } },
         portalAccount: { select: { id: true, username: true } },
-        items: true
+        items: {
+          include: {
+            product: { select: { id: true, code: true, name: true, productName: true, currentStock: true } }
+          }
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -1041,6 +1196,9 @@ async function listPortalOrdersAdmin(req, res, next) {
           o.customer?.phone,
           o.portalAccount?.username,
           o.paymentReference,
+          o.vehicleNo,
+          o.lrNo,
+          o.allocatedLotNo,
         ])
       : orders;
 
@@ -1051,19 +1209,43 @@ async function listPortalOrdersAdmin(req, res, next) {
         acc.totalOrders += 1;
         acc.totalValue += total;
         acc.totalPaid += paid;
-        if (o.status === 'REQUESTED') acc.requestedCount += 1;
+        if (['ORDER_PLACED', 'REQUESTED'].includes(o.status)) {
+          acc.requestedCount += 1;
+          acc.orderPlacedCount += 1;
+        }
         if (o.status === 'QUOTATION_SENT') acc.quotationSentCount += 1;
         if (o.status === 'QUOTATION_ACCEPTED') acc.acceptedCount += 1;
-        if (['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED', 'INVOICED'].includes(o.status)) acc.salesOrderCount += 1;
+        if (o.status === 'ORDER_RECEIVED') acc.orderReceivedCount += 1;
+        if (o.status === 'WAITING_FOR_DISPATCH') acc.waitingDispatchCount += 1;
+        if (o.status === 'ON_PRODUCTION') acc.onProductionCount += 1;
+        if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)) acc.outForDeliveryCount += 1;
+        if (o.status === 'DELIVERED') acc.deliveredCount += 1;
+        if (PAYMENT_UNLOCKED_STATUSES.includes(o.status)) acc.salesOrderCount += 1;
         if (['PAID', 'SUCCESS'].includes(o.paymentStatus)) acc.paidOrdersCount += 1;
         return acc;
       },
-      { totalOrders: 0, totalValue: 0, totalPaid: 0, requestedCount: 0, quotationSentCount: 0, acceptedCount: 0, salesOrderCount: 0, paidOrdersCount: 0 }
+      {
+        totalOrders: 0,
+        totalValue: 0,
+        totalPaid: 0,
+        requestedCount: 0,
+        orderPlacedCount: 0,
+        quotationSentCount: 0,
+        acceptedCount: 0,
+        orderReceivedCount: 0,
+        waitingDispatchCount: 0,
+        onProductionCount: 0,
+        outForDeliveryCount: 0,
+        deliveredCount: 0,
+        salesOrderCount: 0,
+        paidOrdersCount: 0
+      }
     );
 
     res.json({
       orders: filtered,
       summary,
+      deliveryModes: DELIVERY_MODES,
       cashfree: {
         configured: cashfreeService.isCashfreeConfigured(),
         env: env.CASHFREE_ENV || 'SANDBOX'
@@ -1088,7 +1270,10 @@ async function sendQuotationAdmin(req, res, next) {
       discountAmount = 0,
       isInterState = false,
       roundOff = null,
-      adminQuotationNote = ''
+      adminQuotationNote = '',
+      expectedDeliveryDate = null,
+      deliveryMode = null,
+      billToAddress = null
     } = req.body || {};
 
     const portalOrder = await prisma.customerPortalOrder.findUnique({
@@ -1096,6 +1281,12 @@ async function sendQuotationAdmin(req, res, next) {
       include: { items: true, customer: true }
     });
     if (!portalOrder) return res.status(404).json({ error: 'Customer portal order not found.' });
+
+    const parsedExpDate = parseOptionalDate(expectedDeliveryDate) || portalOrder.expectedDeliveryDate || portalOrder.requestedDeliveryDate || new Date(Date.now() + 7 * 86400000);
+    const cleanDeliveryMode = deliveryMode ? String(deliveryMode).trim() : (portalOrder.deliveryMode || 'Road Transport');
+    const cleanBillTo = billToAddress !== null && billToAddress !== undefined
+      ? String(billToAddress)
+      : (portalOrder.billToAddress || portalOrder.deliveryAddress || '');
 
     const incomingItems = Array.isArray(items) && items.length > 0 ? items : portalOrder.items;
     const mergedItems = incomingItems.map((it) => {
@@ -1127,6 +1318,8 @@ async function sendQuotationAdmin(req, res, next) {
       manualRoundOff: roundOff
     });
 
+    const stockCheckMeta = await evaluateOrderStockAvailability(mergedItems, prisma);
+
     const updated = await prisma.$transaction(async (tx) => {
       let erpQuotationId = portalOrder.erpQuotationId;
       const actorId = req.user?.id;
@@ -1147,8 +1340,10 @@ async function sendQuotationAdmin(req, res, next) {
             documentSeries: 'QUOTATION',
             customerId: portalOrder.customerId,
             type: 'Quotation',
-            deliveryDate: new Date(Date.now() + 7 * 86400000),
+            deliveryDate: parsedExpDate,
             deliveryAddress: portalOrder.deliveryAddress,
+            billToAddress: cleanBillTo || undefined,
+            shippingMethod: cleanDeliveryMode,
             quotationNote: adminQuotationNote || `Customer Portal Quotation (${portalOrder.orderNumber})`,
             status: 'Quotation',
             orderMode: 'CUSTOMER_PORTAL',
@@ -1187,7 +1382,7 @@ async function sendQuotationAdmin(req, res, next) {
                 subtotal: it.taxableAmount,
                 cost: 0,
                 profit: it.taxableAmount,
-                deliveryDate: new Date(Date.now() + 7 * 86400000)
+                deliveryDate: parsedExpDate
               }))
             }
           }
@@ -1197,6 +1392,9 @@ async function sendQuotationAdmin(req, res, next) {
         await tx.customerOrder.update({
           where: { id: erpQuotationId },
           data: {
+            deliveryDate: parsedExpDate,
+            shippingMethod: cleanDeliveryMode,
+            billToAddress: cleanBillTo || undefined,
             totalSubtotal: financials.subtotal,
             discountValue: financials.discountAmount,
             packingCharges: financials.packingCharges,
@@ -1235,6 +1433,10 @@ async function sendQuotationAdmin(req, res, next) {
           isInterState: financials.isInterState,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
+          expectedDeliveryDate: parsedExpDate,
+          deliveryMode: cleanDeliveryMode,
+          billToAddress: cleanBillTo,
+          stockCheckMeta,
           adminQuotationNote: adminQuotationNote || portalOrder.adminQuotationNote,
           quotationSentAt: new Date(),
           items: {
@@ -1265,12 +1467,12 @@ async function sendQuotationAdmin(req, res, next) {
       action: 'SEND_PORTAL_QUOTATION',
       tableName: 'CustomerPortalOrder',
       recordId: updated.id,
-      newValue: { orderNo: updated.orderNo, status: updated.status, grandTotal: updated.grandTotal },
+      newValue: { orderNumber: updated.orderNumber, status: updated.status, grandTotal: updated.grandTotal, expectedDeliveryDate: updated.expectedDeliveryDate, deliveryMode: updated.deliveryMode },
       notificationType: 'CUSTOMER_PORTAL_QUOTATION_SENT',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: updated.id,
-      message: `Quotation sent for Portal Order ${updated.orderNo || updated.id} (₹${Number(updated.grandTotal || 0).toFixed(2)}).`,
-      metadata: { orderNo: updated.orderNo, grandTotal: updated.grandTotal },
+      message: `Quotation sent for Portal Order ${updated.orderNumber} (₹${Number(updated.grandTotal || 0).toFixed(2)} • ${cleanDeliveryMode}).`,
+      metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, grandTotal: updated.grandTotal },
     });
 
     res.json(updated);
@@ -1290,12 +1492,13 @@ async function convertToSalesOrderAdmin(req, res, next) {
     });
     if (!portalOrder) return res.status(404).json({ error: 'Customer portal order not found.' });
 
-    if (portalOrder.erpSalesOrderId && ['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED', 'INVOICED'].includes(portalOrder.status)) {
+    const convertibleStatuses = ['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT', 'QUOTATION_ACCEPTED'];
+    if (portalOrder.erpSalesOrderId && !convertibleStatuses.includes(portalOrder.status)) {
       return res.status(400).json({ error: 'Sales Order has already been raised for this portal order.' });
     }
-    if (portalOrder.status !== 'QUOTATION_ACCEPTED') {
+    if (!convertibleStatuses.includes(portalOrder.status)) {
       return res.status(400).json({
-        error: 'Sales Order can only be raised after the customer accepts the quotation.'
+        error: `Cannot convert order from status ${portalOrder.status}.`
       });
     }
 
@@ -1307,6 +1510,12 @@ async function convertToSalesOrderAdmin(req, res, next) {
         if (seq?.docNo) docNo = seq.docNo;
       } catch (_) {}
 
+      const stockCheckMeta = await evaluateOrderStockAvailability(portalOrder.items, tx);
+      const nextStatus = stockCheckMeta.nextSuggestedStatus; // WAITING_FOR_DISPATCH | ON_PRODUCTION
+      const targetDeliveryDate = portalOrder.expectedDeliveryDate || portalOrder.requestedDeliveryDate || new Date(Date.now() + 5 * 86400000);
+      const targetDeliveryMode = portalOrder.deliveryMode || 'Road Transport';
+      const now = new Date();
+
       const salesOrder = await tx.customerOrder.create({
         data: {
           referenceNo,
@@ -1315,11 +1524,13 @@ async function convertToSalesOrderAdmin(req, res, next) {
           sourceOrderId: portalOrder.erpQuotationId || null,
           customerId: portalOrder.customerId,
           type: 'Sales Order',
-          deliveryDate: new Date(Date.now() + 5 * 86400000),
+          deliveryDate: targetDeliveryDate,
           deliveryAddress: portalOrder.deliveryAddress,
+          billToAddress: portalOrder.billToAddress || portalOrder.deliveryAddress || undefined,
+          shippingMethod: targetDeliveryMode,
           quotationNote: portalOrder.adminQuotationNote || `Portal SO for ${portalOrder.orderNumber}`,
           internalNote: `Customer Portal Order #${portalOrder.orderNumber}`,
-          status: 'Confirmed',
+          status: stockCheckMeta.allInStock ? 'Confirmed' : 'Shortage (Production Required)',
           orderMode: 'CUSTOMER_PORTAL',
           orderSource: 'CUSTOMER_PORTAL',
           customerName: portalOrder.customer?.name,
@@ -1356,7 +1567,7 @@ async function convertToSalesOrderAdmin(req, res, next) {
               subtotal: it.taxableAmount,
               cost: 0,
               profit: it.taxableAmount,
-              deliveryDate: new Date(Date.now() + 5 * 86400000)
+              deliveryDate: targetDeliveryDate
             }))
           }
         }
@@ -1372,9 +1583,13 @@ async function convertToSalesOrderAdmin(req, res, next) {
       return tx.customerPortalOrder.update({
         where: { id: portalOrder.id },
         data: {
-          status: 'SALES_ORDER_RAISED',
+          status: nextStatus,
           erpSalesOrderId: salesOrder.id,
-          salesOrderRaisedAt: new Date()
+          orderReceivedAt: portalOrder.orderReceivedAt || now,
+          salesOrderRaisedAt: now,
+          expectedDeliveryDate: targetDeliveryDate,
+          deliveryMode: targetDeliveryMode,
+          stockCheckMeta
         },
         include: { items: true, customer: true }
       });
@@ -1385,12 +1600,12 @@ async function convertToSalesOrderAdmin(req, res, next) {
       action: 'CONVERT_TO_SALES_ORDER',
       tableName: 'CustomerPortalOrder',
       recordId: updated.id,
-      newValue: { orderNo: updated.orderNo, status: updated.status, erpSalesOrderId: updated.erpSalesOrderId },
+      newValue: { orderNumber: updated.orderNumber, status: updated.status, erpSalesOrderId: updated.erpSalesOrderId, stockCheckMeta: updated.stockCheckMeta },
       notificationType: 'CUSTOMER_PORTAL_ORDER_CONVERTED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: updated.id,
-      message: `Portal Order ${updated.orderNo || updated.id} converted to ERP Sales Order.`,
-      metadata: { orderNo: updated.orderNo, erpSalesOrderId: updated.erpSalesOrderId },
+      message: `Portal Order ${updated.orderNumber} received & converted to Sales Order → ${updated.status === 'WAITING_FOR_DISPATCH' ? 'Waiting for Dispatch' : 'Order is on Production'}.`,
+      metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, erpSalesOrderId: updated.erpSalesOrderId, status: updated.status },
     });
 
     res.status(201).json(updated);
@@ -1477,8 +1692,30 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
     const { id } = req.params;
-    const { status } = req.body || {};
-    const allowed = ['DISPATCHED', 'DELIVERED', 'CANCELLED', 'SALES_ORDER_RAISED'];
+    const {
+      status,
+      transporterName,
+      vehicleNo,
+      lrNo,
+      ewayBillNo,
+      allocatedLotNo,
+      expectedDeliveryDate,
+      deliveryMode,
+      deliveryAddress,
+      billToAddress
+    } = req.body || {};
+
+    const allowed = [
+      'ORDER_PLACED',
+      'ORDER_RECEIVED',
+      'WAITING_FOR_DISPATCH',
+      'ON_PRODUCTION',
+      'SALES_ORDER_RAISED',
+      'OUT_FOR_DELIVERY',
+      'DISPATCHED',
+      'DELIVERED',
+      'CANCELLED'
+    ];
     if (!allowed.includes(status)) {
       return res.status(400).json({ error: `Invalid status transition: ${status}` });
     }
@@ -1486,8 +1723,27 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
     const portalOrder = await prisma.customerPortalOrder.findUnique({ where: { id } });
     if (!portalOrder) return res.status(404).json({ error: 'Order not found.' });
 
+    const now = new Date();
     const data = { status };
-    if (status === 'DELIVERED') data.deliveredAt = new Date();
+    if (['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION'].includes(status) && !portalOrder.orderReceivedAt) {
+      data.orderReceivedAt = now;
+    }
+    if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
+      data.outForDeliveryAt = now;
+    }
+    if (status === 'DELIVERED') {
+      data.deliveredAt = now;
+    }
+    if (transporterName !== undefined) data.transporterName = transporterName ? String(transporterName).trim() : null;
+    if (vehicleNo !== undefined) data.vehicleNo = vehicleNo ? String(vehicleNo).trim() : null;
+    if (lrNo !== undefined) data.lrNo = lrNo ? String(lrNo).trim() : null;
+    if (ewayBillNo !== undefined) data.ewayBillNo = ewayBillNo ? String(ewayBillNo).trim() : null;
+    if (allocatedLotNo !== undefined) data.allocatedLotNo = allocatedLotNo ? String(allocatedLotNo).trim() : null;
+    if (deliveryMode !== undefined && deliveryMode) data.deliveryMode = String(deliveryMode).trim();
+    if (deliveryAddress !== undefined) data.deliveryAddress = deliveryAddress ? String(deliveryAddress) : portalOrder.deliveryAddress;
+    if (billToAddress !== undefined) data.billToAddress = billToAddress ? String(billToAddress) : portalOrder.billToAddress;
+    const parsedExpDate = parseOptionalDate(expectedDeliveryDate);
+    if (parsedExpDate) data.expectedDeliveryDate = parsedExpDate;
 
     const updated = await prisma.customerPortalOrder.update({
       where: { id },
@@ -1498,10 +1754,21 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
     if (portalOrder.erpSalesOrderId) {
       const erpStatus = status === 'DELIVERED'
         ? 'Delivered'
-        : (status === 'DISPATCHED' ? 'Ready for Shipment' : (status === 'CANCELLED' ? 'Cancelled' : 'Confirmed'));
+        : (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)
+            ? 'Ready for Shipment'
+            : (status === 'ON_PRODUCTION'
+                ? 'Shortage (Production Required)'
+                : (status === 'CANCELLED' ? 'Cancelled' : 'Confirmed')));
+      const erpData = { status: erpStatus };
+      if (data.transporterName !== undefined) erpData.transporterName = data.transporterName;
+      if (data.vehicleNo !== undefined) erpData.vehicleNo = data.vehicleNo;
+      if (data.lrNo !== undefined) erpData.lrNo = data.lrNo;
+      if (data.ewayBillNo !== undefined) erpData.ewayBillNo = data.ewayBillNo;
+      if (data.deliveryMode !== undefined) erpData.shippingMethod = data.deliveryMode;
+      if (parsedExpDate) erpData.deliveryDate = parsedExpDate;
       await prisma.customerOrder.update({
         where: { id: portalOrder.erpSalesOrderId },
-        data: { status: erpStatus }
+        data: erpData
       }).catch(() => {});
     }
 
@@ -1511,12 +1778,12 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
       tableName: 'CustomerPortalOrder',
       recordId: id,
       oldValue: { status: portalOrder.status },
-      newValue: { status },
+      newValue: { status, transporterName: data.transporterName, vehicleNo: data.vehicleNo, lrNo: data.lrNo, allocatedLotNo: data.allocatedLotNo },
       notificationType: 'CUSTOMER_PORTAL_STATUS_UPDATED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: id,
-      message: `Portal Order ${updated.orderNo || id} status changed to ${status}.`,
-      metadata: { orderNo: updated.orderNo, status },
+      message: `Portal Order ${updated.orderNumber} status updated to ${status.replace(/_/g, ' ')}.`,
+      metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, status },
     });
 
     res.json(updated);
@@ -1656,7 +1923,7 @@ async function getPortalOrderAdmin(req, res, next) {
         portalAccount: { select: { id: true, username: true } },
         items: {
           include: {
-            product: { select: { id: true, code: true, name: true, productName: true, sku: true, salePrice: true, cgst: true, sgst: true, igst: true, unitId: true } }
+            product: { select: { id: true, code: true, name: true, productName: true, sku: true, salePrice: true, cgst: true, sgst: true, igst: true, unitId: true, currentStock: true } }
           }
         }
       }
@@ -1690,6 +1957,15 @@ async function syncFromSalesOrderAdmin(req, res, next) {
       roundOff = 0,
       grandTotal,
       adminQuotationNote,
+      deliveryDate,
+      shippingMethod,
+      billToAddress,
+      shipToAddress,
+      transporterName,
+      vehicleNo,
+      lrNo,
+      ewayBillNo,
+      allocatedLotNo,
       items
     } = req.body || {};
 
@@ -1703,6 +1979,12 @@ async function syncFromSalesOrderAdmin(req, res, next) {
     const gstSum = totalTax !== undefined
       ? Number(totalTax)
       : Number(cgstAmount || 0) + Number(sgstAmount || 0) + Number(igstAmount || 0);
+
+    const parsedDeliveryDate = parseOptionalDate(deliveryDate);
+    const itemsForStock = Array.isArray(items) && items.length > 0
+      ? items.filter((it) => it && it.productId)
+      : portalOrder.items;
+    const stockCheckMeta = await evaluateOrderStockAvailability(itemsForStock, prisma);
 
     const updated = await prisma.$transaction(async (tx) => {
       if (erpOrderId) {
@@ -1784,17 +2066,35 @@ async function syncFromSalesOrderAdmin(req, res, next) {
         isInterState: Boolean(isInterState),
         roundOff: Number(roundOff || 0),
         grandTotal: grandTotal !== undefined ? Number(grandTotal) : portalOrder.grandTotal,
-        adminQuotationNote: adminQuotationNote !== undefined ? adminQuotationNote : portalOrder.adminQuotationNote
+        adminQuotationNote: adminQuotationNote !== undefined ? adminQuotationNote : portalOrder.adminQuotationNote,
+        stockCheckMeta
       };
+      if (parsedDeliveryDate) nextData.expectedDeliveryDate = parsedDeliveryDate;
+      if (shippingMethod) nextData.deliveryMode = String(shippingMethod).trim();
+      if (billToAddress !== undefined && billToAddress !== '') nextData.billToAddress = String(billToAddress);
+      if (shipToAddress !== undefined && shipToAddress !== '') nextData.deliveryAddress = String(shipToAddress);
+      if (transporterName !== undefined && transporterName !== '') nextData.transporterName = String(transporterName).trim();
+      if (vehicleNo !== undefined && vehicleNo !== '') nextData.vehicleNo = String(vehicleNo).trim();
+      if (lrNo !== undefined && lrNo !== '') nextData.lrNo = String(lrNo).trim();
+      if (ewayBillNo !== undefined && ewayBillNo !== '') nextData.ewayBillNo = String(ewayBillNo).trim();
+      if (allocatedLotNo !== undefined && allocatedLotNo !== '') nextData.allocatedLotNo = String(allocatedLotNo).trim();
+
+      const preserveAdvancedStatuses = ['OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED', 'INVOICED'];
 
       if (mode === 'QUOTATION') {
         nextData.status = 'QUOTATION_SENT';
         if (erpOrderId) nextData.erpQuotationId = erpOrderId;
         nextData.quotationSentAt = new Date();
       } else if (mode === 'STANDARD' || mode === 'SALES_ORDER') {
-        nextData.status = 'SALES_ORDER_RAISED';
+        // Order Received -> automatic live stock check:
+        // all products available => WAITING_FOR_DISPATCH, any shortage => ON_PRODUCTION
+        const now = new Date();
+        if (!portalOrder.orderReceivedAt) nextData.orderReceivedAt = now;
+        nextData.salesOrderRaisedAt = now;
         if (erpOrderId) nextData.erpSalesOrderId = erpOrderId;
-        nextData.salesOrderRaisedAt = new Date();
+        if (!preserveAdvancedStatuses.includes(portalOrder.status)) {
+          nextData.status = stockCheckMeta.nextSuggestedStatus;
+        }
       } else if (mode === 'INVOICE') {
         nextData.status = 'INVOICED';
         if (erpOrderId) nextData.erpInvoiceId = erpOrderId;
@@ -1814,12 +2114,12 @@ async function syncFromSalesOrderAdmin(req, res, next) {
       action: 'SYNC_PORTAL_FROM_ERP',
       tableName: 'CustomerPortalOrder',
       recordId: updated.id,
-      newValue: { orderNo: updated.orderNo, status: updated.status, grandTotal: updated.grandTotal, erpOrderId },
+      newValue: { orderNumber: updated.orderNumber, status: updated.status, grandTotal: updated.grandTotal, erpOrderId, stockCheckMeta },
       notificationType: 'CUSTOMER_PORTAL_STATUS_UPDATED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: updated.id,
-      message: `Portal Order ${updated.orderNo || updated.id} synced from ERP (${updated.status}).`,
-      metadata: { orderNo: updated.orderNo, erpOrderId, status: updated.status },
+      message: `Portal Order ${updated.orderNumber} synced from ERP → ${String(updated.status || portalOrder.status || '').replace(/_/g, ' ')}.`,
+      metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, erpOrderId, status: updated.status },
     });
 
     res.json(updated);
@@ -1844,6 +2144,7 @@ module.exports = {
   listPortalAccountsAdmin,
   createOrUpdatePortalAccountAdmin,
   togglePortalAccountAdmin,
+  getPendingPortalOrderAlertsAdmin,
   listPortalOrdersAdmin,
   getPortalOrderAdmin,
   syncFromSalesOrderAdmin,
@@ -1851,5 +2152,11 @@ module.exports = {
   convertToSalesOrderAdmin,
   updateManualPaymentAdmin,
   updatePortalOrderStatusAdmin,
-  raiseInvoiceAdmin
+  raiseInvoiceAdmin,
+
+  // Pure helpers (for unit tests)
+  DELIVERY_MODES,
+  PAYMENT_UNLOCKED_STATUSES,
+  evaluateOrderStockAvailability,
+  parseOptionalDate
 };

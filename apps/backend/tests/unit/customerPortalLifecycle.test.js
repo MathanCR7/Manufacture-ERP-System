@@ -1,0 +1,325 @@
+const mockDb = {
+  finishedProduct: { findMany: jest.fn() },
+  customerPortalOrder: {
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    findFirst: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn()
+  },
+  customerPortalOrderItem: {
+    deleteMany: jest.fn(),
+    createMany: jest.fn()
+  },
+  customerOrder: {
+    create: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn()
+  },
+  $queryRawUnsafe: jest.fn(),
+  $executeRawUnsafe: jest.fn(),
+  $transaction: jest.fn(async (cb) => cb(mockDb))
+};
+
+jest.mock('../../src/database/prisma', () => mockDb);
+jest.mock('../../src/database/migrations/ensure_customer_portal_schema', () => ({
+  ensureCustomerPortalSchema: jest.fn().mockResolvedValue({ applied: 0, errors: [] })
+}));
+jest.mock('../../src/services/documentSeries.service', () => ({
+  getNextDocumentNumber: jest.fn().mockResolvedValue({ docNo: 'SO-TEST-001' })
+}));
+jest.mock('../../src/utils/auditAndNotify', () => ({
+  emitModuleEvent: jest.fn().mockResolvedValue(true)
+}));
+jest.mock('../../src/modules/customer-portal/cashfree.service', () => ({
+  isCashfreeConfigured: jest.fn().mockReturnValue(false),
+  createCashfreeOrder: jest.fn().mockResolvedValue({
+    cashfreeOrderId: 'CF_TEST_1',
+    paymentSessionId: 'sess_test_1',
+    mode: 'SANDBOX_SIM'
+  })
+}));
+
+const controller = require('../../src/modules/customer-portal/customerPortal.controller');
+
+const makeRes = () => {
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.body = data; return this; }
+  };
+  return res;
+};
+
+describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockDb.$queryRawUnsafe.mockResolvedValue([]);
+    mockDb.$transaction.mockImplementation(async (cb) => cb(mockDb));
+    mockDb.customerOrder.update.mockResolvedValue({});
+  });
+
+  test('parseOptionalDate handles YYYY-MM-DD, DD-MM-YYYY, and rejects empty/invalid', () => {
+    expect(controller.parseOptionalDate('2026-12-30').toISOString()).toContain('2026-12-30');
+    expect(controller.parseOptionalDate('30-12-2026').toISOString()).toContain('2026-12-30');
+    expect(controller.parseOptionalDate('')).toBeNull();
+    expect(controller.parseOptionalDate(null)).toBeNull();
+    expect(controller.parseOptionalDate('not-a-date')).toBeNull();
+  });
+
+  test('evaluateOrderStockAvailability returns WAITING_FOR_DISPATCH when all ordered qty is available', async () => {
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', currentStock: 50 },
+      { id: 'p2', code: 'P102', productName: 'Pista Stick', currentStock: 20 }
+    ]);
+
+    const res = await controller.evaluateOrderStockAvailability([
+      { productId: 'p1', quantity: 25 },
+      { productId: 'p2', quantity: 20 }
+    ], mockDb);
+
+    expect(res.allInStock).toBe(true);
+    expect(res.shortageCount).toBe(0);
+    expect(res.nextSuggestedStatus).toBe('WAITING_FOR_DISPATCH');
+  });
+
+  test('evaluateOrderStockAvailability returns ON_PRODUCTION when ordered qty exceeds currentStock (incl. duplicate lines)', async () => {
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', currentStock: 10 }
+    ]);
+
+    const res = await controller.evaluateOrderStockAvailability([
+      { productId: 'p1', quantity: 6 },
+      { productId: 'p1', quantity: 6 }
+    ], mockDb);
+
+    expect(res.allInStock).toBe(false);
+    expect(res.shortageCount).toBe(1);
+    expect(res.nextSuggestedStatus).toBe('ON_PRODUCTION');
+    expect(res.items[1].shortfall).toBe(2);
+  });
+
+  test('createPortalOrder sets ORDER_PLACED with delivery preferences and stockCheckMeta', async () => {
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', salePrice: 50, cgst: 2.5, sgst: 2.5, currentStock: 100, unit: { abbreviation: 'pcs' } }
+    ]);
+    mockDb.customerPortalOrder.create.mockImplementation(async ({ data }) => ({
+      id: 'ord-1',
+      ...data,
+      customer: { name: 'Royal Foods' },
+      items: data.items.create
+    }));
+
+    const req = {
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: {
+        items: [{ productId: 'p1', quantity: 10 }],
+        orderType: 'ORDER',
+        requestedDeliveryDate: '2026-12-31',
+        deliveryMode: 'Road Transport',
+        deliveryAddress: 'Warehouse 2, Chennai',
+        billToAddress: 'HQ, Chennai',
+        customerNote: 'Need insulated crate'
+      }
+    };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.createPortalOrder(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(201);
+    expect(res.body.status).toBe('ORDER_PLACED');
+    expect(res.body.orderType).toBe('ORDER');
+    expect(res.body.deliveryMode).toBe('Road Transport');
+    expect(res.body.billToAddress).toBe('HQ, Chennai');
+    expect(res.body.stockCheckMeta.nextSuggestedStatus).toBe('WAITING_FOR_DISPATCH');
+  });
+
+  test('getPendingPortalOrderAlertsAdmin fetches ORDER_PLACED and legacy REQUESTED orders', async () => {
+    mockDb.customerPortalOrder.findMany.mockResolvedValue([
+      { id: 'ord-1', orderNumber: 'CP-000001', status: 'ORDER_PLACED', items: [{ productId: 'p1', quantity: 5 }] }
+    ]);
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', currentStock: 3 }
+    ]);
+
+    const res = makeRes();
+    await controller.getPendingPortalOrderAlertsAdmin({}, res, jest.fn());
+    expect(res.body.count).toBe(1);
+    expect(res.body.orders[0].stockCheckMeta.nextSuggestedStatus).toBe('ON_PRODUCTION');
+    expect(res.body.deliveryModes).toContain('Customer Self-Pickup');
+  });
+
+  test('convertToSalesOrderAdmin allows converting from ORDER_PLACED and sets WAITING_FOR_DISPATCH or ON_PRODUCTION', async () => {
+    mockDb.customerPortalOrder.findUnique.mockResolvedValue({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      customerId: 'c1',
+      status: 'ORDER_PLACED',
+      subtotal: 500,
+      discountAmount: 0,
+      packingCharges: 100,
+      packingGstRate: 18,
+      deliveryCharges: 200,
+      deliveryGstRate: 18,
+      otherCharges: 0,
+      gstAmount: 79,
+      cgstAmount: 39.5,
+      sgstAmount: 39.5,
+      igstAmount: 0,
+      isInterState: false,
+      roundOff: 0,
+      grandTotal: 879,
+      paymentStatus: 'UNPAID',
+      paidAmount: 0,
+      deliveryMode: 'Rail Cargo',
+      customer: { name: 'Royal Foods', phone: '9876543210' },
+      items: [{ productId: 'p1', productName: 'Mango Kulfi', quantity: 10, unitPrice: 50, discountPercent: 0, gstRate: 5, taxableAmount: 500 }]
+    });
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', currentStock: 2 } // shortage -> ON_PRODUCTION
+    ]);
+    mockDb.customerOrder.create.mockResolvedValue({ id: 'erp-so-1' });
+    mockDb.customerPortalOrder.update.mockImplementation(async ({ data }) => ({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      ...data
+    }));
+
+    const res = makeRes();
+    const next = jest.fn();
+    await controller.convertToSalesOrderAdmin({ params: { id: 'ord-1' }, user: { id: 'u1' } }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(201);
+    expect(res.body.status).toBe('ON_PRODUCTION');
+    expect(res.body.orderReceivedAt).toBeTruthy();
+    expect(res.body.deliveryMode).toBe('Rail Cargo');
+  });
+
+  test('syncFromSalesOrderAdmin computes WAITING_FOR_DISPATCH on STANDARD and preserves OUT_FOR_DELIVERY', async () => {
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Mango Kulfi', currentStock: 100 }
+    ]);
+    mockDb.customerPortalOrder.findUnique.mockResolvedValue({
+      id: 'ord-1',
+      status: 'ORDER_PLACED',
+      items: [{ productId: 'p1', quantity: 5 }]
+    });
+    mockDb.customerPortalOrder.update.mockImplementation(async ({ data }) => ({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      ...data
+    }));
+
+    const res = makeRes();
+    await controller.syncFromSalesOrderAdmin({
+      params: { id: 'ord-1' },
+      body: {
+        erpOrderId: 'so-1',
+        orderMode: 'STANDARD',
+        deliveryDate: '2026-12-31',
+        shippingMethod: 'Express Courier',
+        vehicleNo: 'TN-01-AB-1234',
+        lrNo: 'LR-9988',
+        items: [{ productId: 'p1', quantity: 5, unitPrice: 50, gstRate: 5 }]
+      }
+    }, res, jest.fn());
+
+    expect(res.body.status).toBe('WAITING_FOR_DISPATCH');
+    expect(res.body.deliveryMode).toBe('Express Courier');
+    expect(res.body.vehicleNo).toBe('TN-01-AB-1234');
+    expect(res.body.lrNo).toBe('LR-9988');
+
+    // Does not downgrade OUT_FOR_DELIVERY back to WAITING_FOR_DISPATCH
+    mockDb.customerPortalOrder.findUnique.mockResolvedValue({
+      id: 'ord-1',
+      status: 'OUT_FOR_DELIVERY',
+      items: [{ productId: 'p1', quantity: 5 }]
+    });
+    mockDb.customerPortalOrder.update.mockImplementationOnce(async ({ data }) => ({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      status: 'OUT_FOR_DELIVERY',
+      ...data
+    }));
+    const res2 = makeRes();
+    const next2 = jest.fn();
+    await controller.syncFromSalesOrderAdmin({
+      params: { id: 'ord-1' },
+      body: { erpOrderId: 'so-1', orderMode: 'STANDARD', items: [{ productId: 'p1', quantity: 5, unitPrice: 50, gstRate: 5 }] }
+    }, res2, next2);
+    expect(next2).not.toHaveBeenCalled();
+    expect(res2.body.status).toBe('OUT_FOR_DELIVERY');
+  });
+
+  test('updatePortalOrderStatusAdmin updates OUT_FOR_DELIVERY with lot/transport and DELIVERED syncs ERP', async () => {
+    mockDb.customerPortalOrder.findUnique.mockResolvedValue({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      status: 'WAITING_FOR_DISPATCH',
+      erpSalesOrderId: 'erp-so-1'
+    });
+    mockDb.customerPortalOrder.update.mockImplementation(async ({ data }) => ({
+      id: 'ord-1',
+      orderNumber: 'CP-000001',
+      ...data
+    }));
+
+    const res = makeRes();
+    await controller.updatePortalOrderStatusAdmin({
+      params: { id: 'ord-1' },
+      body: {
+        status: 'OUT_FOR_DELIVERY',
+        transporterName: 'KPN Travels',
+        vehicleNo: 'TN-09-CD-4321',
+        lrNo: 'LR-112233',
+        ewayBillNo: '123456789012',
+        allocatedLotNo: 'LOT-2026-A1'
+      }
+    }, res, jest.fn());
+    expect(res.body.status).toBe('OUT_FOR_DELIVERY');
+    expect(res.body.allocatedLotNo).toBe('LOT-2026-A1');
+    expect(res.body.outForDeliveryAt).toBeTruthy();
+
+    const res2 = makeRes();
+    await controller.updatePortalOrderStatusAdmin({
+      params: { id: 'ord-1' },
+      body: { status: 'DELIVERED' }
+    }, res2, jest.fn());
+    expect(res2.body.status).toBe('DELIVERED');
+    expect(res2.body.deliveredAt).toBeTruthy();
+    expect(mockDb.customerOrder.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'erp-so-1' },
+      data: expect.objectContaining({ status: 'Delivered' })
+    }));
+  });
+
+  test('initiatePortalPayment allows WAITING_FOR_DISPATCH & ON_PRODUCTION and blocks ORDER_PLACED', async () => {
+    mockDb.customerPortalOrder.findFirst.mockResolvedValueOnce({
+      id: 'ord-1',
+      status: 'ORDER_PLACED',
+      erpSalesOrderId: null
+    });
+    const resBlocked = makeRes();
+    await controller.initiatePortalPayment({ params: { id: 'ord-1' }, customerPortal: { customerId: 'c1' }, headers: {} }, resBlocked, jest.fn());
+    expect(resBlocked.statusCode).toBe(400);
+
+    mockDb.customerPortalOrder.findFirst.mockResolvedValueOnce({
+      id: 'ord-2',
+      orderNumber: 'CP-000002',
+      customerId: 'c1',
+      status: 'WAITING_FOR_DISPATCH',
+      erpSalesOrderId: 'erp-so-2',
+      grandTotal: 1200,
+      paidAmount: 0,
+      paymentStatus: 'UNPAID',
+      customer: { name: 'Royal Foods', email: 'a@b.com', phone: '9999999999' }
+    });
+    mockDb.customerPortalOrder.update.mockResolvedValue({});
+    const resOk = makeRes();
+    await controller.initiatePortalPayment({ params: { id: 'ord-2' }, customerPortal: { customerId: 'c1' }, headers: {} }, resOk, jest.fn());
+    expect(resOk.statusCode).toBe(200);
+    expect(resOk.body.cashfreeOrderId).toBe('CF_TEST_1');
+  });
+});

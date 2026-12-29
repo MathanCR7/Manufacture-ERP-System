@@ -7,7 +7,7 @@ import {
   ShoppingBag, ShoppingCart, Search, Star, Flame, TrendingDown, Layers,
   Plus, Minus, Trash2, LogOut, CheckCircle2, CreditCard,
   QrCode, Smartphone, ShieldCheck, AlertTriangle, X, Package,
-  Info, Lock, Check
+  Info, Lock, Check, Truck, Calendar, Factory
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,17 +18,112 @@ import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const DELIVERY_MODES = [
+  'Road Transport',
+  'Rail Cargo',
+  'Air Cargo',
+  'Express Courier',
+  'Customer Self-Pickup'
+];
+
+const PAYMENT_UNLOCKED_STATUSES = [
+  'ORDER_RECEIVED',
+  'WAITING_FOR_DISPATCH',
+  'ON_PRODUCTION',
+  'SALES_ORDER_RAISED',
+  'OUT_FOR_DELIVERY',
+  'DISPATCHED',
+  'DELIVERED',
+  'INVOICED'
+];
+
 const ORDER_STATUS_META = {
-  REQUESTED: { label: 'Quotation Requested', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' },
-  QUOTATION_SENT: { label: 'Quotation Received (Action Needed)', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300' },
+  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' },
+  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' },
+  QUOTATION_SENT: { label: 'Price Quote Received (Action Needed)', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300' },
   QUOTATION_ACCEPTED: { label: 'Quotation Accepted • Awaiting SO', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300' },
   QUOTATION_REJECTED: { label: 'Quotation Declined', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300' },
-  SALES_ORDER_RAISED: { label: 'Sales Order Raised • Ready to Pay', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300' },
-  DISPATCHED: { label: 'Dispatched', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
-  DELIVERED: { label: 'Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300' },
-  INVOICED: { label: 'Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' },
+  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300' },
+  WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' },
+  ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300' },
+  SALES_ORDER_RAISED: { label: 'Order Received • Ready to Pay', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
+  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
+  DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300' },
+  INVOICED: { label: 'Delivered & Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' },
   CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' }
 };
+
+function OrderLifecycleTimeline({ order }) {
+  const s = order.status;
+  const isRejectedOrCancelled = s === 'QUOTATION_REJECTED' || s === 'CANCELLED';
+  if (isRejectedOrCancelled) return null;
+
+  const isOnProd = s === 'ON_PRODUCTION';
+  const stageRank = (() => {
+    if (['DELIVERED', 'INVOICED'].includes(s)) return 5;
+    if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) return 4;
+    if (['WAITING_FOR_DISPATCH', 'ON_PRODUCTION'].includes(s)) return 3;
+    if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(s)) return 2;
+    return 1; // ORDER_PLACED, REQUESTED, QUOTATION_SENT, QUOTATION_ACCEPTED
+  })();
+
+  const steps = [
+    { rank: 1, label: 'Order Placed', icon: ShoppingBag },
+    { rank: 2, label: 'Order Received', icon: CheckCircle2 },
+    {
+      rank: 3,
+      label: isOnProd ? 'Order is on Production' : 'Waiting for Dispatch',
+      icon: isOnProd ? Factory : Package,
+      isProd: isOnProd
+    },
+    { rank: 4, label: 'Out for Delivery', icon: Truck },
+    { rank: 5, label: 'Delivered', icon: ShieldCheck }
+  ];
+
+  return (
+    <div className="pt-2 pb-1 px-1 overflow-x-auto">
+      <div className="flex items-start justify-between min-w-[460px] gap-1 relative">
+        {steps.map((step, idx) => {
+          const Icon = step.icon;
+          const completed = stageRank > step.rank || (stageRank === 5 && step.rank === 5);
+          const current = stageRank === step.rank && stageRank !== 5;
+          const circleCls = completed
+            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+            : current
+            ? step.isProd
+              ? 'bg-orange-500 text-white border-orange-500 ring-4 ring-orange-100 dark:ring-orange-950/60'
+              : 'bg-indigo-600 text-white border-indigo-600 ring-4 ring-indigo-100 dark:ring-indigo-950/60'
+            : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700';
+
+          const lineCls = stageRank > step.rank
+            ? 'bg-emerald-500'
+            : 'bg-slate-200 dark:bg-slate-800';
+
+          return (
+            <div key={step.rank} className="flex-1 flex flex-col items-center relative">
+              {idx < steps.length - 1 && (
+                <div className={`hidden sm:block absolute top-3.5 left-1/2 w-full h-0.5 ${lineCls}`} />
+              )}
+              <div className={`relative z-10 w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all ${circleCls}`}>
+                <Icon className="w-3.5 h-3.5" />
+              </div>
+              <span className={`mt-1 text-[9.5px] font-bold text-center leading-tight px-0.5 ${
+                current
+                  ? (step.isProd ? 'text-orange-700 dark:text-orange-300' : 'text-indigo-700 dark:text-indigo-300')
+                  : completed
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-slate-400'
+              }`}>
+                {step.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function CustomerPortalStorePage() {
   const navigate = useNavigate();
@@ -54,7 +149,14 @@ export default function CustomerPortalStorePage() {
   const [maxPrice, setMaxPrice] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
+  const [orderType, setOrderType] = useState('ORDER'); // 'ORDER' | 'QUOTATION'
   const [deliveryAddress, setDeliveryAddress] = useState(customer?.address || '');
+  const [billToAddress, setBillToAddress] = useState(customer?.address || '');
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState(() => {
+    const d = new Date(Date.now() + 2 * 86400000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [deliveryMode, setDeliveryMode] = useState('Road Transport');
   const [customerNote, setCustomerNote] = useState('');
 
   // Confirmation Alert Modal (for Important Decisions: Submit Order, Accept Quotation, Reject Quotation)
@@ -82,7 +184,9 @@ export default function CustomerPortalStorePage() {
   const { data: myOrders = [], isLoading: ordersLoading } = useQuery({
     queryKey: ['cp-my-orders'],
     queryFn: () => customerApi.get('/customer-portal/orders').then((r) => r.data || []),
-    enabled: Boolean(token)
+    enabled: Boolean(token),
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true
   });
 
   const company = profileRes?.company;
@@ -168,7 +272,11 @@ export default function CustomerPortalStorePage() {
     mutationFn: () =>
       customerApi.post('/customer-portal/orders', {
         items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+        orderType,
         deliveryAddress,
+        billToAddress: billToAddress || deliveryAddress,
+        requestedDeliveryDate: requestedDeliveryDate || null,
+        deliveryMode,
         customerNote
       }),
     onSuccess: (res) => {
@@ -180,9 +288,9 @@ export default function CustomerPortalStorePage() {
       queryClient.invalidateQueries({ queryKey: ['cp-my-orders'] });
       Swal.fire({
         icon: 'success',
-        title: 'Quotation Request Submitted!',
-        text: `Order ${res.data.orderNumber} sent. Seller will confirm packing charges, delivery charges & final quotation.`,
-        timer: 2600,
+        title: orderType === 'QUOTATION' ? 'Quotation Request Placed!' : 'Sale Order Placed!',
+        text: `Order ${res.data.orderNumber} is now Order Placed. Seller will share price quote with confirmed delivery date & mode of delivery.`,
+        timer: 3000,
         showConfirmButton: false
       });
     },
@@ -276,7 +384,7 @@ export default function CustomerPortalStorePage() {
   };
 
   const pendingActionCount = myOrders.filter(
-    (o) => o.status === 'QUOTATION_SENT' || (o.status === 'SALES_ORDER_RAISED' && !['PAID', 'SUCCESS'].includes(o.paymentStatus))
+    (o) => o.status === 'QUOTATION_SENT' || (PAYMENT_UNLOCKED_STATUSES.includes(o.status) && !['PAID', 'SUCCESS'].includes(o.paymentStatus))
   ).length;
 
   return (
@@ -351,12 +459,17 @@ export default function CustomerPortalStorePage() {
 
       {/* Main Content */}
       <main className="max-w-7xl w-full mx-auto px-3 sm:px-5 py-3 flex-1">
-        {/* Packing & Delivery Notice Banner */}
-        <div className="mb-3 px-3 py-2 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex items-center gap-2 text-[11px] text-indigo-800 dark:text-indigo-200">
-          <Info className="w-4 h-4 shrink-0 text-indigo-600" />
-          <span>
-            <strong>POS Ordering &amp; Quotation Policy:</strong> Add all required end products to cart and request a quotation.
-            <strong> Packing charges &amp; delivery charges may apply</strong>. Online Cashfree payment (<strong>QR, UPI, Debit/Credit Card</strong>) unlocks immediately once you accept the quotation and your Sales Order is raised.
+        {/* B2B Ordering, Packing & Delivery Policy Banner */}
+        <div className="mb-3 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 dark:from-indigo-950/50 dark:via-violet-950/40 dark:to-sky-950/40 border border-indigo-200/80 dark:border-indigo-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-indigo-900 dark:text-indigo-200">
+          <div className="flex items-start sm:items-center gap-2">
+            <Info className="w-4 h-4 shrink-0 text-indigo-600 mt-0.5 sm:mt-0" />
+            <span>
+              <strong>B2B Sale Order &amp; Quotation Portal:</strong> Select quantities and raise a <strong>Sale Order</strong> or <strong>Quotation Request</strong>.
+              <strong> Packing charges &amp; delivery charges</strong> are confirmed by our team along with your <strong>delivery date &amp; mode of delivery</strong>. Track live order status from <strong>Order Placed</strong> through <strong>Delivered</strong>.
+            </span>
+          </div>
+          <span className="shrink-0 px-2.5 py-1 rounded-full bg-white/80 dark:bg-slate-900/70 border border-indigo-200 dark:border-indigo-800 text-[10px] font-black text-indigo-700 dark:text-indigo-300">
+            Live Order Tracking Active
           </span>
         </div>
 
@@ -530,10 +643,10 @@ export default function CustomerPortalStorePage() {
                               </span>
                               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                                 prod.currentStock > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                  : 'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300'
                               }`}>
-                                {prod.currentStock > 0 ? `Stock: ${prod.currentStock}` : 'Made to Order'}
+                                {prod.currentStock > 0 ? `In Stock: ${prod.currentStock}` : 'Production on Order'}
                               </span>
                             </div>
                           </div>
@@ -599,15 +712,24 @@ export default function CustomerPortalStorePage() {
                               <button
                                 type="button"
                                 onClick={() => updateCartQty(prod.id, inCart.quantity - 1)}
-                                className="px-2 h-full hover:bg-indigo-100 text-indigo-700 font-bold"
+                                className="px-2 h-full hover:bg-indigo-100 text-indigo-700 font-bold cursor-pointer"
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <span className="px-2 font-mono font-black text-xs text-indigo-700">{inCart.quantity}</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={inCart.quantity}
+                                onChange={(e) => {
+                                  const nextQty = parseInt(e.target.value, 10);
+                                  if (!Number.isNaN(nextQty) && nextQty >= 1) updateCartQty(prod.id, nextQty);
+                                }}
+                                className="w-11 text-center font-mono font-black text-xs text-indigo-700 bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
                               <button
                                 type="button"
                                 onClick={() => updateCartQty(prod.id, inCart.quantity + 1)}
-                                className="px-2 h-full hover:bg-indigo-100 text-indigo-700 font-bold"
+                                className="px-2 h-full hover:bg-indigo-100 text-indigo-700 font-bold cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
                               </button>
@@ -665,32 +787,107 @@ export default function CustomerPortalStorePage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          <button type="button" onClick={() => updateCartQty(item.productId, item.quantity - 1)} className="w-6 h-6 rounded border bg-white dark:bg-slate-900 flex items-center justify-center"><Minus className="w-3 h-3" /></button>
-                          <span className="w-6 text-center font-mono font-bold text-xs">{item.quantity}</span>
-                          <button type="button" onClick={() => updateCartQty(item.productId, item.quantity + 1)} className="w-6 h-6 rounded border bg-white dark:bg-slate-900 flex items-center justify-center"><Plus className="w-3 h-3" /></button>
-                          <button type="button" onClick={() => removeFromCart(item.productId)} className="p-1 text-rose-500 hover:bg-rose-50 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button type="button" onClick={() => updateCartQty(item.productId, item.quantity - 1)} className="w-6 h-6 rounded border bg-white dark:bg-slate-900 flex items-center justify-center cursor-pointer"><Minus className="w-3 h-3" /></button>
+                          <input
+                            type="number"
+                            min="1"
+                            value={item.quantity}
+                            onChange={(e) => {
+                              const q = parseInt(e.target.value, 10);
+                              if (!Number.isNaN(q) && q >= 1) updateCartQty(item.productId, q);
+                            }}
+                            className="w-10 text-center font-mono font-bold text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded h-6 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <button type="button" onClick={() => updateCartQty(item.productId, item.quantity + 1)} className="w-6 h-6 rounded border bg-white dark:bg-slate-900 flex items-center justify-center cursor-pointer"><Plus className="w-3 h-3" /></button>
+                          <button type="button" onClick={() => removeFromCart(item.productId)} className="p-1 text-rose-500 hover:bg-rose-50 rounded cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       </div>
                     ))
                   )}
 
                   {cart.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      {/* B2B Order Type Selector */}
                       <div>
-                        <Label className="text-[10px] font-bold">Delivery Address</Label>
+                        <Label className="text-[10px] font-bold uppercase text-slate-500">Order Request Type</Label>
+                        <div className="grid grid-cols-2 gap-1.5 mt-1">
+                          <button
+                            type="button"
+                            onClick={() => setOrderType('ORDER')}
+                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                              orderType === 'ORDER'
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            Raise Sale Order
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOrderType('QUOTATION')}
+                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                              orderType === 'QUOTATION'
+                                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            Request Quotation
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-[10px] font-bold inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-indigo-600" /> Delivery Date
+                          </Label>
+                          <Input
+                            type="date"
+                            value={requestedDeliveryDate}
+                            onChange={(e) => setRequestedDeliveryDate(e.target.value)}
+                            className="h-8 text-[11px] font-mono mt-0.5"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[10px] font-bold inline-flex items-center gap-1">
+                            <Truck className="w-3 h-3 text-indigo-600" /> Delivery Mode
+                          </Label>
+                          <SearchableSelect
+                            value={deliveryMode}
+                            onChange={(e) => setDeliveryMode(e.target.value)}
+                            className="w-full h-8 px-2 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 mt-0.5"
+                          >
+                            {DELIVERY_MODES.map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </SearchableSelect>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] font-bold">Ship-To Address</Label>
                         <Input
                           value={deliveryAddress}
                           onChange={(e) => setDeliveryAddress(e.target.value)}
-                          placeholder="Full shipping address"
+                          placeholder="Full shipping destination address"
                           className="h-8 text-xs mt-0.5"
                         />
                       </div>
                       <div>
-                        <Label className="text-[10px] font-bold">Order / Packing Notes</Label>
+                        <Label className="text-[10px] font-bold">Bill-To Address (optional)</Label>
+                        <Input
+                          value={billToAddress}
+                          onChange={(e) => setBillToAddress(e.target.value)}
+                          placeholder="Same as Ship-To if left blank"
+                          className="h-8 text-xs mt-0.5"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold">Packing &amp; Delivery Notes</Label>
                         <Input
                           value={customerNote}
                           onChange={(e) => setCustomerNote(e.target.value)}
-                          placeholder="Preferred delivery date or packing instructions..."
+                          placeholder="Special cold-chain packing or unloading note..."
                           className="h-8 text-xs mt-0.5"
                         />
                       </div>
@@ -713,16 +910,16 @@ export default function CustomerPortalStorePage() {
 
                     <Button
                       onClick={() => setDecisionAlert({
-                        title: 'Request Quotation for Cart Order?',
-                        message: `Submit ${cartTotals.count} product(s) to the seller? They will confirm final packing & delivery charges and send a formal Quotation for your acceptance.`,
-                        confirmLabel: 'Submit Order Request',
+                        title: orderType === 'QUOTATION' ? 'Submit B2B Quotation Request?' : 'Place B2B Sale Order?',
+                        message: `Submit ${cartTotals.count} unit(s) via ${deliveryMode} (preferred date: ${requestedDeliveryDate || 'Earliest'})? Status will be Order Placed while our team confirms packing, delivery charges & delivery schedule.`,
+                        confirmLabel: orderType === 'QUOTATION' ? 'Submit Quotation Request' : 'Place Sale Order',
                         tone: 'indigo',
                         onConfirm: () => submitCartMut.mutate()
                       })}
                       disabled={submitCartMut.isPending}
                       className="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold"
                     >
-                      Request Quotation
+                      {orderType === 'QUOTATION' ? 'Submit Quotation Request' : 'Place Sale Order'}
                     </Button>
                   </div>
                 )}
@@ -748,7 +945,9 @@ export default function CustomerPortalStorePage() {
               myOrders.map((order) => {
                 const st = ORDER_STATUS_META[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
                 const isPaid = ['PAID', 'SUCCESS'].includes(order.paymentStatus);
-                const canPay = ['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED', 'INVOICED'].includes(order.status) && !isPaid;
+                const canPay = PAYMENT_UNLOCKED_STATUSES.includes(order.status) && Boolean(order.erpSalesOrderId) && !isPaid;
+                const stockByProd = new Map(((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s]));
+                const hasDispatchDetails = Boolean(order.expectedDeliveryDate || order.requestedDeliveryDate || order.deliveryMode || order.transporterName || order.vehicleNo || order.lrNo || order.allocatedLotNo);
 
                 return (
                   <div key={order.id} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
@@ -756,6 +955,9 @@ export default function CustomerPortalStorePage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono font-black text-sm text-indigo-600">{order.orderNumber}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300">
+                            {order.orderType === 'QUOTATION' ? 'Quotation Request' : 'B2B Sale Order'}
+                          </span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}`}>{st.label}</span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                             isPaid
@@ -778,19 +980,72 @@ export default function CustomerPortalStorePage() {
                       </div>
                     </div>
 
-                    {/* Items List */}
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden text-xs">
-                      {(order.items || []).map((it) => (
-                        <div key={it.id} className="p-2.5 flex items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/30">
-                          <div className="min-w-0">
-                            <div className="font-bold truncate">{it.productName}</div>
-                            <div className="text-[10px] text-slate-500 font-mono">
-                              {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST {Number(it.gstRate)}%
-                            </div>
-                          </div>
-                          <div className="font-mono font-bold shrink-0">{fmtINR(it.lineTotal)}</div>
+                    {/* Live 5-Step B2B Tracking Timeline */}
+                    <OrderLifecycleTimeline order={order} />
+
+                    {/* Delivery Schedule & Dispatch Details Strip */}
+                    {hasDispatchDetails && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[11px]">
+                        <div>
+                          <span className="text-[9.5px] font-bold uppercase text-sky-600 flex items-center gap-1"><Calendar className="w-3 h-3" /> Delivery Date</span>
+                          <strong className="font-mono text-slate-900 dark:text-white">
+                            {order.expectedDeliveryDate
+                              ? new Date(order.expectedDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                              : order.requestedDeliveryDate
+                              ? new Date(order.requestedDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                              : 'TBD'}
+                          </strong>
                         </div>
-                      ))}
+                        <div>
+                          <span className="text-[9.5px] font-bold uppercase text-sky-600 flex items-center gap-1"><Truck className="w-3 h-3" /> Mode of Delivery</span>
+                          <strong className="text-slate-900 dark:text-white">{order.deliveryMode || 'TBD'}</strong>
+                        </div>
+                        {(order.transporterName || order.vehicleNo) && (
+                          <div>
+                            <span className="text-[9.5px] font-bold uppercase text-sky-600 block">Transporter / Vehicle</span>
+                            <strong className="font-mono text-slate-900 dark:text-white">
+                              {[order.transporterName, order.vehicleNo].filter(Boolean).join(' • ')}
+                            </strong>
+                          </div>
+                        )}
+                        {(order.lrNo || order.allocatedLotNo || order.ewayBillNo) && (
+                          <div>
+                            <span className="text-[9.5px] font-bold uppercase text-sky-600 block">LR / Lot / e-Way</span>
+                            <strong className="font-mono text-slate-900 dark:text-white">
+                              {[order.lrNo ? `LR:${order.lrNo}` : '', order.allocatedLotNo ? `Lot:${order.allocatedLotNo}` : '', order.ewayBillNo ? `EWB:${order.ewayBillNo}` : ''].filter(Boolean).join(' • ')}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Items List with Live Stock / Production Badge */}
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden text-xs">
+                      {(order.items || []).map((it) => {
+                        const stk = stockByProd.get(it.productId);
+                        return (
+                          <div key={it.id} className="p-2.5 flex items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/30">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold truncate">{it.productName}</span>
+                                {stk && (
+                                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${
+                                    stk.inStock
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-orange-50 text-orange-700 border-orange-200'
+                                  }`}>
+                                    {stk.inStock ? 'In Stock • Waiting Dispatch' : `On Production (Short ${stk.shortfall})`}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-500 font-mono">
+                                {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST {Number(it.gstRate)}%
+                              </div>
+                            </div>
+                            <div className="font-mono font-bold shrink-0">{fmtINR(it.lineTotal)}</div>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Financials Breakdown */}
@@ -816,10 +1071,15 @@ export default function CustomerPortalStorePage() {
                           <>
                             <Lock className="w-3.5 h-3.5 text-amber-500" />
                             <span>
-                              {order.status === 'REQUESTED' && 'Waiting for seller to send finalized Quotation.'}
-                              {order.status === 'QUOTATION_SENT' && 'Please review the Quotation above and Accept or Decline.'}
-                              {order.status === 'QUOTATION_ACCEPTED' && 'Quotation accepted! Payment unlocks once seller converts it to a Sales Order.'}
+                              {(order.status === 'ORDER_PLACED' || order.status === 'REQUESTED') && 'Order Placed! Waiting for our team to confirm pricing, delivery date & mode of delivery.'}
+                              {order.status === 'QUOTATION_SENT' && 'Please review the Price Quote, packing/delivery charges & delivery date above, then Accept or Decline.'}
+                              {order.status === 'QUOTATION_ACCEPTED' && 'Quotation accepted! Payment unlocks once Sales Order is generated.'}
                               {order.status === 'QUOTATION_REJECTED' && 'You declined this quotation.'}
+                              {order.status === 'ORDER_RECEIVED' && 'Order Received! Preparing dispatch check.'}
+                              {order.status === 'WAITING_FOR_DISPATCH' && 'Stock is available! Waiting for dispatch & lot assignment.'}
+                              {order.status === 'ON_PRODUCTION' && 'Ordered quantity exceeds current stock. Your order is on production!'}
+                              {(order.status === 'OUT_FOR_DELIVERY' || order.status === 'DISPATCHED') && 'Dispatched & Out for Delivery!'}
+                              {(order.status === 'DELIVERED' || order.status === 'INVOICED') && 'Marked as Delivered. Thank you for your order!'}
                             </span>
                           </>
                         )}

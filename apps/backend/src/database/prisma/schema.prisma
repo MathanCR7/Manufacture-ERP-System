@@ -3417,7 +3417,8 @@ model CustomerPortalOrder {
   orderNumber              String    @unique @map("order_number") // CP-000001
   customerId               String    @map("customer_id")
   portalAccountId          String?   @map("portal_account_id")
-  status                   String    @default("REQUESTED") // REQUESTED -> QUOTATION_SENT -> QUOTATION_ACCEPTED / QUOTATION_REJECTED -> SALES_ORDER_RAISED -> DISPATCHED -> DELIVERED -> INVOICED
+  status                   String    @default("ORDER_PLACED") // ORDER_PLACED/REQUESTED -> QUOTATION_SENT -> QUOTATION_ACCEPTED / QUOTATION_REJECTED -> ORDER_RECEIVED -> WAITING_FOR_DISPATCH / ON_PRODUCTION -> OUT_FOR_DELIVERY / DISPATCHED -> DELIVERED -> INVOICED
+  orderType                String    @default("ORDER") @map("order_type") // ORDER | QUOTATION
   erpQuotationId           String?   @map("erp_quotation_id")
   erpSalesOrderId          String?   @map("erp_sales_order_id")
   erpInvoiceId             String?   @map("erp_invoice_id")
@@ -3446,11 +3447,23 @@ model CustomerPortalOrder {
   paidAt                   DateTime? @map("paid_at")
   paymentMeta              Json?     @map("payment_meta")
   deliveryAddress          String?   @db.Text @map("delivery_address")
+  billToAddress            String?   @db.Text @map("bill_to_address")
+  requestedDeliveryDate    DateTime? @map("requested_delivery_date")
+  expectedDeliveryDate     DateTime? @map("expected_delivery_date")
+  deliveryMode             String?   @map("delivery_mode")
+  transporterName          String?   @map("transporter_name")
+  vehicleNo                String?   @map("vehicle_no")
+  lrNo                     String?   @map("lr_no")
+  ewayBillNo               String?   @map("eway_bill_no")
+  allocatedLotNo           String?   @map("allocated_lot_no")
+  stockCheckMeta           Json?     @map("stock_check_meta")
   customerNote             String?   @db.Text @map("customer_note")
   adminQuotationNote       String?   @db.Text @map("admin_quotation_note")
   quotationSentAt          DateTime? @map("quotation_sent_at")
   quotationAcceptedAt      DateTime? @map("quotation_accepted_at")
+  orderReceivedAt          DateTime? @map("order_received_at")
   salesOrderRaisedAt       DateTime? @map("sales_order_raised_at")
+  outForDeliveryAt         DateTime? @map("out_for_delivery_at")
   deliveredAt              DateTime? @map("delivered_at")
   invoicedAt               DateTime? @map("invoiced_at")
   createdAt                DateTime  @default(now()) @map("created_at")

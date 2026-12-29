@@ -138,6 +138,21 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
     `CREATE INDEX IF NOT EXISTS "customer_portal_orders_status_idx" ON "customer_portal_orders"("status");`,
     `CREATE INDEX IF NOT EXISTS "customer_portal_orders_payment_status_idx" ON "customer_portal_orders"("payment_status");`,
 
+    // 3b. Additive B2B Storefront -> ERP Quote -> Sales Order -> Delivery/Lot columns
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "order_type" TEXT NOT NULL DEFAULT 'ORDER';`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "requested_delivery_date" TIMESTAMP(3);`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "expected_delivery_date" TIMESTAMP(3);`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "delivery_mode" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "bill_to_address" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "transporter_name" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "vehicle_no" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "lr_no" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "eway_bill_no" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "allocated_lot_no" TEXT;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "stock_check_meta" JSONB;`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "order_received_at" TIMESTAMP(3);`,
+    `ALTER TABLE "customer_portal_orders" ADD COLUMN IF NOT EXISTS "out_for_delivery_at" TIMESTAMP(3);`,
+
     // 4. Customer Portal Order Items Table
     `CREATE TABLE IF NOT EXISTS "customer_portal_order_items" (
       "id" TEXT NOT NULL,

@@ -19,16 +19,35 @@ import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
+const DELIVERY_MODES = [
+  'Road Transport',
+  'Rail Cargo',
+  'Air Cargo',
+  'Express Courier',
+  'Customer Self-Pickup'
+];
+
 const STATUS_BADGE = {
-  REQUESTED: { label: 'Requested', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
   QUOTATION_SENT: { label: 'Quotation Sent', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800' },
   QUOTATION_ACCEPTED: { label: 'Accepted by Customer', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
   QUOTATION_REJECTED: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' },
+  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' },
+  WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' },
   SALES_ORDER_RAISED: { label: 'Sales Order Raised', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' },
-  DISPATCHED: { label: 'Dispatched', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
-  DELIVERED: { label: 'Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800' },
   INVOICED: { label: 'Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
   CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400' }
+};
+
+const toDateInput = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 };
 
 const PAYMENT_BADGE = {
@@ -69,7 +88,21 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     discountAmount: 0,
     isInterState: false,
     roundOff: '',
+    expectedDeliveryDate: '',
+    deliveryMode: 'Road Transport',
     adminQuotationNote: ''
+  });
+
+  const [deliveryOrder, setDeliveryOrder] = useState(null);
+  const [deliveryForm, setDeliveryForm] = useState({
+    status: 'OUT_FOR_DELIVERY',
+    expectedDeliveryDate: '',
+    deliveryMode: 'Road Transport',
+    transporterName: '',
+    vehicleNo: '',
+    lrNo: '',
+    ewayBillNo: '',
+    allocatedLotNo: ''
   });
 
   const [paymentOrder, setPaymentOrder] = useState(null);
@@ -182,6 +215,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
     queryClient.invalidateQueries({ queryKey: ['cp-admin-accounts'] });
+    queryClient.invalidateQueries({ queryKey: ['cp-pending-alerts'] });
   };
 
   // Mutations
@@ -213,11 +247,17 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   });
 
   const updateStatusMut = useMutation({
-    mutationFn: ({ id, status }) => api.patch(`/customer-portal/admin/orders/${id}/status`, { status }),
-    onSuccess: () => {
+    mutationFn: ({ id, ...payload }) => api.patch(`/customer-portal/admin/orders/${id}/status`, payload),
+    onSuccess: (_res, vars) => {
       invalidateAll();
       setConfirmState(null);
-      Swal.fire({ icon: 'success', title: 'Status Updated', timer: 1600, showConfirmButton: false });
+      setDeliveryOrder(null);
+      Swal.fire({
+        icon: 'success',
+        title: vars.status === 'DELIVERED' ? 'Marked as Delivered!' : (vars.status === 'OUT_FOR_DELIVERY' ? 'Marked Out for Delivery!' : 'Status Updated'),
+        timer: 1800,
+        showConfirmButton: false
+      });
     },
     onError: (err) => {
       setConfirmState(null);
@@ -305,7 +345,23 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
       discountAmount: Number(order.discountAmount || 0),
       isInterState: Boolean(order.isInterState),
       roundOff: order.roundOff != null ? String(Number(order.roundOff)) : '',
+      expectedDeliveryDate: toDateInput(order.expectedDeliveryDate || order.requestedDeliveryDate),
+      deliveryMode: order.deliveryMode || 'Road Transport',
       adminQuotationNote: order.adminQuotationNote || ''
+    });
+  };
+
+  const openDeliveryModal = (order, defaultStatus = 'OUT_FOR_DELIVERY') => {
+    setDeliveryOrder(order);
+    setDeliveryForm({
+      status: defaultStatus,
+      expectedDeliveryDate: toDateInput(order.expectedDeliveryDate || order.requestedDeliveryDate),
+      deliveryMode: order.deliveryMode || 'Road Transport',
+      transporterName: order.transporterName || '',
+      vehicleNo: order.vehicleNo || '',
+      lrNo: order.lrNo || '',
+      ewayBillNo: order.ewayBillNo || '',
+      allocatedLotNo: order.allocatedLotNo || ''
     });
   };
 
@@ -423,11 +479,11 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {[
-          { label: 'Total Portal Orders', val: summary.totalOrders || 0, color: 'text-slate-900 dark:text-white', filter: 'ALL' },
-          { label: 'Requested (Cart)', val: summary.requestedCount || 0, color: 'text-amber-600', filter: 'REQUESTED' },
-          { label: 'Quotation Sent', val: summary.quotationSentCount || 0, color: 'text-indigo-600', filter: 'QUOTATION_SENT' },
-          { label: 'Accepted -> Raise SO', val: summary.acceptedCount || 0, color: 'text-cyan-600', filter: 'QUOTATION_ACCEPTED' },
-          { label: 'Sales Order / Invoiced', val: summary.salesOrderCount || 0, color: 'text-purple-600', filter: 'SALES_ORDER_RAISED' },
+          { label: 'Total Orders', val: summary.totalOrders || 0, color: 'text-slate-900 dark:text-white', filter: 'ALL' },
+          { label: 'Order Placed', val: summary.orderPlacedCount ?? summary.requestedCount ?? 0, color: 'text-amber-600', filter: 'ORDER_PLACED' },
+          { label: 'Waiting Dispatch', val: summary.waitingDispatchCount || 0, color: 'text-emerald-600', filter: 'WAITING_FOR_DISPATCH' },
+          { label: 'On Production', val: summary.onProductionCount || 0, color: 'text-orange-600', filter: 'ON_PRODUCTION' },
+          { label: 'Out for Delivery', val: summary.outForDeliveryCount || 0, color: 'text-sky-600', filter: 'OUT_FOR_DELIVERY' },
           { label: 'Collected (Paid)', val: fmtINR(summary.totalPaid || 0), color: 'text-emerald-600', filter: 'PAID_ONLY' }
         ].map((k) => (
           <button
@@ -501,12 +557,14 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
               >
                 <option value="ALL">All Workflow Stages</option>
-                <option value="REQUESTED">Requested (Needs Quotation)</option>
+                <option value="ORDER_PLACED">Order Placed (Needs Quote / SO)</option>
                 <option value="QUOTATION_SENT">Quotation Sent</option>
                 <option value="QUOTATION_ACCEPTED">Accepted (Ready for SO)</option>
-                <option value="SALES_ORDER_RAISED">Sales Order Raised</option>
-                <option value="DISPATCHED">Dispatched</option>
-                <option value="DELIVERED">Delivered</option>
+                <option value="ORDER_RECEIVED">Order Received</option>
+                <option value="WAITING_FOR_DISPATCH">Waiting for Dispatch (In Stock)</option>
+                <option value="ON_PRODUCTION">Order is on Production</option>
+                <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                <option value="DELIVERED">Marked as Delivered</option>
                 <option value="INVOICED">Invoiced</option>
                 <option value="QUOTATION_REJECTED">Rejected</option>
               </SearchableSelect>
@@ -562,14 +620,23 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                         <Button size="sm" variant="outline" onClick={() => setViewingOrder(order)} className="h-7 px-2 text-[10.5px]">
                           <Eye className="w-3 h-3 mr-1" /> View
                         </Button>
-                        {['REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
-                          <Button
-                            size="sm"
-                            onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                            className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
-                          >
-                            <Send className="w-3 h-3 mr-1" /> {order.status === 'REQUESTED' ? 'Quote in /sales/order' : 'Re-Quote in /sales/order'}
-                          </Button>
+                        {['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
+                              className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
+                            >
+                              <Send className="w-3 h-3 mr-1" /> Quote
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
+                              className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
+                            >
+                              <CheckCircle2 className="w-3 h-3 mr-1" /> Convert SO
+                            </Button>
+                          </>
                         )}
                         {order.status === 'QUOTATION_ACCEPTED' && (
                           <>
@@ -584,9 +651,9 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                               size="sm"
                               variant="outline"
                               onClick={() => setConfirmState({
-                                title: 'Quick Convert Accepted Quotation to Sales Order?',
-                                message: `Create ERP Sales Order for ${order.customer?.name} (${fmtINR(order.grandTotal)}) and unlock Cashfree Payment (QR/UPI/Card) on their portal.`,
-                                confirmLabel: 'Yes, Raise Sales Order',
+                                title: 'Convert Quotation to Sales Order?',
+                                message: `Create ERP Sales Order for ${order.customer?.name} (${fmtINR(order.grandTotal)}). System will auto-check stock and set Waiting for Dispatch or Order is on Production.`,
+                                confirmLabel: 'Yes, Convert to SO',
                                 tone: 'indigo',
                                 onConfirm: () => convertToSOMut.mutate(order.id)
                               })}
@@ -596,10 +663,35 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                             </Button>
                           </>
                         )}
+                        {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
+                            className="h-7 px-2 text-[10.5px] border-sky-200 text-sky-700 font-bold"
+                          >
+                            <Truck className="w-3 h-3 mr-1" /> Out for Delivery
+                          </Button>
+                        )}
+                        {['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status) && (
+                          <Button
+                            size="sm"
+                            onClick={() => setConfirmState({
+                              title: 'Mark Order as Delivered?',
+                              message: `Confirm ${order.orderNumber} has been delivered to ${order.customer?.name}?`,
+                              confirmLabel: 'Mark as Delivered',
+                              tone: 'emerald',
+                              onConfirm: () => updateStatusMut.mutate({ id: order.id, status: 'DELIVERED' })
+                            })}
+                            className="h-7 px-2 text-[10.5px] bg-teal-600 text-white font-bold"
+                          >
+                            <CheckCircle2 className="w-3 h-3 mr-1" /> Mark Delivered
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" onClick={() => openManualPaymentModal(order)} className="h-7 px-2 text-[10.5px]">
                           <CreditCard className="w-3 h-3 mr-1" /> Payment
                         </Button>
-                        {['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
+                        {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
                           <Button
                             size="sm"
                             onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
@@ -705,25 +797,33 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                 <Eye className="w-3 h-3" />
                               </Button>
 
-                              {['REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
+                              {['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT'].includes(order.status) && (
                                 <>
                                   <Button
                                     size="sm"
                                     onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
                                     className="h-6.5 px-2 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-                                    title="Open in /sales/order with Quotation pre-selected and all ordered items loaded"
+                                    title="Quote in /sales/order"
                                   >
                                     <Send className="w-3 h-3 mr-1" />
-                                    {order.status === 'REQUESTED' ? 'Quote' : 'Re-Quote'}
+                                    Quote
                                   </Button>
                                   <Button
                                     size="sm"
                                     variant="outline"
                                     onClick={() => openQuotationModal(order)}
                                     className="h-6.5 px-1.5 text-[9.5px] border-indigo-200 text-indigo-600"
-                                    title="Quick Inline Quote Modal"
+                                    title="Quick Inline Quote Modal (with Delivery Date & Mode)"
                                   >
                                     Quick
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
+                                    className="h-6.5 px-2 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                                    title="Convert to Sales Order in /sales/order & run live stock check"
+                                  >
+                                    SO
                                   </Button>
                                 </>
                               )}
@@ -743,8 +843,8 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                     size="sm"
                                     variant="outline"
                                     onClick={() => setConfirmState({
-                                      title: 'Quick Convert Accepted Quotation to Sales Order?',
-                                      message: `Important Action: Convert quotation ${order.orderNumber} (${fmtINR(order.grandTotal)}) into an active Sales Order? This unlocks Cashfree online payment (QR/UPI/Card) for the customer.`,
+                                      title: 'Quick Convert to Sales Order?',
+                                      message: `Convert ${order.orderNumber} (${fmtINR(order.grandTotal)}) into an active ERP Sales Order? Live stock check will set Waiting for Dispatch or Order is on Production.`,
                                       confirmLabel: 'Raise Sales Order',
                                       tone: 'indigo',
                                       onConfirm: () => convertToSOMut.mutate(order.id)
@@ -757,25 +857,48 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                 </>
                               )}
 
-                              {order.status === 'SALES_ORDER_RAISED' && (
+                              {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => setConfirmState({
-                                    title: 'Mark Order as Dispatched?',
-                                    message: `Mark ${order.orderNumber} as Dispatched for delivery?`,
-                                    confirmLabel: 'Mark Dispatched',
-                                    tone: 'indigo',
-                                    onConfirm: () => updateStatusMut.mutate({ id: order.id, status: 'DISPATCHED' })
-                                  })}
-                                  className="h-6.5 px-2 text-[10px] border-sky-200 text-sky-700"
+                                  onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
+                                  className="h-6.5 px-2 text-[10px] border-sky-200 text-sky-700 font-bold"
+                                  title="Allocate lot, enter delivery details & mark Out for Delivery"
                                 >
                                   <Truck className="w-3 h-3 mr-1" />
-                                  Dispatch
+                                  Dispatch/Lot
                                 </Button>
                               )}
 
-                              {['SALES_ORDER_RAISED', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
+                              {['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status) && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
+                                    className="h-6.5 px-1.5 text-[9.5px] border-sky-200 text-sky-700"
+                                    title="Edit vehicle / LR / lot details"
+                                  >
+                                    <Truck className="w-3 h-3" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => setConfirmState({
+                                      title: 'Mark Order as Delivered?',
+                                      message: `Confirm ${order.orderNumber} is delivered to ${order.customer?.name}? Customer storefront will show Marked as Delivered.`,
+                                      confirmLabel: 'Mark Delivered',
+                                      tone: 'emerald',
+                                      onConfirm: () => updateStatusMut.mutate({ id: order.id, status: 'DELIVERED' })
+                                    })}
+                                    className="h-6.5 px-2 text-[10px] bg-teal-600 hover:bg-teal-700 text-white font-bold"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                                    Delivered
+                                  </Button>
+                                </>
+                              )}
+
+                              {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
                                 <>
                                   <Button
                                     size="sm"
@@ -1035,6 +1158,30 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                     <input type="checkbox" checked={quotForm.isInterState} onChange={(e) => setQuotForm({ ...quotForm, isInterState: e.target.checked })} />
                     <span>Inter-State IGST</span>
                   </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <Label className="text-[10px]">Expected Delivery Date</Label>
+                  <Input
+                    type="date"
+                    value={quotForm.expectedDeliveryDate}
+                    onChange={(e) => setQuotForm({ ...quotForm, expectedDeliveryDate: e.target.value })}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px]">Mode of Delivery</Label>
+                  <SearchableSelect
+                    value={quotForm.deliveryMode}
+                    onChange={(e) => setQuotForm({ ...quotForm, deliveryMode: e.target.value })}
+                    className="w-full h-8 px-2 text-xs font-semibold rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  >
+                    {DELIVERY_MODES.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -1313,17 +1460,26 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
             </div>
             <div className="p-4 overflow-y-auto space-y-3 text-xs">
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                {(viewingOrder.items || []).map((it) => (
-                  <div key={it.id} className="p-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 dark:text-white truncate">{it.productName}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST {Number(it.gstRate)}%
+                {(viewingOrder.items || []).map((it) => {
+                  const avail = Number(it.product?.currentStock ?? 0);
+                  const inStk = avail >= Number(it.quantity || 0);
+                  return (
+                    <div key={it.id} className="p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">{it.productName}</div>
+                        <div className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap">
+                          <span>{it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST {Number(it.gstRate)}%</span>
+                          {it.product && (
+                            <span className={`px-1.5 py-0.2 rounded-full font-bold text-[9.5px] ${inStk ? 'bg-emerald-50 text-emerald-700' : 'bg-orange-50 text-orange-700'}`}>
+                              {inStk ? `In Stock (${avail})` : `Shortage (Avl ${avail})`}
+                            </span>
+                          )}
+                        </div>
                       </div>
+                      <div className="font-mono font-bold text-right shrink-0">{fmtINR(it.lineTotal)}</div>
                     </div>
-                    <div className="font-mono font-bold text-right shrink-0">{fmtINR(it.lineTotal)}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 font-mono text-[11px]">
                 <div>Subtotal: <strong>{fmtINR(viewingOrder.subtotal)}</strong></div>
@@ -1333,18 +1489,135 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <div>Round Off: <strong>{Number(viewingOrder.roundOff || 0)}</strong></div>
                 <div className="text-indigo-600 font-black">Grand Total: {fmtINR(viewingOrder.grandTotal)}</div>
               </div>
-              {viewingOrder.deliveryAddress && (
-                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px]">
-                  <strong className="block text-[10px] uppercase text-slate-400">Delivery Address</strong>
-                  {viewingOrder.deliveryAddress}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-0.5">
+                  <strong className="block text-[10px] uppercase text-slate-400">Shipping &amp; Billing</strong>
+                  <div><strong>Ship-To:</strong> {viewingOrder.deliveryAddress || '—'}</div>
+                  <div><strong>Bill-To:</strong> {viewingOrder.billToAddress || '—'}</div>
+                  <div><strong>Delivery Date:</strong> {viewingOrder.expectedDeliveryDate ? new Date(viewingOrder.expectedDeliveryDate).toLocaleDateString('en-IN') : (viewingOrder.requestedDeliveryDate ? new Date(viewingOrder.requestedDeliveryDate).toLocaleDateString('en-IN') : '—')}</div>
+                  <div><strong>Mode:</strong> {viewingOrder.deliveryMode || '—'}</div>
                 </div>
-              )}
+                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-0.5">
+                  <strong className="block text-[10px] uppercase text-slate-400">Dispatch &amp; Lot Details</strong>
+                  <div><strong>Transporter:</strong> {viewingOrder.transporterName || '—'}</div>
+                  <div><strong>Vehicle No:</strong> {viewingOrder.vehicleNo || '—'}</div>
+                  <div><strong>Docket / LR No:</strong> {viewingOrder.lrNo || '—'}</div>
+                  <div><strong>e-Way Bill / Lot:</strong> {viewingOrder.ewayBillNo || '—'} {viewingOrder.allocatedLotNo ? `• Lot: ${viewingOrder.allocatedLotNo}` : ''}</div>
+                </div>
+              </div>
               {(viewingOrder.customerNote || viewingOrder.adminQuotationNote) && (
                 <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] space-y-1">
                   {viewingOrder.customerNote && <div><strong>Customer Note:</strong> {viewingOrder.customerNote}</div>}
                   {viewingOrder.adminQuotationNote && <div><strong>Quotation Note:</strong> {viewingOrder.adminQuotationNote}</div>}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DISPATCH / LOT ALLOCATION -> OUT FOR DELIVERY / DELIVERED */}
+      {deliveryOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="font-black text-sm text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-sky-600" />
+                  Dispatch Details &amp; Lot Allocation — {deliveryOrder.orderNumber}
+                </h3>
+                <p className="text-[11px] text-slate-500">{deliveryOrder.customer?.name} • Updates live on Customer Storefront</p>
+              </div>
+              <button type="button" onClick={() => setDeliveryOrder(null)}><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-4 space-y-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <Label className="text-[10px] font-bold">Mode of Delivery</Label>
+                  <SearchableSelect
+                    value={deliveryForm.deliveryMode}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryMode: e.target.value })}
+                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                  >
+                    {DELIVERY_MODES.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold">Delivery Date</Label>
+                  <Input
+                    type="date"
+                    value={deliveryForm.expectedDeliveryDate}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, expectedDeliveryDate: e.target.value })}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold">Transporter Name</Label>
+                  <Input
+                    value={deliveryForm.transporterName}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, transporterName: e.target.value })}
+                    placeholder="Carrier or Agency name..."
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold">Vehicle No</Label>
+                  <Input
+                    value={deliveryForm.vehicleNo}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, vehicleNo: e.target.value })}
+                    placeholder="e.g. TN-01-AB-1234"
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold">Docket / LR Number</Label>
+                  <Input
+                    value={deliveryForm.lrNo}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, lrNo: e.target.value })}
+                    placeholder="LR-000000"
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold">e-Way Bill No.</Label>
+                  <Input
+                    value={deliveryForm.ewayBillNo}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, ewayBillNo: e.target.value })}
+                    placeholder="12-digit e-way bill number"
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-[10px] font-bold">Allocated Lot / Batch Number(s)</Label>
+                  <Input
+                    value={deliveryForm.allocatedLotNo}
+                    onChange={(e) => setDeliveryForm({ ...deliveryForm, allocatedLotNo: e.target.value })}
+                    placeholder="e.g. LOT-202612-01, BATCH-A12"
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setDeliveryOrder(null)}>Cancel</Button>
+              <Button
+                size="sm"
+                disabled={updateStatusMut.isPending}
+                onClick={() => updateStatusMut.mutate({ id: deliveryOrder.id, ...deliveryForm, status: 'OUT_FOR_DELIVERY' })}
+                className="bg-sky-600 hover:bg-sky-700 text-white font-bold"
+              >
+                <Truck className="w-3.5 h-3.5 mr-1" /> Mark Out for Delivery
+              </Button>
+              <Button
+                size="sm"
+                disabled={updateStatusMut.isPending}
+                onClick={() => updateStatusMut.mutate({ id: deliveryOrder.id, ...deliveryForm, status: 'DELIVERED' })}
+                className="bg-teal-600 hover:bg-teal-700 text-white font-bold"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mark as Delivered
+              </Button>
             </div>
           </div>
         </div>

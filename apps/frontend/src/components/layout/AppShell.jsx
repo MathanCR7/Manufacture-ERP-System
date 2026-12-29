@@ -11,6 +11,7 @@ import {
   Building2, Maximize2, Minimize2
 } from 'lucide-react';
 import NotificationBell from './NotificationBell';
+import IncomingPortalOrderModal from './IncomingPortalOrderModal';
 import SidebarNav from './SidebarNav';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '@/lib/axios';
@@ -2004,6 +2005,9 @@ const AppShell = () => {
           }} 
         />
       )}
+
+      {/* Incoming B2B Customer Store Order Auto-Popup */}
+      <IncomingPortalOrderModal />
 
       {/* Custom Stacked Toast Container */}
       <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] flex flex-col items-end gap-3.5 w-[280px] sm:w-full max-w-sm pointer-events-none">
