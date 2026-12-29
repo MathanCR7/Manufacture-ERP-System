@@ -50,9 +50,8 @@ export default function CustomerPortalPaymentsPage() {
           <table className="w-full text-xs">
             <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 text-[10.5px] text-slate-500">
               <tr>
-                <th className="py-2.5 px-3 text-left font-bold">Order / Invoice</th>
+                <th className="py-2.5 px-3 text-left font-bold">Customer Order ID</th>
                 <th className="py-2.5 px-3 text-left font-bold">Date</th>
-                <th className="py-2.5 px-3 text-left font-bold">Type</th>
                 <th className="py-2.5 px-3 text-center font-bold">Payment Status</th>
                 <th className="py-2.5 px-3 text-right font-bold">Amount</th>
                 <th className="py-2.5 px-3 text-right font-bold">Action</th>
@@ -64,14 +63,11 @@ export default function CustomerPortalPaymentsPage() {
                 const canPay = canPayOrder(ord);
                 return (
                   <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#2F588C] dark:text-sky-400 whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
                       {ord.orderNumber}
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {new Date(ord.createdAt).toLocaleDateString('en-IN')}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      {ord.source === 'ERP' ? `ERP ${ord.erpDocumentType}` : 'Store Order'}
                     </td>
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       <span

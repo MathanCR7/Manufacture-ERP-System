@@ -11,7 +11,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PORTAL_BRAND_NAME, fmtINR, fmtRoundOff } from '../constants/portalConstants';
+import CustomerPortalBillingBreakdown from './CustomerPortalBillingBreakdown';
+import { PORTAL_BRAND_NAME, fmtINR, getOrderBillingBreakdown } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
@@ -181,30 +182,12 @@ export default function CustomerPortalModals() {
             </div>
 
             <div className="p-3.5 space-y-3 text-xs">
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 font-mono text-[10.5px]">
-                <div className="flex justify-between">
-                  <span>Items Taxable:</span>
-                  <span>{fmtINR(cashfreeModal.order.subtotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>GST + Pkg + Delivery:</span>
-                  <span>
-                    {fmtINR(
-                      Number(cashfreeModal.order.gstAmount) +
-                        Number(cashfreeModal.order.packingCharges) +
-                        Number(cashfreeModal.order.deliveryCharges)
-                    )}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Round Off:</span>
-                  <span>{fmtRoundOff(cashfreeModal.order.roundOff)}</span>
-                </div>
-                <div className="flex justify-between text-xs font-black text-emerald-700 dark:text-emerald-400 pt-1 border-t">
-                  <span>Total Payable:</span>
-                  <span>{fmtINR(cashfreeModal.session.payableAmount)}</span>
-                </div>
-              </div>
+              <CustomerPortalBillingBreakdown
+                breakdown={getOrderBillingBreakdown(cashfreeModal.order)}
+                compact
+                showCurrencySuffix
+                labelGrandTotal="Total Payable"
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[

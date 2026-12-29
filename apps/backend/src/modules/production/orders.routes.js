@@ -644,12 +644,63 @@ router.get('/', authenticateToken, async (req, res, next) => {
         orders = rawRows.map(r => ({ ...r, orderSource: 'INTERNAL' }));
       }
     }
-    const enriched = buildDocumentChainsHelper(orders).map(o => {
+    const baseEnriched = buildDocumentChainsHelper(orders);
+    const allOrderIds = baseEnriched.map((o) => o.id).filter(Boolean);
+    const portalRows = allOrderIds.length > 0
+      ? await prisma.customerPortalOrder.findMany({
+          where: {
+            OR: [
+              { erpQuotationId: { in: allOrderIds } },
+              { erpSalesOrderId: { in: allOrderIds } },
+              { erpInvoiceId: { in: allOrderIds } }
+            ]
+          },
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            paymentStatus: true,
+            createdAt: true,
+            erpQuotationId: true,
+            erpSalesOrderId: true,
+            erpInvoiceId: true
+          }
+        }).catch(() => [])
+      : [];
+
+    const portalByErpId = new Map();
+    portalRows.forEach((p) => {
+      if (p.erpQuotationId) portalByErpId.set(p.erpQuotationId, p);
+      if (p.erpSalesOrderId) portalByErpId.set(p.erpSalesOrderId, p);
+      if (p.erpInvoiceId) portalByErpId.set(p.erpInvoiceId, p);
+    });
+
+    const enriched = baseEnriched.map((o) => {
       const dates = extractDocumentDates(o);
+      let linkedPortal = portalByErpId.get(o.id) || null;
+      if (!linkedPortal && Array.isArray(o.documentChain)) {
+        for (const doc of o.documentChain) {
+          if (portalByErpId.has(doc.id)) {
+            linkedPortal = portalByErpId.get(doc.id);
+            break;
+          }
+        }
+      }
       return {
         ...o,
         postingDate: dates.postingDate,
-        documentDate: dates.documentDate
+        documentDate: dates.documentDate,
+        portalOrderId: linkedPortal?.id || null,
+        portalOrderNumber: linkedPortal?.orderNumber || null,
+        portalOrder: linkedPortal
+          ? {
+              id: linkedPortal.id,
+              orderNumber: linkedPortal.orderNumber,
+              status: linkedPortal.status,
+              paymentStatus: linkedPortal.paymentStatus,
+              createdAt: linkedPortal.createdAt
+            }
+          : null
       };
     });
     res.json(enriched);
@@ -1035,10 +1086,82 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
       };
     });
 
+    const chainIds = chainList.map((d) => d.id).filter(Boolean);
+    const linkedPortalOrder = chainIds.length > 0
+      ? await prisma.customerPortalOrder.findFirst({
+          where: {
+            OR: [
+              { erpQuotationId: { in: chainIds } },
+              { erpSalesOrderId: { in: chainIds } },
+              { erpInvoiceId: { in: chainIds } }
+            ]
+          },
+          include: {
+            customer: { select: { name: true, phone: true } },
+            items: true
+          }
+        }).catch(() => null)
+      : null;
+
+    if (linkedPortalOrder) {
+      const firstDoc = chainList[0];
+      timeline.forEach((ev) => { ev.step += 1; });
+      timeline.unshift({
+        step: 1,
+        docId: linkedPortalOrder.id,
+        docNo: linkedPortalOrder.orderNumber,
+        referenceNo: linkedPortalOrder.orderNumber,
+        type: 'Customer Order',
+        status: linkedPortalOrder.status,
+        date: linkedPortalOrder.createdAt,
+        createdAt: linkedPortalOrder.createdAt,
+        convertedAt: firstDoc?.createdAt || null,
+        convertedToDocNo: firstDoc?.docNo || null,
+        convertedFromDocNo: null,
+        convertedFromType: null,
+        grandTotal: Number(linkedPortalOrder.grandTotal || 0),
+        paymentStatus: linkedPortalOrder.paymentStatus,
+        action: `Customer Portal Order Placed (#${linkedPortalOrder.orderNumber})`,
+        isCurrent: false,
+        isPortalOrder: true
+      });
+      documentsWithDetails.unshift({
+        id: linkedPortalOrder.id,
+        docNo: linkedPortalOrder.orderNumber,
+        referenceNo: linkedPortalOrder.orderNumber,
+        type: 'Customer Order',
+        status: linkedPortalOrder.status,
+        paymentStatus: linkedPortalOrder.paymentStatus,
+        grandTotal: Number(linkedPortalOrder.grandTotal || 0),
+        createdAt: linkedPortalOrder.createdAt,
+        convertedAt: firstDoc?.createdAt || null,
+        convertedToDocNo: firstDoc?.docNo || null,
+        convertedToType: firstDoc?.type || null,
+        convertedFromDocNo: null,
+        convertedFromType: null,
+        customerName: linkedPortalOrder.customer?.name || null,
+        customerPhone: linkedPortalOrder.customer?.phone || null,
+        itemsCount: linkedPortalOrder.items?.length || 0,
+        isCurrent: false,
+        isPortalOrder: true
+      });
+    }
+
     res.json({
       targetId: targetOrder.id,
       rootOrderId: matched?.rootOrderId || targetOrder.id,
-      chainSummary: matched?.chainSummary || (targetOrder.docNo || targetOrder.referenceNo),
+      chainSummary: linkedPortalOrder
+        ? `${linkedPortalOrder.orderNumber} → ${matched?.chainSummary || (targetOrder.docNo || targetOrder.referenceNo)}`
+        : (matched?.chainSummary || (targetOrder.docNo || targetOrder.referenceNo)),
+      portalOrder: linkedPortalOrder
+        ? {
+            id: linkedPortalOrder.id,
+            orderNumber: linkedPortalOrder.orderNumber,
+            status: linkedPortalOrder.status,
+            paymentStatus: linkedPortalOrder.paymentStatus,
+            createdAt: linkedPortalOrder.createdAt
+          }
+        : null,
       chain: matched?.documentChain || [],
       timeline,
       documents: documentsWithDetails

@@ -122,18 +122,208 @@ const signPortalJwt = (account) => {
   );
 };
 
-const generatePortalOrderNumber = async (tx) => {
-  const rows = await tx.$queryRawUnsafe(`
-    SELECT order_number FROM customer_portal_orders
-    WHERE order_number LIKE 'CP-%'
-    ORDER BY order_number DESC
-    LIMIT 1
-  `);
-  const last = Array.isArray(rows) && rows[0]?.order_number;
-  if (!last) return 'CP-000001';
-  const num = parseInt(String(last).split('-')[1] || '0', 10) || 0;
-  return `CP-${String(num + 1).padStart(6, '0')}`;
+const PACKING_DELIVERY_RATE = 0.06; // 6% of total product amount (excl. GST)
+const PACKING_GST_RATE = 18; // 18% GST/IGST on packing & delivery charge
+
+const getCustomerCodePrefix = (customerName = 'CU') => {
+  const letters = String(customerName || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  if (letters.length >= 2) return letters.slice(0, 2);
+  if (letters.length === 1) return `${letters}X`;
+  return 'CU';
 };
+
+const buildPortalOrderPrefix = (customerName = 'CU', dateInput = new Date()) => {
+  const d = dateInput instanceof Date && !Number.isNaN(dateInput.getTime())
+    ? dateInput
+    : new Date(dateInput || Date.now());
+  // Convert to IST (+05:30) so financial year & month align with Indian business calendar
+  const ist = new Date(d.getTime() + 330 * 60 * 1000);
+  const year = ist.getUTCFullYear();
+  const month = ist.getUTCMonth() + 1;
+  const yy = year % 100;
+  const fyStart = month >= 4 ? yy : (yy + 99) % 100;
+  const fyEnd = (fyStart + 1) % 100;
+  const fyCode = `${String(fyStart).padStart(2, '0')}${String(fyEnd).padStart(2, '0')}`;
+  const mmCode = String(month).padStart(2, '0');
+  const cc = getCustomerCodePrefix(customerName);
+  return `CP${cc}${fyCode}${mmCode}`;
+};
+
+const generatePortalOrderNumber = async (tx, customerName = 'CU', dateInput = new Date()) => {
+  const prefix = buildPortalOrderPrefix(customerName, dateInput);
+  const rows = await tx.$queryRawUnsafe(
+    `SELECT order_number FROM customer_portal_orders WHERE order_number LIKE $1 ORDER BY order_number DESC LIMIT 1`,
+    `${prefix}%`
+  );
+  const last = Array.isArray(rows) && rows[0]?.order_number;
+  if (!last || !String(last).startsWith(prefix)) return `${prefix}0001`;
+  const tail = String(last).slice(prefix.length);
+  const num = parseInt(tail, 10) || 0;
+  return `${prefix}${String(num + 1).padStart(4, '0')}`;
+};
+
+const round2 = (v) => Number(Number(v || 0).toFixed(2));
+
+/**
+ * Builds the standardized itemized billing breakdown displayed across
+ * Customer Store Cart, My Orders, and Cashfree Checkout.
+ */
+function buildBillingBreakdown(record = {}, items = null) {
+  const lineItems = Array.isArray(items) ? items : (Array.isArray(record.items) ? record.items : []);
+  const productAmount = round2(record.subtotal || 0);
+  const packingCharges = round2(record.packingCharges || 0);
+  const deliveryCharges = round2(record.deliveryCharges || 0);
+  const totalPackingDelivery = round2(packingCharges + deliveryCharges);
+  const packingGstRate = Number(record.packingGstRate ?? (totalPackingDelivery > 0 ? PACKING_GST_RATE : 0));
+  const packingGstAmount = round2(packingCharges * (packingGstRate / 100));
+  const deliveryGstRate = Number(record.deliveryGstRate ?? (deliveryCharges > 0 ? PACKING_GST_RATE : 0));
+  const deliveryGstAmount = round2(deliveryCharges * (deliveryGstRate / 100));
+  const packingAndDeliveryGst = round2(packingGstAmount + deliveryGstAmount);
+
+  // Group product-level GST by rate (e.g. IGST 5%)
+  const rateBuckets = new Map();
+  let summedItemGst = 0;
+  lineItems.forEach((it) => {
+    const rate = Number(it.gstRate ?? 0);
+    if (rate <= 0) return;
+    const taxable = it.taxableAmount !== undefined
+      ? Number(it.taxableAmount || 0)
+      : Number(it.quantity || 0) * Number(it.unitPrice || 0) * (1 - Number(it.discountPercent || 0) / 100);
+    const gstAmt = it.gstAmount !== undefined
+      ? Number(it.gstAmount || 0)
+      : taxable * (rate / 100);
+    rateBuckets.set(rate, round2((rateBuckets.get(rate) || 0) + gstAmt));
+    summedItemGst += gstAmt;
+  });
+
+  const savedTotalGst = round2(
+    record.gstAmount !== undefined
+      ? Number(record.gstAmount || 0)
+      : (Number(record.cgstAmount || 0) + Number(record.sgstAmount || 0) + Number(record.igstAmount || 0))
+  );
+
+  // If line items were missing (e.g. legacy ERP summary), infer product GST from remainder
+  if (rateBuckets.size === 0 && savedTotalGst > 0) {
+    const inferredProductGst = round2(Math.max(0, savedTotalGst - packingAndDeliveryGst));
+    if (inferredProductGst > 0) {
+      rateBuckets.set(5, inferredProductGst);
+      summedItemGst = inferredProductGst;
+    }
+  }
+
+  const productGstBreakdown = Array.from(rateBuckets.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, amount]) => ({ rate, amount: round2(amount) }));
+
+  const totalGstTax = savedTotalGst > 0 ? savedTotalGst : round2(summedItemGst + packingAndDeliveryGst);
+  const packingAndProductAmount = round2(productAmount + totalPackingDelivery);
+  const roundOff = round2(record.roundOff || 0);
+  const grandTotal = round2(record.grandTotal !== undefined ? record.grandTotal : (packingAndProductAmount + totalGstTax + roundOff));
+
+  return {
+    productAmount,
+    packingCharges: totalPackingDelivery,
+    packingGstRate: totalPackingDelivery > 0 ? (packingCharges > 0 ? packingGstRate : deliveryGstRate) : PACKING_GST_RATE,
+    packingAndProductAmount,
+    productGstBreakdown,
+    packingGstAmount: packingAndDeliveryGst,
+    totalGstTax,
+    roundOff,
+    grandTotal
+  };
+}
+
+/**
+ * Strips internal ERP IDs, SO/INV/QT numbers, and confidential stock quantities
+ * before returning an order payload to the customer storefront.
+ */
+function sanitizeOrderForCustomer(ord, opts = {}) {
+  if (!ord) return ord;
+  const meta = ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
+    ? {
+        allInStock: Boolean(ord.stockCheckMeta.allInStock),
+        nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
+        items: (ord.stockCheckMeta.items || []).map((it) => ({
+          productId: it.productId,
+          inStock: Boolean(it.inStock)
+        }))
+      }
+    : null;
+
+  const isPaid = ['PAID', 'SUCCESS'].includes(String(ord.paymentStatus || '').toUpperCase());
+  const isErp = opts.source === 'ERP' || ord.source === 'ERP';
+  const hasErpSalesOrder = Boolean(ord.erpSalesOrderId);
+  const hasErpInvoice = Boolean(ord.erpInvoiceId);
+  const canPay = !isErp && PAYMENT_UNLOCKED_STATUSES.includes(ord.status) && hasErpSalesOrder && !isPaid;
+
+  const billingBreakdown = buildBillingBreakdown(ord, ord.items);
+
+  return {
+    id: ord.id,
+    orderNumber: ord.orderNumber,
+    source: isErp ? 'ERP' : 'PORTAL',
+    orderType: 'ORDER',
+    status: ord.status,
+    paymentStatus: ord.paymentStatus,
+    subtotal: Number(ord.subtotal || 0),
+    discountAmount: Number(ord.discountAmount || 0),
+    gstAmount: Number(ord.gstAmount || 0),
+    cgstAmount: Number(ord.cgstAmount || 0),
+    sgstAmount: Number(ord.sgstAmount || 0),
+    igstAmount: Number(ord.igstAmount || 0),
+    packingCharges: round2(Number(ord.packingCharges || 0) + Number(ord.deliveryCharges || 0)),
+    packingGstRate: Number(ord.packingGstRate || PACKING_GST_RATE),
+    deliveryCharges: 0,
+    deliveryGstRate: 0,
+    isInterState: Boolean(ord.isInterState),
+    roundOff: round2(ord.roundOff || 0),
+    grandTotal: round2(ord.grandTotal || 0),
+    paidAmount: round2(ord.paidAmount || 0),
+    deliveryAddress: ord.deliveryAddress || '',
+    billToAddress: ord.billToAddress || ord.deliveryAddress || '',
+    requestedDeliveryDate: ord.requestedDeliveryDate || null,
+    expectedDeliveryDate: ord.expectedDeliveryDate || null,
+    deliveryMode: ord.deliveryMode || null,
+    transporterName: ord.transporterName || null,
+    vehicleNo: ord.vehicleNo || null,
+    lrNo: ord.lrNo || null,
+    ewayBillNo: ord.ewayBillNo || null,
+    allocatedLotNo: ord.allocatedLotNo || null,
+    adminQuotationNote: ord.adminQuotationNote || '',
+    paymentChannel: ord.paymentChannel || null,
+    paymentReference: ord.paymentReference || null,
+    createdAt: ord.createdAt,
+    updatedAt: ord.updatedAt,
+    orderReceivedAt: ord.orderReceivedAt || null,
+    salesOrderRaisedAt: ord.salesOrderRaisedAt || null,
+    outForDeliveryAt: ord.outForDeliveryAt || null,
+    invoicedAt: ord.invoicedAt || null,
+    deliveredAt: ord.deliveredAt || null,
+    hasErpSalesOrder,
+    hasErpInvoice,
+    canPay,
+    items: (ord.items || []).map((it) => ({
+      id: it.id,
+      productId: it.productId,
+      productCode: it.productCode || null,
+      productName: it.productName || 'Item',
+      uomName: it.uomName || 'PCS',
+      imageUrl: it.imageUrl || null,
+      quantity: Number(it.quantity || 0),
+      unitPrice: Number(it.unitPrice || 0),
+      discountPercent: Number(it.discountPercent || 0),
+      gstRate: Number(it.gstRate || 0),
+      taxableAmount: Number(it.taxableAmount || 0),
+      gstAmount: Number(it.gstAmount || 0),
+      lineTotal: Number(it.lineTotal || 0)
+    })),
+    stockCheckMeta: meta,
+    billingBreakdown,
+    // Internal SO/INV/QT numbers are NEVER exposed to customers
+    documentHistory: [],
+    statusHistory: Array.isArray(ord.statusHistory) ? ord.statusHistory : []
+  };
+}
 
 const generateErpReferenceNo = async (tx) => {
   const rows = await tx.$queryRawUnsafe(`
@@ -214,10 +404,23 @@ function computePortalFinancials({
     : Number((Math.round(rawTotal) - rawTotal).toFixed(2));
   const grandTotal = Number(Math.max(0, rawTotal + roundOff).toFixed(2));
 
+  const rateBuckets = new Map();
+  computedItems.forEach((it) => {
+    const r = Number(it.gstRate || 0);
+    if (r > 0) rateBuckets.set(r, round2((rateBuckets.get(r) || 0) + Number(it.gstAmount || 0)));
+  });
+
   return {
     items: computedItems,
     subtotal: Number(subtotal.toFixed(2)),
     discountAmount: Number(extraDiscount.toFixed(2)),
+    itemGstTotal: round2(itemGstTotal),
+    packingGstAmount: round2(pkgGst),
+    deliveryGstAmount: round2(delGst),
+    productGstBreakdown: Array.from(rateBuckets.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([rate, amount]) => ({ rate, amount: round2(amount) })),
+    packingAndProductAmount: round2(subtotal + pkg + del),
     gstAmount: totalGst,
     cgstAmount,
     sgstAmount,
@@ -658,11 +861,8 @@ async function createPortalOrder(req, res, next) {
     await ensureCustomerPortalSchema();
     const {
       items = [],
-      deliveryAddress,
-      billToAddress,
       customerNote,
       isInterState = false,
-      orderType = 'ORDER',
       requestedDeliveryDate = null,
       deliveryMode = null
     } = req.body || {};
@@ -670,7 +870,10 @@ async function createPortalOrder(req, res, next) {
       return res.status(400).json({ error: 'Your cart is empty. Please add at least one end product.' });
     }
 
-    const normalizedOrderType = String(orderType || 'ORDER').toUpperCase() === 'QUOTATION' ? 'QUOTATION' : 'ORDER';
+    // Customer Store Panel is Order-Only (quotations removed from customer side)
+    const normalizedOrderType = 'ORDER';
+    // Addresses are managed exclusively by ERP Admin (always read authoritative DB profile)
+    const authoritativeAddress = String(req.customerPortal.customer?.address || '').trim();
     const cleanDeliveryMode = deliveryMode && DELIVERY_MODES.includes(String(deliveryMode).trim())
       ? String(deliveryMode).trim()
       : (deliveryMode ? String(deliveryMode).trim() : null);
@@ -766,17 +969,22 @@ async function createPortalOrder(req, res, next) {
       });
     }
 
+    const preSubtotal = resolvedItems.reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0);
+    const autoPackingDeliveryCharge = round2(preSubtotal * PACKING_DELIVERY_RATE);
+
     const financials = computePortalFinancials({
       items: resolvedItems,
-      packingCharges: 0,
+      packingCharges: autoPackingDeliveryCharge,
+      packingGstRate: PACKING_GST_RATE,
       deliveryCharges: 0,
+      deliveryGstRate: 0,
       isInterState: Boolean(isInterState)
     });
 
     const stockCheckMeta = await evaluateOrderStockAvailability(resolvedItems, prisma);
 
     const created = await prisma.$transaction(async (tx) => {
-      const orderNumber = await generatePortalOrderNumber(tx);
+      const orderNumber = await generatePortalOrderNumber(tx, req.customerPortal.customer?.name);
       return tx.customerPortalOrder.create({
         data: {
           orderNumber,
@@ -790,14 +998,16 @@ async function createPortalOrder(req, res, next) {
           cgstAmount: financials.cgstAmount,
           sgstAmount: financials.sgstAmount,
           igstAmount: financials.igstAmount,
-          packingCharges: 0,
+          packingCharges: financials.packingCharges,
+          packingGstRate: financials.packingGstRate,
           deliveryCharges: 0,
+          deliveryGstRate: 0,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
           paymentStatus: 'UNPAID',
           paidAmount: 0,
-          deliveryAddress: deliveryAddress || req.customerPortal.customer?.address || '',
-          billToAddress: billToAddress || req.customerPortal.customer?.address || deliveryAddress || '',
+          deliveryAddress: authoritativeAddress,
+          billToAddress: authoritativeAddress,
           requestedDeliveryDate: parsedReqDeliveryDate,
           expectedDeliveryDate: parsedReqDeliveryDate,
           deliveryMode: cleanDeliveryMode,
@@ -841,26 +1051,11 @@ async function createPortalOrder(req, res, next) {
       notificationType: 'CUSTOMER_PORTAL_ORDER_CREATED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: created.id,
-      message: `New B2B Store ${normalizedOrderType === 'QUOTATION' ? 'Quotation Request' : 'Sale Order'} ${created.orderNumber} placed by ${created.customer?.name || 'Customer'} (₹${Number(created.grandTotal || 0).toFixed(2)}).`,
+      message: `New B2B Store Order ${created.orderNumber} placed by ${created.customer?.name || 'Customer'} (₹${Number(created.grandTotal || 0).toFixed(2)}).`,
       metadata: { orderNumber: created.orderNumber, orderNo: created.orderNumber, orderType: created.orderType, customerId: created.customerId, grandTotal: created.grandTotal },
     });
 
-    const sanitizeOrderForCustomer = (ord) => {
-      if (!ord) return ord;
-      const meta = ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
-        ? {
-            allInStock: Boolean(ord.stockCheckMeta.allInStock),
-            nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
-            items: (ord.stockCheckMeta.items || []).map((it) => ({
-              productId: it.productId,
-              inStock: Boolean(it.inStock)
-            }))
-          }
-        : null;
-      return { ...ord, stockCheckMeta: meta };
-    };
-
-    res.status(201).json(sanitizeOrderForCustomer(created));
+    res.status(201).json(sanitizeOrderForCustomer(created, { source: 'PORTAL' }));
   } catch (err) {
     next(err);
   }
@@ -916,36 +1111,25 @@ function buildOrderStatusHistory(record) {
   const events = [];
   if (record.createdAt) {
     events.push({
-      label: record.source === 'ERP' ? `${record.erpDocumentType || 'Order'} Created` : 'Order Placed',
+      label: 'Order Placed',
       at: record.createdAt,
       detail: record.orderNumber
     });
   }
-  if (Array.isArray(record.documentHistory) && record.documentHistory.length > 0) {
-    record.documentHistory.forEach((doc) => {
-      if (doc.referenceNo !== record.orderNumber) {
-        events.push({
-          label: `${doc.type}: ${doc.referenceNo}`,
-          at: doc.date,
-          detail: doc.status || ''
-        });
-      }
-    });
-  }
   if (record.orderReceivedAt) events.push({ label: 'Order Received', at: record.orderReceivedAt, detail: '' });
-  if (record.salesOrderRaisedAt) events.push({ label: 'Sales Order Raised', at: record.salesOrderRaisedAt, detail: '' });
+  if (record.salesOrderRaisedAt) events.push({ label: 'Order Confirmed for Fulfillment', at: record.salesOrderRaisedAt, detail: '' });
   if (record.status === 'ON_PRODUCTION') {
-    events.push({ label: record.erpStatus || 'Order is on Production', at: record.updatedAt || record.createdAt, detail: 'Production scheduled' });
+    events.push({ label: 'Order is on Production', at: record.updatedAt || record.createdAt, detail: 'Production scheduled' });
   } else if (record.status === 'WAITING_FOR_DISPATCH') {
     events.push({ label: 'Waiting for Dispatch', at: record.updatedAt || record.createdAt, detail: 'Awaiting dispatch & lot' });
   }
   if (record.outForDeliveryAt) events.push({ label: 'Out for Delivery', at: record.outForDeliveryAt, detail: record.deliveryMode || '' });
-  if (record.invoicedAt) events.push({ label: 'Tax Invoice Generated', at: record.invoicedAt, detail: '' });
+  if (record.invoicedAt) events.push({ label: 'Billing Completed', at: record.invoicedAt, detail: '' });
   if (record.deliveredAt) events.push({ label: 'Delivered', at: record.deliveredAt, detail: '' });
   if (Array.isArray(record.deliveryNotes)) {
     record.deliveryNotes.forEach((dn) => {
       events.push({
-        label: `Dispatch Note (${dn.status || 'Update'})`,
+        label: `Dispatch Update (${dn.status || 'Update'})`,
         at: dn.deliveryDate,
         detail: dn.note || ''
       });
@@ -958,6 +1142,7 @@ async function listMyPortalOrders(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
     const customerId = req.customerPortal.customerId;
+    const customerName = req.customerPortal.customer?.name || 'Customer';
     const [orders, erpOrders] = await Promise.all([
       prisma.customerPortalOrder.findMany({
         where: { customerId },
@@ -971,7 +1156,7 @@ async function listMyPortalOrders(req, res, next) {
         where: {
           customerId,
           deletedAt: null,
-          type: { in: ['Sales Order', 'Invoice', 'Quotation', 'POS'] }
+          type: { in: ['Sales Order', 'Invoice', 'POS'] }
         },
         include: {
           items: {
@@ -992,7 +1177,6 @@ async function listMyPortalOrders(req, res, next) {
       if (ord.erpQuotationId) linkedErpIds.add(ord.erpQuotationId);
     });
 
-    // Exclude already-converted ancestor rows (e.g. QT -> SO -> INV shows once as the latest document with full chain history)
     const convertedParentIds = new Set();
     (erpOrders || []).forEach((o) => {
       if (o.sourceOrderId && erpById.has(o.sourceOrderId)) {
@@ -1000,118 +1184,128 @@ async function listMyPortalOrders(req, res, next) {
       }
     });
 
+    // Track sequence counters per CP<CC><FY4><MM> prefix so legacy ERP orders
+    // also receive unique customer-facing tracking IDs without exposing SO/INV numbers.
+    const seqByPrefix = new Map();
+    const recordPrefixSeq = (numStr) => {
+      const m = String(numStr || '').match(/^(CP[A-Z]{2}\d{6})(\d{4})$/);
+      if (!m) return;
+      const val = parseInt(m[2], 10) || 0;
+      if (val > (seqByPrefix.get(m[1]) || 0)) seqByPrefix.set(m[1], val);
+    };
+    orders.forEach((o) => recordPrefixSeq(o.orderNumber));
+
     const sanitizedPortal = orders.map((ord) => {
       const latestLinkedErpId = ord.erpInvoiceId || ord.erpSalesOrderId || ord.erpQuotationId;
       const linkedErp = latestLinkedErpId ? erpById.get(latestLinkedErpId) : null;
-      const documentHistory = linkedErp ? buildErpDocumentChain(linkedErp, erpById) : [];
-      const row = {
+      const statusHistory = buildOrderStatusHistory({
         ...ord,
         source: 'PORTAL',
-        erpDocumentType: ord.orderType === 'QUOTATION' ? 'Quotation Request' : 'Store Order',
-        erpStatus: null,
-        documentHistory,
         deliveryNotes: (linkedErp?.deliveries || []).map((d) => ({
           deliveryDate: d.deliveryDate,
           status: d.status,
           note: d.note
-        })),
-        stockCheckMeta: ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
-          ? {
-              allInStock: Boolean(ord.stockCheckMeta.allInStock),
-              nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
-              items: (ord.stockCheckMeta.items || []).map((it) => ({
-                productId: it.productId,
-                inStock: Boolean(it.inStock)
-              }))
-            }
-          : null
-      };
-      row.statusHistory = buildOrderStatusHistory(row);
-      return row;
+        }))
+      });
+      return sanitizeOrderForCustomer({ ...ord, statusHistory }, { source: 'PORTAL' });
     });
 
-    const mappedErpOrders = (erpOrders || [])
+    const unlinkedErp = (erpOrders || [])
       .filter((o) => !linkedErpIds.has(o.id) && !convertedParentIds.has(o.id))
-      .map((o) => {
-        const mappedStatus = mapErpStatusToPortalStatus(o);
-        const paymentStatus = normalizeErpPaymentStatus(o.paymentStatus);
-        const gstAmount = Number((Number(o.cgst || 0) + Number(o.sgst || 0) + Number(o.igst || 0)).toFixed(2));
-        const deliveryCharges = Number((Number(o.freight || 0) + Number(o.loadingCharges || 0) + Number(o.insurance || 0) + Number(o.otherCharges || 0)).toFixed(2));
-        const documentHistory = buildErpDocumentChain(o, erpById);
-        const isInvoice = String(o.type || '').toLowerCase() === 'invoice';
-        const isSalesOrder = String(o.type || '').toLowerCase() === 'sales order';
-        const row = {
-          id: `erp-${o.id}`,
-          source: 'ERP',
-          erpOrderId: o.id,
-          erpDocumentType: o.type,
-          erpStatus: o.status,
-          erpSalesOrderId: isSalesOrder ? o.id : null,
-          erpInvoiceId: isInvoice ? o.id : null,
-          orderNumber: o.docNo || o.referenceNo,
-          orderType: String(o.type || '').toLowerCase() === 'quotation' ? 'QUOTATION' : 'ORDER',
-          status: mappedStatus,
-          paymentStatus,
-          subtotal: Number(o.totalSubtotal || 0),
-          discountAmount: Number(o.discountValue || 0) + Number(o.invoiceDiscount || 0),
-          gstAmount,
-          cgstAmount: Number(o.cgst || 0),
-          sgstAmount: Number(o.sgst || 0),
-          igstAmount: Number(o.igst || 0),
-          packingCharges: Number(o.packingCharges || 0),
-          deliveryCharges,
-          roundOff: Number(o.roundOff || 0),
-          grandTotal: Number(o.grandTotal || 0),
-          paidAmount: Number(o.amountPaid || 0),
-          deliveryAddress: o.deliveryAddress || '',
-          billToAddress: o.billToAddress || o.deliveryAddress || '',
-          requestedDeliveryDate: null,
-          expectedDeliveryDate: o.deliveryDate || null,
-          deliveryMode: o.shippingMethod || null,
-          transporterName: o.transporterName || null,
-          vehicleNo: o.vehicleNo || null,
-          lrNo: o.lrNo || null,
-          ewayBillNo: o.ewayBillNo || null,
-          allocatedLotNo: null,
-          adminQuotationNote: o.quotationNote || '',
-          paymentChannel: o.paymentMode || null,
-          paymentReference: o.customerRefNo || null,
-          createdAt: o.createdAt,
-          updatedAt: o.updatedAt,
-          orderReceivedAt: (isSalesOrder || isInvoice) ? o.createdAt : null,
-          salesOrderRaisedAt: isSalesOrder ? o.createdAt : null,
-          invoicedAt: isInvoice ? o.createdAt : null,
-          deliveredAt: (isInvoice || String(o.status || '').toLowerCase().includes('delivered')) ? (o.deliveryDate || o.updatedAt || o.createdAt) : null,
-          documentHistory,
-          deliveryNotes: (o.deliveries || []).map((d) => ({
-            deliveryDate: d.deliveryDate,
-            status: d.status,
-            note: d.note
-          })),
-          items: (o.items || []).map((it) => {
-            const qty = Number(it.quantity || 0);
-            const unitPrice = Number(it.unitPrice || 0);
-            const gstRate = Number(it.gstRate || 0);
-            const taxable = Number(it.subtotal || (qty * unitPrice));
-            const lineTotal = Number((taxable * (1 + gstRate / 100)).toFixed(2));
-            return {
-              id: it.id,
-              productId: it.productId,
-              productCode: it.product?.code || null,
-              productName: it.productName || it.product?.name || 'Item',
-              uomName: it.uomName || 'PCS',
-              quantity: qty,
-              unitPrice,
-              gstRate,
-              taxableAmount: taxable,
-              lineTotal
-            };
-          }),
-          stockCheckMeta: null
-        };
-        row.statusHistory = buildOrderStatusHistory(row);
-        return row;
-      });
+      .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+
+    const mappedErpOrders = unlinkedErp.map((o) => {
+      const prefix = buildPortalOrderPrefix(customerName, o.createdAt || new Date());
+      const nextSeq = (seqByPrefix.get(prefix) || 0) + 1;
+      seqByPrefix.set(prefix, nextSeq);
+      const customerOrderNo = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+
+      const mappedStatus = mapErpStatusToPortalStatus(o);
+      const paymentStatus = normalizeErpPaymentStatus(o.paymentStatus);
+      const gstAmount = round2(Number(o.cgst || 0) + Number(o.sgst || 0) + Number(o.igst || 0));
+      const combinedPacking = round2(
+        Number(o.packingCharges || 0) +
+        Number(o.freight || 0) +
+        Number(o.loadingCharges || 0) +
+        Number(o.insurance || 0) +
+        Number(o.otherCharges || 0)
+      );
+      const isInvoice = String(o.type || '').toLowerCase() === 'invoice';
+      const isSalesOrder = String(o.type || '').toLowerCase() === 'sales order';
+      const rawRow = {
+        id: `erp-${o.id}`,
+        source: 'ERP',
+        erpSalesOrderId: isSalesOrder ? o.id : null,
+        erpInvoiceId: isInvoice ? o.id : null,
+        orderNumber: customerOrderNo,
+        orderType: 'ORDER',
+        status: mappedStatus,
+        paymentStatus,
+        subtotal: Number(o.totalSubtotal || 0),
+        discountAmount: Number(o.discountValue || 0) + Number(o.invoiceDiscount || 0),
+        gstAmount,
+        cgstAmount: Number(o.cgst || 0),
+        sgstAmount: Number(o.sgst || 0),
+        igstAmount: Number(o.igst || 0),
+        packingCharges: combinedPacking,
+        packingGstRate: combinedPacking > 0 ? PACKING_GST_RATE : 0,
+        deliveryCharges: 0,
+        deliveryGstRate: 0,
+        isInterState: Number(o.igst || 0) > 0,
+        roundOff: Number(o.roundOff || 0),
+        grandTotal: Number(o.grandTotal || 0),
+        paidAmount: Number(o.amountPaid || 0),
+        deliveryAddress: o.deliveryAddress || '',
+        billToAddress: o.billToAddress || o.deliveryAddress || '',
+        requestedDeliveryDate: null,
+        expectedDeliveryDate: o.deliveryDate || null,
+        deliveryMode: o.shippingMethod || null,
+        transporterName: o.transporterName || null,
+        vehicleNo: o.vehicleNo || null,
+        lrNo: o.lrNo || null,
+        ewayBillNo: o.ewayBillNo || null,
+        allocatedLotNo: null,
+        adminQuotationNote: o.quotationNote || '',
+        paymentChannel: o.paymentMode || null,
+        paymentReference: o.customerRefNo || null,
+        createdAt: o.createdAt,
+        updatedAt: o.updatedAt,
+        orderReceivedAt: (isSalesOrder || isInvoice) ? o.createdAt : null,
+        salesOrderRaisedAt: isSalesOrder ? o.createdAt : null,
+        invoicedAt: isInvoice ? o.createdAt : null,
+        deliveredAt: (isInvoice || String(o.status || '').toLowerCase().includes('delivered'))
+          ? (o.deliveryDate || o.updatedAt || o.createdAt)
+          : null,
+        deliveryNotes: (o.deliveries || []).map((d) => ({
+          deliveryDate: d.deliveryDate,
+          status: d.status,
+          note: d.note
+        })),
+        items: (o.items || []).map((it) => {
+          const qty = Number(it.quantity || 0);
+          const unitPrice = Number(it.unitPrice || 0);
+          const gstRate = Number(it.gstRate || 0);
+          const taxable = Number(it.subtotal || (qty * unitPrice));
+          const gstAmt = round2(taxable * (gstRate / 100));
+          return {
+            id: it.id,
+            productId: it.productId,
+            productCode: it.product?.code || null,
+            productName: it.productName || it.product?.name || 'Item',
+            uomName: it.uomName || 'PCS',
+            quantity: qty,
+            unitPrice,
+            gstRate,
+            taxableAmount: taxable,
+            gstAmount: gstAmt,
+            lineTotal: round2(taxable + gstAmt)
+          };
+        }),
+        stockCheckMeta: null
+      };
+      rawRow.statusHistory = buildOrderStatusHistory(rawRow);
+      return sanitizeOrderForCustomer(rawRow, { source: 'ERP' });
+    });
 
     const combined = [...sanitizedPortal, ...mappedErpOrders].sort(
       (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
@@ -2601,6 +2795,13 @@ module.exports = {
   // Pure helpers (for unit tests)
   DELIVERY_MODES,
   PAYMENT_UNLOCKED_STATUSES,
+  PACKING_DELIVERY_RATE,
+  PACKING_GST_RATE,
+  getCustomerCodePrefix,
+  buildPortalOrderPrefix,
+  computePortalFinancials,
+  buildBillingBreakdown,
+  sanitizeOrderForCustomer,
   evaluateOrderStockAvailability,
   parseOptionalDate
 };

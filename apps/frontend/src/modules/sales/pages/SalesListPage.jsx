@@ -449,6 +449,7 @@ export default function SalesListPage() {
       return fuzzyMatch([
         order.referenceNo,
         order.docNo,
+        order.portalOrderNumber,
         order.customer?.name || order.customerName,
         order.customer?.phone || order.customerPhone,
         order.customer?.gstin || order.taxRegNo,
@@ -4231,11 +4232,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   };
 
   const renderChainBreadcrumbs = (order) => {
-    if (!hasConversionHistory(order)) return null;
+    const hasPortalLink = Boolean(order.portalOrderNumber);
+    if (!hasConversionHistory(order) && !hasPortalLink) return null;
     const chain = Array.isArray(order.documentChain) && order.documentChain.length > 1
       ? order.documentChain
       : [order.parentDoc || order.sourceOrder, order].filter(Boolean);
-    const parentStageDocs = chain.filter(d => d.id !== order.id);
+    const parentStageDocs = chain.filter(d => d && d.id !== order.id);
     return (
       <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
         <button
@@ -4245,14 +4247,28 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             openDocumentFlowModal(order);
           }}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer transition-colors"
-          title="Click to view conversion history with date, time & View buttons"
+          title="Click to view full Customer Order → Sales Order → Invoice history"
         >
           <History className="w-3 h-3 shrink-0" />
           <span>History</span>
         </button>
+        {hasPortalLink && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openDocumentFlowModal(order);
+            }}
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono text-[9.5px] font-bold cursor-pointer transition-colors"
+            title={`Customer Portal Order ID ${order.portalOrderNumber} — click to open full linked history`}
+          >
+            <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
+            <span>{order.portalOrderNumber}</span>
+          </button>
+        )}
         {parentStageDocs.map((chainDoc, cIdx) => (
           <span key={chainDoc.id || cIdx} className="inline-flex items-center text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
-            {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
+            {(cIdx > 0 || hasPortalLink) && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
             <button
               type="button"
               onClick={(e) => {
@@ -4556,11 +4572,25 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
         </td>
 
-        {/* Document Ref (clean number only) */}
+        {/* Document Ref (clean number + optional linked Customer Order ID badge) */}
         <td className="px-1.5 py-1.5 align-middle">
           <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
             {meta.displayDocNo}
           </div>
+          {!showChainBreadcrumbs && order.portalOrderNumber && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openDocumentFlowModal(order);
+              }}
+              className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono text-[9px] font-bold cursor-pointer"
+              title={`Linked Customer Order ID ${order.portalOrderNumber}`}
+            >
+              <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
+              <span>{order.portalOrderNumber}</span>
+            </button>
+          )}
           {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
         </td>
 

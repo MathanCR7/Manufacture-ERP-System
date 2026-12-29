@@ -17,7 +17,8 @@ import {
   getInitials,
   getMinOrderQty,
   isOrderPaid,
-  canPayOrder
+  canPayOrder,
+  computePortalCartBreakdown
 } from '../constants/portalConstants';
 
 export default function CustomerPortalProvider({ children }) {
@@ -94,9 +95,7 @@ export default function CustomerPortalProvider({ children }) {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
 
-  // Address / note draft state (no effect needed to sync initial address)
-  const [deliveryAddressDraft, setDeliveryAddressDraft] = useState(null);
-  const [billToAddressDraft, setBillToAddressDraft] = useState(null);
+  // Order note draft state (delivery & billing addresses are managed by ERP Admin only)
   const [customerNote, setCustomerNote] = useState('');
 
   // Flying feedback + 3-second "Added to Cart" popup
@@ -193,13 +192,8 @@ export default function CustomerPortalProvider({ children }) {
 
   const company = profileRes?.company || null;
   const liveCustomer = profileRes?.customer || customer || null;
-  const deliveryAddress =
-    deliveryAddressDraft !== null ? deliveryAddressDraft : (liveCustomer?.address || '');
-  const billToAddress =
-    billToAddressDraft !== null ? billToAddressDraft : (liveCustomer?.address || '');
-
-  const setDeliveryAddress = useCallback((val) => setDeliveryAddressDraft(val), []);
-  const setBillToAddress = useCallback((val) => setBillToAddressDraft(val), []);
+  const deliveryAddress = String(liveCustomer?.address || '').trim();
+  const billToAddress = String(liveCustomer?.address || '').trim();
 
   const products = useMemo(() => catalogRes?.products || [], [catalogRes]);
   const categories = useMemo(() => catalogRes?.categories || [], [catalogRes]);
@@ -270,23 +264,17 @@ export default function CustomerPortalProvider({ children }) {
   }, [belowMoqItems, updateCartQty]);
 
   const cartTotals = useMemo(() => {
-    let subtotal = 0;
-    let gst = 0;
-    for (const item of liveCart) {
-      const taxable = Number(item.quantity || 1) * Number(item.salePrice || 0);
-      const tax = taxable * (Number(item.gstRate || 0) / 100);
-      subtotal += taxable;
-      gst += tax;
-    }
-    const raw = subtotal + gst;
-    const roundOff = Number((Math.round(raw) - raw).toFixed(2));
+    const breakdown = computePortalCartBreakdown(liveCart);
     return {
-      subtotal,
-      gst,
-      roundOff,
-      estimatedTotal: Math.max(0, raw + roundOff),
+      subtotal: breakdown.productAmount,
+      packingCharges: breakdown.packingCharges,
+      packingGstAmount: breakdown.packingGstAmount,
+      gst: breakdown.totalGstTax,
+      roundOff: breakdown.roundOff,
+      estimatedTotal: breakdown.grandTotal,
       count: liveCart.reduce((sum, i) => sum + Number(i.quantity || 0), 0),
-      lineCount: liveCart.length
+      lineCount: liveCart.length,
+      breakdown
     };
   }, [liveCart]);
 
@@ -437,17 +425,15 @@ export default function CustomerPortalProvider({ children }) {
     if (first) setRecentAddedFlashId(first.productId || first.id);
   }, [wishlistItems, addToCart, cartByProductId, removeWishlistMut, isCartOpenOnScreen]);
 
-  // Order & Quotation mutations (delivery date & mode of delivery are set by ERP only)
+  // Order-only submission (addresses enforced from DB profile, 6% packing & delivery auto-calculated by server)
   const submitCartMut = useMutation({
-    mutationFn: (requestedType) =>
+    mutationFn: () =>
       customerApi.post('/customer-portal/orders', {
         items: liveCart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
-        orderType: requestedType,
-        deliveryAddress,
-        billToAddress: showBillTo ? billToAddress || deliveryAddress : deliveryAddress,
+        orderType: 'ORDER',
         customerNote
       }),
-    onSuccess: (res, requestedType) => {
+    onSuccess: (res) => {
       clearCart();
       setCustomerNote('');
       setDecisionAlert(null);
@@ -457,9 +443,9 @@ export default function CustomerPortalProvider({ children }) {
       navigate(PORTAL_ROUTES.orders);
       Swal.fire({
         icon: 'success',
-        title: requestedType === 'QUOTATION' ? 'Quotation Request Placed!' : 'Sales Order Placed!',
-        text: `Order ${res.data.orderNumber} is now Order Placed. Our team will confirm packing, delivery charges, delivery date & mode of delivery.`,
-        timer: 2800,
+        title: 'Order Placed!',
+        text: `Your Customer Order ID is ${res.data.orderNumber}. Track your package anytime from My Orders.`,
+        timer: 3200,
         showConfirmButton: false
       });
     },
@@ -517,7 +503,7 @@ export default function CustomerPortalProvider({ children }) {
   });
 
   const openOrderConfirm = useCallback(
-    (requestedType) => {
+    () => {
       if (liveCart.length === 0) return;
       const belowMoq = liveCart.find((it) => Number(it.quantity || 0) < getMinOrderQty(it));
       if (belowMoq) {
@@ -530,17 +516,13 @@ export default function CustomerPortalProvider({ children }) {
         return;
       }
       setDecisionAlert({
-        title:
-          requestedType === 'QUOTATION'
-            ? 'Submit B2B Quotation Request?'
-            : 'Place B2B Sales Order?',
-        message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, est. ${fmtINR(
+        title: 'Place B2B Order?',
+        message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, Total ${fmtINR(
           cartTotals.estimatedTotal
-        )})? Packing charges, delivery charges, delivery date & mode of delivery will be confirmed by our team.`,
-        confirmLabel:
-          requestedType === 'QUOTATION' ? 'Submit Quotation Request' : 'Place Sales Order',
+        )} incl. 6% Packing & Delivery + GST)? Delivery date and mode will be assigned by our team.`,
+        confirmLabel: 'Place Order',
         tone: 'emerald',
-        onConfirm: () => submitCartMut.mutate(requestedType)
+        onConfirm: () => submitCartMut.mutate()
       });
     },
     [liveCart, cartTotals.count, cartTotals.estimatedTotal, submitCartMut]
@@ -683,16 +665,13 @@ export default function CustomerPortalProvider({ children }) {
     ]).slice(0, 6);
     const orderHits = fuzzyFilterAndSort(myOrders, q, (o) => [
       o.orderNumber,
-      o.erpDocumentType,
       o.status,
-      o.erpStatus,
       o.paymentStatus,
       o.deliveryMode,
       o.transporterName,
       o.vehicleNo,
       o.lrNo,
-      ...(o.items || []).map((it) => it.productName),
-      ...(o.documentHistory || []).map((d) => d.referenceNo)
+      ...(o.items || []).map((it) => it.productName)
     ]).slice(0, 6);
     const wishHits = fuzzyFilterAndSort(wishlistItems, q, (w) => [
       w.name,
@@ -711,11 +690,10 @@ export default function CustomerPortalProvider({ children }) {
       const routeMap = {
         dashboard: PORTAL_ROUTES.store,
         add_order: PORTAL_ROUTES.addOrder,
-        catalog: PORTAL_ROUTES.products,
+        catalog: PORTAL_ROUTES.addOrder,
         wishlist: PORTAL_ROUTES.wishlist,
         cart: PORTAL_ROUTES.cart,
         orders: PORTAL_ROUTES.orders,
-        quotations: PORTAL_ROUTES.quotations,
         track: PORTAL_ROUTES.track,
         payments: PORTAL_ROUTES.payments,
         invoices: PORTAL_ROUTES.invoices,
@@ -724,7 +702,6 @@ export default function CustomerPortalProvider({ children }) {
         help: PORTAL_ROUTES.help
       };
       if (viewId === 'add_order') {
-        setViewMode('list');
         setCartCollapsed(false);
       } else if (viewId === 'catalog') {
         setViewMode('grid');
@@ -872,11 +849,9 @@ export default function CustomerPortalProvider({ children }) {
     universalResults,
     highlightedOrderId,
     setHighlightedOrderId,
-    // Order address/note drafts
+    // Read-only DB addresses + order note draft
     deliveryAddress,
-    setDeliveryAddress,
     billToAddress,
-    setBillToAddress,
     showBillTo,
     setShowBillTo,
     customerNote,

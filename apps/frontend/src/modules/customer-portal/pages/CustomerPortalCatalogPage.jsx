@@ -825,37 +825,28 @@ export default function CustomerPortalCatalogPage() {
                 <strong>{fmtINR(cartTotals.subtotal)}</strong>
               </div>
               <div>
-                <span className="text-[9.5px] font-sans text-slate-400 block">GST</span>
-                <strong>{fmtINR(cartTotals.gst)}</strong>
+                <span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery (6%)</span>
+                <strong>{fmtINR(cartTotals.packingCharges)}</strong>
               </div>
               <div>
-                <span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery</span>
-                <strong className="font-sans text-amber-700 dark:text-amber-400">Quoted by Seller</strong>
+                <span className="text-[9.5px] font-sans text-slate-400 block">Total GST</span>
+                <strong>{fmtINR(cartTotals.gst)}</strong>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <div className="text-right font-mono mr-1">
-                <span className="text-[9px] font-sans text-slate-400 block">Est. Total</span>
+                <span className="text-[9px] font-sans text-slate-400 block">Grand Total</span>
                 <strong className="text-base font-black text-[#064635] dark:text-emerald-400">
                   {fmtINR(cartTotals.estimatedTotal)}
                 </strong>
               </div>
               <Button
                 size="sm"
-                variant="outline"
                 disabled={submitCartMut.isPending || belowMoqItems.length > 0}
-                onClick={() => openOrderConfirm('QUOTATION')}
-                className="h-8 text-[11px] font-bold border-emerald-400 text-[#064635] dark:text-emerald-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                onClick={() => openOrderConfirm()}
+                className="h-9 px-4 text-[11.5px] font-bold bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Request Quotation
-              </Button>
-              <Button
-                size="sm"
-                disabled={submitCartMut.isPending || belowMoqItems.length > 0}
-                onClick={() => openOrderConfirm('ORDER')}
-                className="h-8 text-[11px] font-bold bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {belowMoqItems.length > 0 ? `Reach MOQ (${belowMoqItems.length})` : 'Place Sales Order'}
+                {belowMoqItems.length > 0 ? `Reach MOQ (${belowMoqItems.length})` : 'Place Order'}
               </Button>
             </div>
           </div>

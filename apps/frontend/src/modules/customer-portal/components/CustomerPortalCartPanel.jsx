@@ -5,16 +5,16 @@ import {
   X,
   AlertTriangle,
   Trash2,
-  Truck
+  Truck,
+  Lock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import EmeraldPillStepper from './EmeraldPillStepper';
+import CustomerPortalBillingBreakdown from './CustomerPortalBillingBreakdown';
 import {
-  fmtINR,
   fmtCompactINR,
-  fmtRoundOff,
   getMinOrderQty
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
@@ -38,11 +38,6 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
     handleQuickAdd,
     handleFixAllMoq,
     deliveryAddress,
-    setDeliveryAddress,
-    billToAddress,
-    setBillToAddress,
-    showBillTo,
-    setShowBillTo,
     customerNote,
     setCustomerNote,
     submitCartMut,
@@ -193,31 +188,18 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
 
         {liveCart.length > 0 && (
           <div className="space-y-3 pt-3.5 pb-3 border-t border-slate-100 dark:border-slate-800">
-            <div>
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Delivery Address
-              </Label>
-              <Input
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                placeholder="Ship-to destination address"
-                className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-              />
-              <button
-                type="button"
-                onClick={() => setShowBillTo((prev) => !prev)}
-                className="text-[10.5px] font-bold text-[#064635] dark:text-emerald-400 hover:underline mt-1.5 cursor-pointer"
-              >
-                {showBillTo ? '− Hide Bill-To address' : '+ Different Bill-To address?'}
-              </button>
-              {showBillTo && (
-                <Input
-                  value={billToAddress}
-                  onChange={(e) => setBillToAddress(e.target.value)}
-                  placeholder="Billing address"
-                  className="h-9 text-[11.5px] mt-1.5 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                />
-              )}
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Registered Delivery Address
+                </Label>
+                <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-slate-400">
+                  <Lock className="w-2.5 h-2.5" /> Admin Managed
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
+                {deliveryAddress || 'Address not set — contact HORECA Admin'}
+              </p>
             </div>
 
             <div>
@@ -235,54 +217,23 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10px] text-emerald-900 dark:text-emerald-200 flex items-start gap-1.5 leading-snug">
               <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <span>
-                Delivery date and mode of delivery are scheduled and confirmed by our team after order review.
+                6% Package &amp; Delivery charge (18% IGST) is auto-calculated on total product amount. Delivery date &amp; mode are confirmed by our team.
               </span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Footer Totals & Submit Buttons */}
+      {/* Footer Totals & Submit Button (Order Only) */}
       {liveCart.length > 0 && (
         <div className="px-4 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/70 space-y-3 shrink-0">
-          <div className="space-y-1 text-[11.5px]">
-            <div className="flex justify-between text-slate-600 dark:text-slate-300">
-              <span>
-                Items Taxable ({liveCart.length} lines • {cartTotals.count}u)
-              </span>
-              <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
-                {fmtINR(cartTotals.subtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-300">
-              <span>Estimated GST</span>
-              <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
-                {fmtINR(cartTotals.gst)}
-              </span>
-            </div>
-            <div className="flex justify-between text-amber-700 dark:text-amber-400">
-              <span>Packing &amp; Delivery</span>
-              <span className="font-semibold">Quoted by Seller</span>
-            </div>
-            <div className="flex justify-between text-slate-500">
-              <span>Round Off</span>
-              <span className="font-mono">{fmtRoundOff(cartTotals.roundOff)}</span>
-            </div>
-            <div className="flex justify-between items-baseline pt-2 border-t border-slate-200/90 dark:border-slate-800">
-              <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
-                Est. Total
-              </span>
-              <motion.span
-                key={cartTotals.estimatedTotal}
-                initial={{ scale: 1.06 }}
-                animate={{ scale: 1 }}
-                transition={{ duration: 0.18 }}
-                className="text-[20px] font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight"
-              >
-                {fmtINR(cartTotals.estimatedTotal)}
-              </motion.span>
-            </div>
-          </div>
+          <CustomerPortalBillingBreakdown
+            breakdown={cartTotals.breakdown}
+            compact
+            showCurrencySuffix
+            labelGrandTotal="Total Payable"
+            animateTotal
+          />
 
           {belowMoqItems.length > 0 && (
             <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start justify-between gap-2 text-[10px] text-rose-800 dark:text-rose-200">
@@ -303,25 +254,15 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             </div>
           )}
 
-          <div className="space-y-2">
-            <Button
-              disabled={submitCartMut.isPending || belowMoqItems.length > 0}
-              onClick={() => openOrderConfirm('ORDER')}
-              className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Place Sales Order'}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={submitCartMut.isPending || belowMoqItems.length > 0}
-              onClick={() => openOrderConfirm('QUOTATION')}
-              className="w-full h-9.5 rounded-full border-[#064635]/50 dark:border-emerald-700 bg-white dark:bg-transparent text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[12px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Request Quotation
-            </Button>
-          </div>
+          <Button
+            disabled={submitCartMut.isPending || belowMoqItems.length > 0}
+            onClick={() => openOrderConfirm()}
+            className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Place Order'}
+          </Button>
           <p className="text-[9.5px] text-slate-500 leading-snug text-center">
-            Online payment (QR, UPI, Card) unlocks once your Sales Order is raised.
+            Your unique Customer Order ID (CP…) is generated on order confirmation for live package tracking.
           </p>
         </div>
       )}

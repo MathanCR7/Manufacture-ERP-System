@@ -71,6 +71,8 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
 
   const getDocTypeIcon = (type) => {
     switch (type) {
+      case 'Customer Order':
+        return <ShoppingBag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'Quotation':
         return <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
       case 'Sales Order':
@@ -94,6 +96,11 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
       };
     }
     switch (type) {
+      case 'Customer Order':
+        return {
+          card: 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/25 hover:border-emerald-500',
+          badge: 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+        };
       case 'Quotation':
         return {
           card: 'border-purple-200 dark:border-purple-850 bg-purple-50/30 dark:bg-purple-950/20 hover:border-purple-400',
@@ -131,7 +138,9 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
       onNavigateOrder(id, typeof docOrId === 'object' ? docOrId : { id, type });
       return;
     }
-    if (type === 'POS') {
+    if (type === 'Customer Order') {
+      navigate('/customer-portal-admin');
+    } else if (type === 'POS') {
       navigate(`/sales/billing?edit=${id}`);
     } else {
       navigate(`/sales/order?id=${id}`);

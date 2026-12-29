@@ -327,11 +327,11 @@ const AppRouter = () => {
           <Route path="store" element={<CustomerPortalDashboardPage />} />
           <Route path="dashboard" element={<CustomerPortalDashboardPage />} />
           <Route path="add-order" element={<CustomerPortalCatalogPage />} />
-          <Route path="products" element={<CustomerPortalCatalogPage />} />
+          <Route path="products" element={<Navigate to="/customer-portal/add-order" replace />} />
           <Route path="wishlist" element={<CustomerPortalWishlistPage />} />
           <Route path="cart" element={<CustomerPortalCartPage />} />
           <Route path="orders" element={<CustomerPortalOrdersPage key="orders" mode="orders" />} />
-          <Route path="quotations" element={<CustomerPortalOrdersPage key="quotations" mode="quotations" />} />
+          <Route path="quotations" element={<Navigate to="/customer-portal/orders" replace />} />
           <Route path="track" element={<CustomerPortalOrdersPage key="track" mode="track" />} />
           <Route path="payments" element={<CustomerPortalPaymentsPage />} />
           <Route path="invoices" element={<CustomerPortalOrdersPage key="invoices" mode="invoices" />} />

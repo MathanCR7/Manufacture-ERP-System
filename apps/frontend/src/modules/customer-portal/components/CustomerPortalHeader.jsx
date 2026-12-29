@@ -149,7 +149,7 @@ export default function CustomerPortalHeader() {
               {universalResults.orders.length > 0 && (
                 <div className="p-2">
                   <div className="px-2 py-1 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
-                    Your Orders &amp; Invoices ({universalResults.orders.length})
+                    Your Orders ({universalResults.orders.length})
                   </div>
                   {universalResults.orders.map((ord) => (
                     <button
@@ -166,7 +166,7 @@ export default function CustomerPortalHeader() {
                         <div className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 truncate">
                           {ord.orderNumber}
                           <span className="ml-1.5 font-sans text-[10px] font-semibold text-slate-500">
-                            {ord.source === 'ERP' ? `ERP ${ord.erpDocumentType}` : 'Store Order'}
+                            Customer Order
                           </span>
                         </div>
                         <div className="text-[10px] text-slate-500 truncate">

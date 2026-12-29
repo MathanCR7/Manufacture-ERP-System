@@ -2,29 +2,29 @@ import { useState, useMemo } from 'react';
 import {
   Info,
   ShoppingBag,
-  ChevronRight,
   Calendar,
   Truck,
   Lock,
   CheckCircle2,
-  Check,
-  CreditCard
+  CreditCard,
+  Package
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OrderLifecycleTimeline from '../components/OrderLifecycleTimeline';
+import CustomerPortalBillingBreakdown from '../components/CustomerPortalBillingBreakdown';
 import {
   ORDER_STATUS_META,
   ACTIVE_TRACK_STATUSES,
   fmtINR,
-  fmtRoundOff,
   isOrderPaid,
-  canPayOrder
+  canPayOrder,
+  getOrderBillingBreakdown
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
- * Unified Orders, Quotations, Invoices & Track Delivery Page.
- * Reused across /customer-portal/orders, /quotations, /invoices, and /track via `mode`.
+ * Customer Orders, Package Tracking & Billing Summary Page (Orders ONLY — no quotations).
+ * Displays strictly the unique Customer Order ID (CP<CC><FY4><MM><SEQ4>) — never internal SO or Invoice numbers.
  */
 export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   const {
@@ -32,27 +32,30 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
     ordersLoading,
     highlightedOrderId,
     setHighlightedOrderId,
-    setDecisionAlert,
-    respondQuotationMut,
     cfProcessing,
     openCashfreeCheckout,
     navigateToView
   } = useCustomerPortal();
 
-  const defaultFilter =
-    mode === 'quotations' ? 'QUOTATION' : mode === 'invoices' ? 'INVOICE' : 'ALL';
-  const [orderTypeFilter, setOrderTypeFilter] = useState(defaultFilter);
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
-  const orderFilterCounts = useMemo(() => {
-    const counts = { ALL: myOrders.length, PORTAL: 0, SALES_ORDER: 0, INVOICE: 0, QUOTATION: 0 };
+  const statusFilterCounts = useMemo(() => {
+    const counts = {
+      ALL: myOrders.length,
+      PLACED: 0,
+      ON_PRODUCTION: 0,
+      WAITING: 0,
+      OUT_FOR_DELIVERY: 0,
+      DELIVERED: 0
+    };
     myOrders.forEach((o) => {
-      if (o.source !== 'ERP') counts.PORTAL += 1;
-      const dt = String(o.erpDocumentType || '').toLowerCase();
-      if (dt === 'sales order') counts.SALES_ORDER += 1;
-      else if (dt === 'invoice') counts.INVOICE += 1;
-      else if (dt === 'quotation' || (o.source !== 'ERP' && o.orderType === 'QUOTATION')) {
-        counts.QUOTATION += 1;
-      }
+      const s = o.status;
+      if (['ORDER_PLACED', 'REQUESTED'].includes(s)) counts.PLACED += 1;
+      else if (s === 'ON_PRODUCTION') counts.ON_PRODUCTION += 1;
+      else if (['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'SALES_ORDER_RAISED'].includes(s)) {
+        counts.WAITING += 1;
+      } else if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) counts.OUT_FOR_DELIVERY += 1;
+      else if (['DELIVERED', 'INVOICED'].includes(s)) counts.DELIVERED += 1;
     });
     return counts;
   }, [myOrders]);
@@ -61,26 +64,29 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
     if (mode === 'track') {
       return myOrders.filter((o) => ACTIVE_TRACK_STATUSES.includes(o.status));
     }
-    if (orderTypeFilter === 'ALL') return myOrders;
-    if (orderTypeFilter === 'PORTAL') return myOrders.filter((o) => o.source !== 'ERP');
-    if (orderTypeFilter === 'SALES_ORDER') {
-      return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'sales order');
+    if (statusFilter === 'ALL') return myOrders;
+    if (statusFilter === 'PLACED') {
+      return myOrders.filter((o) => ['ORDER_PLACED', 'REQUESTED'].includes(o.status));
     }
-    if (orderTypeFilter === 'INVOICE') {
-      return myOrders.filter((o) => String(o.erpDocumentType || '').toLowerCase() === 'invoice');
+    if (statusFilter === 'ON_PRODUCTION') {
+      return myOrders.filter((o) => o.status === 'ON_PRODUCTION');
     }
-    if (orderTypeFilter === 'QUOTATION') {
-      return myOrders.filter(
-        (o) =>
-          String(o.erpDocumentType || '').toLowerCase() === 'quotation' ||
-          (o.source !== 'ERP' && o.orderType === 'QUOTATION')
+    if (statusFilter === 'WAITING') {
+      return myOrders.filter((o) =>
+        ['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'SALES_ORDER_RAISED'].includes(o.status)
       );
     }
+    if (statusFilter === 'OUT_FOR_DELIVERY') {
+      return myOrders.filter((o) => ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status));
+    }
+    if (statusFilter === 'DELIVERED') {
+      return myOrders.filter((o) => ['DELIVERED', 'INVOICED'].includes(o.status));
+    }
     return myOrders;
-  }, [myOrders, orderTypeFilter, mode]);
+  }, [myOrders, statusFilter, mode]);
 
   return (
-    <div className="flex-1 w-full space-y-2.5">
+    <div className="flex-1 w-full space-y-3">
       {highlightedOrderId && (
         <div className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-[11px] text-[#2F588C] dark:text-sky-300">
           <span>Showing selected order from search</span>
@@ -98,7 +104,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
           <span>
-            Track live updates from <strong>Order Placed</strong> → <strong>Order Received</strong> →{' '}
+            Track every package by your unique <strong>Customer Order ID</strong> from{' '}
+            <strong>Order Placed</strong> → <strong>Order Received</strong> →{' '}
             <strong>Waiting Dispatch / On Production</strong> → <strong>Out for Delivery</strong> →{' '}
             <strong>Delivered</strong>.
           </span>
@@ -108,26 +115,27 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         </span>
       </div>
 
-      {/* Filter Pills */}
+      {/* Status Filter Pills */}
       {mode !== 'track' && !ordersLoading && myOrders.length > 0 && (
         <div className="flex items-center flex-wrap gap-1.5">
           {[
-            { id: 'ALL', label: 'All Orders', count: orderFilterCounts.ALL },
-            { id: 'PORTAL', label: 'Store Orders', count: orderFilterCounts.PORTAL },
-            { id: 'SALES_ORDER', label: 'Sales Orders', count: orderFilterCounts.SALES_ORDER },
-            { id: 'INVOICE', label: 'Tax Invoices', count: orderFilterCounts.INVOICE },
-            { id: 'QUOTATION', label: 'Quotations', count: orderFilterCounts.QUOTATION }
+            { id: 'ALL', label: 'All Orders', count: statusFilterCounts.ALL },
+            { id: 'PLACED', label: 'Order Placed', count: statusFilterCounts.PLACED },
+            { id: 'ON_PRODUCTION', label: 'On Production', count: statusFilterCounts.ON_PRODUCTION },
+            { id: 'WAITING', label: 'Waiting Dispatch', count: statusFilterCounts.WAITING },
+            { id: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', count: statusFilterCounts.OUT_FOR_DELIVERY },
+            { id: 'DELIVERED', label: 'Delivered', count: statusFilterCounts.DELIVERED }
           ].map((tab) => {
-            const active = orderTypeFilter === tab.id;
+            const active = statusFilter === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setOrderTypeFilter(tab.id)}
+                onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -153,14 +161,14 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
             {myOrders.length === 0
               ? 'No orders placed yet'
               : mode === 'track'
-                ? 'No orders currently in transit or production'
-                : 'No orders match this filter'}
+                ? 'No packages currently in transit or production'
+                : 'No orders match this status'}
           </p>
           {myOrders.length === 0 ? (
             <Button
               size="sm"
-              onClick={() => navigateToView('catalog')}
-              className="h-7.5 text-[11px] bg-[#064635] text-white"
+              onClick={() => navigateToView('add_order')}
+              className="h-8 text-[11px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
             >
               Order Products
             </Button>
@@ -169,8 +177,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setOrderTypeFilter('ALL')}
-                className="h-7.5 text-[11px]"
+                onClick={() => setStatusFilter('ALL')}
+                className="h-8 text-[11px] cursor-pointer"
               >
                 Show All Orders
               </Button>
@@ -178,7 +186,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {filteredMyOrders.map((order) => {
             const st = ORDER_STATUS_META[order.status] || {
               label: order.status,
@@ -187,55 +195,39 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
             const paid = isOrderPaid(order);
             const statusLabel =
               order.status === 'SALES_ORDER_RAISED' && paid ? 'Order Received' : st.label;
-            const isErp = order.source === 'ERP';
             const canPay = canPayOrder(order);
             const stockByProd = new Map(
               ((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s])
             );
             const displayDeliveryDate = order.expectedDeliveryDate || order.requestedDeliveryDate;
-            const docTrail = Array.isArray(order.documentHistory) ? order.documentHistory : [];
             const statusEvents = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+            const billing = getOrderBillingBreakdown(order);
 
             return (
               <div
                 key={order.id}
-                className={`bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs space-y-2.5 border ${
+                className={`bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3 border ${
                   highlightedOrderId === order.id
-                    ? 'border-[#35639B] ring-2 ring-[#35639B]/25'
+                    ? 'border-indigo-500 ring-2 ring-indigo-500/20'
                     : 'border-slate-200/90 dark:border-slate-800'
                 }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-                  <div className="space-y-0.5">
+                {/* Header: Customer Order ID ONLY (never internal SO/INV numbers) */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-mono font-black text-xs text-indigo-700 dark:text-indigo-300">
+                        <Package className="w-3 h-3 shrink-0" />
                         {order.orderNumber}
                       </span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
-                          isErp && String(order.erpDocumentType || '').toLowerCase() === 'invoice'
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                            : isErp
-                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {isErp
-                          ? `ERP ${order.erpDocumentType}`
-                          : order.orderType === 'QUOTATION'
-                            ? 'Quotation Request'
-                            : 'Store Order'}
+                      <span className="px-2 py-0.5 rounded-md text-[9.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Customer Order
                       </span>
-                      <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-bold border ${st.cls}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${st.cls}`}>
                         {statusLabel}
                       </span>
-                      {order.erpInvoiceId && order.status !== 'INVOICED' && (
-                        <span className="px-2 py-0.2 rounded-full text-[9.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
-                          Invoiced
-                        </span>
-                      )}
                       <span
-                        className={`px-2 py-0.2 rounded-full text-[9.5px] font-extrabold border ${
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${
                           paid
                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300'
                             : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
@@ -244,52 +236,27 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                         {paid ? 'PAID' : `PAYMENT: ${order.paymentStatus}`}
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      {isErp ? 'Recorded ' : 'Placed '}
-                      {new Date(order.createdAt).toLocaleString('en-IN')}
-                      {order.erpStatus ? ` • ERP: ${order.erpStatus}` : ''}
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Placed {new Date(order.createdAt).toLocaleString('en-IN')}
                       {order.paymentChannel ? ` • Paid via ${order.paymentChannel}` : ''}
-                      {order.paymentReference ? ` (Ref: ${order.paymentReference})` : ''}
                     </p>
                   </div>
 
                   <div className="text-left sm:text-right font-mono">
-                    <div className="text-[9px] uppercase text-slate-400 font-sans font-bold">
+                    <div className="text-[9.5px] uppercase text-slate-400 font-sans font-bold">
                       Total Payable
                     </div>
-                    <div className="text-base font-black text-slate-900 dark:text-white">
+                    <div className="text-lg font-black text-slate-900 dark:text-white">
                       {fmtINR(order.grandTotal)}
                     </div>
                   </div>
                 </div>
 
-                {/* Linked Document History Trail (e.g. QT -> SO -> INV) */}
-                {docTrail.length > 1 && (
-                  <div className="flex items-center flex-wrap gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-[10px]">
-                    <span className="font-bold text-slate-500 dark:text-slate-400 mr-1 uppercase text-[9px] tracking-wider">
-                      History:
-                    </span>
-                    {docTrail.map((doc, dIdx) => (
-                      <span key={doc.id || doc.referenceNo} className="inline-flex items-center gap-1">
-                        {dIdx > 0 && <ChevronRight className="w-3 h-3 text-slate-400" />}
-                        <span
-                          className={`px-2 py-0.5 rounded-md font-mono font-bold border ${
-                            doc.referenceNo === order.orderNumber
-                              ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-700'
-                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          {doc.type}: {doc.referenceNo}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
+                {/* Live Package Tracking Timeline */}
                 <OrderLifecycleTimeline order={order} variant="full" />
 
-                {/* Delivery Date & Dispatch Details (Read-only from ERP) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
+                {/* Delivery Date & Dispatch Info */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
                   <div>
                     <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
                       <Calendar className="w-2.5 h-2.5" /> Delivery Date
@@ -301,14 +268,14 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                             month: 'short',
                             year: 'numeric'
                           })
-                        : 'Scheduled by ERP'}
+                        : 'Scheduled by Team'}
                     </strong>
                   </div>
                   <div>
                     <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
                       <Truck className="w-2.5 h-2.5" /> Mode of Delivery
                     </span>
-                    <strong>{order.deliveryMode || 'Assigned by ERP'}</strong>
+                    <strong>{order.deliveryMode || 'Assigned on Dispatch'}</strong>
                   </div>
                   {(order.transporterName || order.vehicleNo) && (
                     <div>
@@ -338,13 +305,13 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                   )}
                 </div>
 
-                {/* Expandable Status History */}
+                {/* Expandable Package Tracking History */}
                 {statusEvents.length > 0 && (
-                  <details className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 px-2.5 py-1.5 text-[10px]">
+                  <details className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 px-3 py-2 text-[10.5px]">
                     <summary className="font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                      Order History ({statusEvents.length} events)
+                      Tracking History ({statusEvents.length} updates)
                     </summary>
-                    <div className="mt-1.5 space-y-1 pl-2 border-l-2 border-emerald-300 dark:border-emerald-800">
+                    <div className="mt-2 space-y-1.5 pl-2.5 border-l-2 border-indigo-300 dark:border-indigo-800">
                       {statusEvents.map((ev, evIdx) => (
                         <div
                           key={`${ev.label}-${evIdx}`}
@@ -375,80 +342,65 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                   </details>
                 )}
 
-                {/* Order Line Items (never shows stock quantity) */}
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-100 dark:border-slate-800 overflow-hidden text-[11px]">
-                  {(order.items || []).map((it) => {
-                    const stk = stockByProd.get(it.productId);
-                    return (
-                      <div
-                        key={it.id}
-                        className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/30"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold truncate">{it.productName}</span>
-                            {stk && (
-                              <span
-                                className={`px-1.5 py-0.2 rounded-full text-[8.5px] font-bold border ${
-                                  stk.inStock
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                    : 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300'
-                                }`}
-                              >
-                                {stk.inStock ? 'Ready to Dispatch' : 'On Production'}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[9.5px] text-slate-500 font-mono">
-                            {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST{' '}
-                            {Number(it.gstRate)}%
-                          </div>
-                        </div>
-                        <div className="font-mono font-bold shrink-0">{fmtINR(it.lineTotal)}</div>
+                {/* Items + Exact Billing Breakdown Side-by-Side on Large Screens */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                  <div className="lg:col-span-7 divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden text-[11px]">
+                    {(order.items || []).length === 0 ? (
+                      <div className="p-3 text-center text-slate-400 text-[11px]">
+                        Summary order record
                       </div>
-                    );
-                  })}
-                </div>
+                    ) : (
+                      (order.items || []).map((it) => {
+                        const stk = stockByProd.get(it.productId);
+                        return (
+                          <div
+                            key={it.id}
+                            className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/30"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold truncate">{it.productName}</span>
+                                {stk && (
+                                  <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[8.5px] font-bold border ${
+                                      stk.inStock
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                        : 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300'
+                                    }`}
+                                  >
+                                    {stk.inStock ? 'Ready to Dispatch' : 'On Production'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[9.5px] text-slate-500 font-mono">
+                                {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST{' '}
+                                {Number(it.gstRate)}%
+                              </div>
+                            </div>
+                            <div className="font-mono font-bold shrink-0">{fmtINR(it.lineTotal)}</div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
 
-                {/* Totals Row */}
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 text-[10px] font-mono">
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-sans">Taxable</span>
-                    <strong>{fmtINR(order.subtotal)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-sans">GST</span>
-                    <strong>{fmtINR(order.gstAmount)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-sans">Packing</span>
-                    <strong>{fmtINR(order.packingCharges)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-sans">Delivery</span>
-                    <strong>{fmtINR(order.deliveryCharges)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-sans">Round Off</span>
-                    <strong>{fmtRoundOff(order.roundOff)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-emerald-700 dark:text-emerald-400 block text-[9px] font-sans font-bold">
-                      Grand Total
-                    </span>
-                    <strong className="text-emerald-700 dark:text-emerald-400">
-                      {fmtINR(order.grandTotal)}
-                    </strong>
+                  <div className="lg:col-span-5">
+                    <CustomerPortalBillingBreakdown
+                      breakdown={billing}
+                      subtitle="Billing Breakdown"
+                      showCurrencySuffix
+                      labelGrandTotal="Grand Total"
+                    />
                   </div>
                 </div>
 
                 {order.adminQuotationNote && (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10.5px]">
-                    <strong>Seller Note:</strong> {order.adminQuotationNote}
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10.5px]">
+                    <strong>Note:</strong> {order.adminQuotationNote}
                   </div>
                 )}
 
-                {/* Status Hint & Actions */}
+                {/* Status Message & Pay Button */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <div className="text-[10.5px] text-slate-500 flex items-center gap-1">
                     {!canPay && !paid && (
@@ -456,17 +408,12 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                         <Lock className="w-3 h-3 text-amber-500 shrink-0" />
                         <span>
                           {(order.status === 'ORDER_PLACED' || order.status === 'REQUESTED') &&
-                            'Order Placed! Waiting for seller to confirm pricing, delivery date & mode.'}
-                          {order.status === 'QUOTATION_SENT' &&
-                            'Review the Price Quote above, then Accept or Decline.'}
-                          {order.status === 'QUOTATION_ACCEPTED' &&
-                            'Accepted! Payment unlocks once Sales Order is raised.'}
-                          {order.status === 'QUOTATION_REJECTED' && 'You declined this quotation.'}
-                          {order.status === 'ORDER_RECEIVED' && 'Order Received! Checking stock.'}
+                            'Order Placed! Waiting for team confirmation.'}
+                          {order.status === 'ORDER_RECEIVED' && 'Order Received! Checking fulfillment.'}
                           {order.status === 'WAITING_FOR_DISPATCH' &&
                             'Ready! Waiting for dispatch & lot assignment.'}
                           {order.status === 'ON_PRODUCTION' &&
-                            'Ordered quantity is being produced. Order is on production.'}
+                            'Your order is currently on production.'}
                           {(order.status === 'OUT_FOR_DELIVERY' || order.status === 'DISPATCHED') &&
                             'Dispatched & Out for Delivery!'}
                           {(order.status === 'DELIVERED' || order.status === 'INVOICED') &&
@@ -481,66 +428,16 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {order.status === 'QUOTATION_SENT' && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            setDecisionAlert({
-                              title: 'Decline This Quotation?',
-                              message: `Reject quotation ${order.orderNumber} (${fmtINR(order.grandTotal)})?`,
-                              confirmLabel: 'Yes, Decline',
-                              tone: 'rose',
-                              onConfirm: () =>
-                                respondQuotationMut.mutate({
-                                  id: order.id,
-                                  action: 'REJECT',
-                                  note: 'Declined by customer'
-                                })
-                            })
-                          }
-                          className="h-7 px-2.5 text-[10.5px] border-rose-200 text-rose-600 font-bold"
-                        >
-                          Decline
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            setDecisionAlert({
-                              title: 'Accept Quotation?',
-                              message: `Accept Quotation ${order.orderNumber} for ${fmtINR(
-                                order.grandTotal
-                              )} (incl. GST, Packing & Delivery)?`,
-                              confirmLabel: 'Accept Quotation',
-                              tone: 'emerald',
-                              onConfirm: () =>
-                                respondQuotationMut.mutate({
-                                  id: order.id,
-                                  action: 'ACCEPT',
-                                  note: 'Accepted by customer'
-                                })
-                            })
-                          }
-                          className="h-7 px-2.5 text-[10.5px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                        >
-                          <Check className="w-3 h-3 mr-1" /> Accept Quote
-                        </Button>
-                      </>
-                    )}
-
-                    {canPay && (
-                      <Button
-                        size="sm"
-                        disabled={cfProcessing}
-                        onClick={() => openCashfreeCheckout(order)}
-                        className="h-7.5 px-3 text-[10.5px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-lg"
-                      >
-                        <CreditCard className="w-3.5 h-3.5 mr-1" /> Pay {fmtINR(order.grandTotal)}
-                      </Button>
-                    )}
-                  </div>
+                  {canPay && (
+                    <Button
+                      size="sm"
+                      disabled={cfProcessing}
+                      onClick={() => openCashfreeCheckout(order)}
+                      className="h-8 px-3.5 text-[11px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-lg cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 mr-1" /> Pay {fmtINR(order.grandTotal)}
+                    </Button>
+                  )}
                 </div>
               </div>
             );

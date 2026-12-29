@@ -121,14 +121,14 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     }));
 
     const req = {
-      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { name: 'GURUKSHETA', address: 'Chennai' } },
       body: {
         items: [{ productId: 'p1', quantity: 10 }],
-        orderType: 'ORDER',
+        orderType: 'QUOTATION', // forced to ORDER on customer side
         requestedDeliveryDate: '2026-12-31',
         deliveryMode: 'Road Transport',
-        deliveryAddress: 'Warehouse 2, Chennai',
-        billToAddress: 'HQ, Chennai',
+        deliveryAddress: 'Tampered Address',
+        billToAddress: 'Tampered HQ',
         customerNote: 'Need insulated crate'
       }
     };
@@ -138,10 +138,22 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     await controller.createPortalOrder(req, res, next);
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(201);
+    expect(res.body.orderNumber).toMatch(/^CPGU\d{6}0001$/);
     expect(res.body.status).toBe('ORDER_PLACED');
     expect(res.body.orderType).toBe('ORDER');
     expect(res.body.deliveryMode).toBe('Road Transport');
-    expect(res.body.billToAddress).toBe('HQ, Chennai');
+    // Addresses come from authoritative DB profile, not client override
+    expect(res.body.deliveryAddress).toBe('Chennai');
+    expect(res.body.billToAddress).toBe('Chennai');
+    // Auto 6% packing & delivery charge (6% of 500 = 30) taxed at 18% (5.40) + product 5% (25) = 30.40
+    expect(res.body.packingCharges).toBe(30);
+    expect(res.body.packingGstRate).toBe(18);
+    expect(res.body.billingBreakdown.productAmount).toBe(500);
+    expect(res.body.billingBreakdown.packingAndProductAmount).toBe(530);
+    expect(res.body.billingBreakdown.packingGstAmount).toBe(5.4);
+    expect(res.body.billingBreakdown.totalGstTax).toBe(30.4);
+    expect(res.body.billingBreakdown.roundOff).toBe(-0.4);
+    expect(res.body.billingBreakdown.grandTotal).toBe(560);
     expect(res.body.stockCheckMeta.nextSuggestedStatus).toBe('WAITING_FOR_DISPATCH');
   });
 
@@ -554,17 +566,59 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     ]);
 
     const res = makeRes();
-    await controller.listMyPortalOrders({ customerPortal: { customerId: 'c-gk' } }, res, jest.fn());
+    await controller.listMyPortalOrders({ customerPortal: { customerId: 'c-gk', customer: { name: 'GK ASSOCIATES' } } }, res, jest.fn());
     expect(res.statusCode).toBe(200);
-    // Should only return CP-000001, SO0008262712, and INV0005262712 (qt-old & so-old folded into inv-old history)
-    expect(res.body.map((r) => r.orderNumber)).toEqual(['CP-000001', 'SO0008262712', 'INV0005262712']);
+    // Internal SO/INV/QT numbers are NEVER exposed to customers; legacy ERP orders receive CP<CC><FY4><MM><SEQ4> tracking IDs
+    expect(res.body).toHaveLength(3);
+    expect(res.body[0].orderNumber).toBe('CP-000001');
+    expect(res.body[1].orderNumber).toBe('CPGK2627120001');
+    expect(res.body[2].orderNumber).toBe('CPGK2627100001');
+    expect(res.body[1].orderNumber).not.toMatch(/SO|INV|QT/);
+    expect(res.body[2].orderNumber).not.toMatch(/SO|INV|QT/);
     expect(res.body[1].status).toBe('ON_PRODUCTION');
     expect(res.body[1].source).toBe('ERP');
     expect(res.body[1].expectedDeliveryDate).toEqual(new Date('2026-12-29T12:00:00Z'));
     expect(res.body[1].deliveryMode).toBe('Road Transport');
+    expect(res.body[1].documentHistory).toEqual([]);
+    expect(res.body[1].billingBreakdown).toMatchObject({
+      productAmount: 10360,
+      packingCharges: 647.5,
+      packingAndProductAmount: 11007.5,
+      packingGstAmount: 116.55,
+      totalGstTax: 634.55,
+      roundOff: -0.05,
+      grandTotal: 11642
+    });
     expect(res.body[2].status).toBe('INVOICED');
     expect(res.body[2].paymentStatus).toBe('PAID');
-    expect(res.body[2].documentHistory.map((d) => d.referenceNo)).toEqual(['QT0002262710', 'SO0002262711', 'INV0005262712']);
+    expect(res.body[2].documentHistory).toEqual([]);
     expect(res.body[2].statusHistory.length).toBeGreaterThanOrEqual(4);
+    expect(JSON.stringify(res.body)).not.toContain('SO0008262712');
+    expect(JSON.stringify(res.body)).not.toContain('INV0005262712');
+    expect(JSON.stringify(res.body)).not.toContain('QT0002262710');
+  });
+
+  test('CP<CC><FY4><MM> order numbering and 6% packing/delivery + 18% GST calculation match Indian FY', () => {
+    expect(controller.getCustomerCodePrefix('GURUKSHETA')).toBe('GU');
+    expect(controller.getCustomerCodePrefix('GK ASSOCIATES')).toBe('GK');
+    expect(controller.buildPortalOrderPrefix('GURUKSHETA', new Date('2026-12-29T10:00:00Z'))).toBe('CPGU262712');
+    expect(controller.buildPortalOrderPrefix('GURUKSHETA', new Date('2027-01-15T10:00:00Z'))).toBe('CPGU262701');
+    expect(controller.buildPortalOrderPrefix('GURUKSHETA', new Date('2027-04-02T10:00:00Z'))).toBe('CPGU272804');
+
+    const fin = controller.computePortalFinancials({
+      items: [{ productId: 'p1', quantity: 1, unitPrice: 10360, gstRate: 5 }],
+      packingCharges: Number((10360 * 0.06).toFixed(2)),
+      packingGstRate: 18,
+      deliveryCharges: 0,
+      isInterState: true
+    });
+    expect(fin.subtotal).toBe(10360);
+    expect(fin.packingCharges).toBe(621.6);
+    expect(fin.packingAndProductAmount).toBe(10981.6);
+    expect(fin.productGstBreakdown).toEqual([{ rate: 5, amount: 518 }]);
+    expect(fin.packingGstAmount).toBe(111.89);
+    expect(fin.gstAmount).toBe(629.89);
+    expect(fin.roundOff).toBe(-0.49);
+    expect(fin.grandTotal).toBe(11611);
   });
 });

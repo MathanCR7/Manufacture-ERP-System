@@ -1,11 +1,9 @@
 import {
   Home,
-  Plus,
   Package,
   Heart,
   ShoppingCart,
   ListOrdered,
-  FileText,
   Truck,
   CreditCard,
   Receipt,
@@ -22,6 +20,9 @@ export const PORTAL_BRAND_NAME = 'HORECA';
 export const PORTAL_BRAND_SHORT = 'HO';
 export const PORTAL_BRAND_TAGLINE = 'B2B Store Portal';
 
+export const PACKING_DELIVERY_RATE = 0.06; // 6% of total product amount (excl. GST)
+export const PACKING_GST_RATE = 18; // 18% IGST on packing & delivery charge
+
 export const PORTAL_BASE_PATH = '/customer-portal';
 
 export const PORTAL_ROUTES = {
@@ -29,11 +30,10 @@ export const PORTAL_ROUTES = {
   store: '/customer-portal/store',
   dashboard: '/customer-portal/dashboard',
   addOrder: '/customer-portal/add-order',
-  products: '/customer-portal/products',
+  products: '/customer-portal/add-order', // merged into single page
   wishlist: '/customer-portal/wishlist',
   cart: '/customer-portal/cart',
   orders: '/customer-portal/orders',
-  quotations: '/customer-portal/quotations',
   track: '/customer-portal/track',
   payments: '/customer-portal/payments',
   invoices: '/customer-portal/invoices',
@@ -44,15 +44,13 @@ export const PORTAL_ROUTES = {
 
 export const PORTAL_NAV_ITEMS = [
   { id: 'dashboard', group: 'Overview', label: 'Dashboard', path: PORTAL_ROUTES.store, matchPaths: [PORTAL_ROUTES.store, PORTAL_ROUTES.dashboard], icon: Home, badgeKey: null, toneClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300' },
-  { id: 'add_order', group: 'Shop', label: 'Add Order', path: PORTAL_ROUTES.addOrder, matchPaths: [PORTAL_ROUTES.addOrder], icon: Plus, badgeKey: null, toneClass: 'bg-violet-100 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300' },
-  { id: 'catalog', group: 'Shop', label: 'Products', path: PORTAL_ROUTES.products, matchPaths: [PORTAL_ROUTES.products], icon: Package, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
+  { id: 'add_order', group: 'Shop', label: 'Order Products', path: PORTAL_ROUTES.addOrder, matchPaths: [PORTAL_ROUTES.addOrder, '/customer-portal/products'], icon: Package, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
   { id: 'wishlist', group: 'Shop', label: 'Wishlist', path: PORTAL_ROUTES.wishlist, matchPaths: [PORTAL_ROUTES.wishlist], icon: Heart, badgeKey: 'wishlistCount', toneClass: 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300' },
   { id: 'cart', group: 'Shop', label: 'Cart', path: PORTAL_ROUTES.cart, matchPaths: [PORTAL_ROUTES.cart], icon: ShoppingCart, badgeKey: 'cartCount', toneClass: 'bg-teal-100 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300' },
   { id: 'orders', group: 'Orders', label: 'My Orders', path: PORTAL_ROUTES.orders, matchPaths: [PORTAL_ROUTES.orders], icon: ListOrdered, badgeKey: 'ordersCount', toneClass: 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300' },
-  { id: 'quotations', group: 'Orders', label: 'Quotations', path: PORTAL_ROUTES.quotations, matchPaths: [PORTAL_ROUTES.quotations], icon: FileText, badgeKey: null, toneClass: 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300' },
-  { id: 'track', group: 'Orders', label: 'Track Delivery', path: PORTAL_ROUTES.track, matchPaths: [PORTAL_ROUTES.track], icon: Truck, badgeKey: null, toneClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300' },
+  { id: 'track', group: 'Orders', label: 'Track Package', path: PORTAL_ROUTES.track, matchPaths: [PORTAL_ROUTES.track], icon: Truck, badgeKey: null, toneClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300' },
   { id: 'payments', group: 'Accounts', label: 'Payments', path: PORTAL_ROUTES.payments, matchPaths: [PORTAL_ROUTES.payments], icon: CreditCard, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' },
-  { id: 'invoices', group: 'Accounts', label: 'Invoices', path: PORTAL_ROUTES.invoices, matchPaths: [PORTAL_ROUTES.invoices], icon: Receipt, badgeKey: null, toneClass: 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' },
+  { id: 'invoices', group: 'Accounts', label: 'Billing Summary', path: PORTAL_ROUTES.invoices, matchPaths: [PORTAL_ROUTES.invoices], icon: Receipt, badgeKey: null, toneClass: 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' },
   { id: 'addresses', group: 'Account', label: 'Addresses', path: PORTAL_ROUTES.addresses, matchPaths: [PORTAL_ROUTES.addresses], icon: MapPin, badgeKey: null, toneClass: 'bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300' },
   { id: 'profile', group: 'Account', label: 'Profile', path: PORTAL_ROUTES.profile, matchPaths: [PORTAL_ROUTES.profile], icon: User, badgeKey: null, toneClass: 'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300' },
   { id: 'help', group: 'Account', label: 'Help & Support', path: PORTAL_ROUTES.help, matchPaths: [PORTAL_ROUTES.help], icon: HelpCircle, badgeKey: null, toneClass: 'bg-slate-200/80 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300' }
@@ -70,15 +68,14 @@ export const PORTAL_NAV_GROUPS = ['Overview', 'Shop', 'Orders', 'Accounts', 'Acc
 export const PAGE_META_BY_PATH = {
   [PORTAL_ROUTES.store]: { id: 'dashboard', title: null, isDashboard: true },
   [PORTAL_ROUTES.dashboard]: { id: 'dashboard', title: null, isDashboard: true },
-  [PORTAL_ROUTES.addOrder]: { id: 'add_order', title: 'Add Order' },
-  [PORTAL_ROUTES.products]: { id: 'catalog', title: 'Products Catalog' },
+  [PORTAL_ROUTES.addOrder]: { id: 'add_order', title: 'Order Products' },
+  '/customer-portal/products': { id: 'add_order', title: 'Order Products' },
   [PORTAL_ROUTES.wishlist]: { id: 'wishlist', title: 'My Wishlist' },
   [PORTAL_ROUTES.cart]: { id: 'cart', title: 'Order Cart' },
-  [PORTAL_ROUTES.orders]: { id: 'orders', title: 'My Orders & Invoices' },
-  [PORTAL_ROUTES.quotations]: { id: 'quotations', title: 'Quotations' },
-  [PORTAL_ROUTES.track]: { id: 'track', title: 'Track Delivery' },
+  [PORTAL_ROUTES.orders]: { id: 'orders', title: 'My Orders' },
+  [PORTAL_ROUTES.track]: { id: 'track', title: 'Track Package' },
   [PORTAL_ROUTES.payments]: { id: 'payments', title: 'Payments & Balance' },
-  [PORTAL_ROUTES.invoices]: { id: 'invoices', title: 'Tax Invoices' },
+  [PORTAL_ROUTES.invoices]: { id: 'invoices', title: 'Billing Summary' },
   [PORTAL_ROUTES.addresses]: { id: 'addresses', title: 'Delivery & Billing Addresses' },
   [PORTAL_ROUTES.profile]: { id: 'profile', title: 'Account Profile' },
   [PORTAL_ROUTES.help]: { id: 'help', title: 'Help & Support' }
@@ -275,12 +272,89 @@ export function isOrderPaid(order) {
   return ['PAID', 'SUCCESS'].includes(order?.paymentStatus);
 }
 
+const round2 = (v) => Number(Number(v || 0).toFixed(2));
+
+/**
+ * Pure calculator matching the backend 6% Packing & Delivery Charge (excl. GST)
+ * taxed at 18% IGST plus per-rate product GST breakdown.
+ */
+export function computePortalCartBreakdown(liveCart = []) {
+  let productAmount = 0;
+  let itemGstTotal = 0;
+  const rateBuckets = new Map();
+
+  for (const item of liveCart) {
+    const qty = Number(item.quantity || 1);
+    const taxable = round2(qty * Number(item.salePrice || 0));
+    const rate = Number(item.gstRate ?? 5);
+    const tax = round2(taxable * (rate / 100));
+    productAmount += taxable;
+    itemGstTotal += tax;
+    if (rate > 0) {
+      rateBuckets.set(rate, round2((rateBuckets.get(rate) || 0) + tax));
+    }
+  }
+
+  productAmount = round2(productAmount);
+  const packingCharges = round2(productAmount * PACKING_DELIVERY_RATE);
+  const packingGstAmount = round2(packingCharges * (PACKING_GST_RATE / 100));
+  const packingAndProductAmount = round2(productAmount + packingCharges);
+  const totalGstTax = round2(itemGstTotal + packingGstAmount);
+  const rawTotal = round2(packingAndProductAmount + totalGstTax);
+  const grandTotal = Math.round(rawTotal);
+  const roundOff = round2(grandTotal - rawTotal);
+
+  const productGstBreakdown = Array.from(rateBuckets.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, amount]) => ({ rate, amount: round2(amount) }));
+
+  return {
+    productAmount,
+    packingCharges,
+    packingGstRate: PACKING_GST_RATE,
+    packingAndProductAmount,
+    productGstBreakdown,
+    packingGstAmount,
+    totalGstTax,
+    roundOff,
+    grandTotal,
+    isAutoSixPercent: true
+  };
+}
+
+export function getOrderBillingBreakdown(order = {}) {
+  if (order.billingBreakdown && typeof order.billingBreakdown === 'object') {
+    return order.billingBreakdown;
+  }
+  const productAmount = round2(order.subtotal || 0);
+  const packingCharges = round2(Number(order.packingCharges || 0) + Number(order.deliveryCharges || 0));
+  const packingGstRate = Number(order.packingGstRate || PACKING_GST_RATE);
+  const packingGstAmount = round2(packingCharges * (packingGstRate / 100));
+  const totalGstTax = round2(
+    order.gstAmount !== undefined
+      ? Number(order.gstAmount || 0)
+      : Number(order.cgstAmount || 0) + Number(order.sgstAmount || 0) + Number(order.igstAmount || 0)
+  );
+  const packingAndProductAmount = round2(productAmount + packingCharges);
+  const inferredItemGst = round2(Math.max(0, totalGstTax - packingGstAmount));
+  return {
+    productAmount,
+    packingCharges,
+    packingGstRate,
+    packingAndProductAmount,
+    productGstBreakdown: inferredItemGst > 0 ? [{ rate: 5, amount: inferredItemGst }] : [],
+    packingGstAmount,
+    totalGstTax,
+    roundOff: round2(order.roundOff || 0),
+    grandTotal: round2(order.grandTotal || 0)
+  };
+}
+
 export function canPayOrder(order) {
+  if (!order || order.source === 'ERP' || isOrderPaid(order)) return false;
+  if (typeof order.canPay === 'boolean') return order.canPay;
   return (
-    Boolean(order) &&
-    order.source !== 'ERP' &&
     PAYMENT_UNLOCKED_STATUSES.includes(order.status) &&
-    Boolean(order.erpSalesOrderId) &&
-    !isOrderPaid(order)
+    Boolean(order.hasErpSalesOrder || order.erpSalesOrderId)
   );
 }
