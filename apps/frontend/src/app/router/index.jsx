@@ -124,9 +124,18 @@ const QCQueuePage = lazy(() => import('@/modules/production/pages/QCQueuePage'))
 // Customer Order Module Pages
 const AddOrderPage = lazy(() => import('@/modules/production/pages/AddOrderPage'));
 
-// Customer Portal Module (Public Customer Storefront + Admin Order Manager)
+// Customer Portal Module (Public Customer Store Panel + Admin Order Manager)
 const CustomerPortalLoginPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalLoginPage'));
-const CustomerPortalStorePage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalStorePage'));
+const CustomerPortalLayout = lazy(() => import('@/modules/customer-portal/layouts/CustomerPortalLayout'));
+const CustomerPortalDashboardPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalDashboardPage'));
+const CustomerPortalCatalogPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalCatalogPage'));
+const CustomerPortalWishlistPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalWishlistPage'));
+const CustomerPortalCartPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalCartPage'));
+const CustomerPortalOrdersPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalOrdersPage'));
+const CustomerPortalPaymentsPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalPaymentsPage'));
+const CustomerPortalAddressesPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalAddressesPage'));
+const CustomerPortalProfilePage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalProfilePage'));
+const CustomerPortalHelpPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalHelpPage'));
 const CustomerPortalAdminPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalAdminPage'));
 
 // CRM Module (Lead -> Enquiry -> Costing -> Quote -> Order -> Dispatch -> Service)
@@ -313,8 +322,24 @@ const AppRouter = () => {
         <Route path="/quote/:quotationId/:token" element={<SupplierQuotationPublicPage />} />
         <Route path="/asset-quote/:pqId/:token" element={<AssetQuotationPublicPage />} />
         <Route path="/customer-portal/login" element={<CustomerPortalLoginPage />} />
-        <Route path="/customer-portal/store" element={<CustomerPortalStorePage />} />
-        <Route path="/customer-portal" element={<Navigate to="/customer-portal/store" replace />} />
+        <Route path="/customer-portal" element={<CustomerPortalLayout />}>
+          <Route index element={<Navigate to="/customer-portal/store" replace />} />
+          <Route path="store" element={<CustomerPortalDashboardPage />} />
+          <Route path="dashboard" element={<CustomerPortalDashboardPage />} />
+          <Route path="add-order" element={<CustomerPortalCatalogPage />} />
+          <Route path="products" element={<CustomerPortalCatalogPage />} />
+          <Route path="wishlist" element={<CustomerPortalWishlistPage />} />
+          <Route path="cart" element={<CustomerPortalCartPage />} />
+          <Route path="orders" element={<CustomerPortalOrdersPage key="orders" mode="orders" />} />
+          <Route path="quotations" element={<CustomerPortalOrdersPage key="quotations" mode="quotations" />} />
+          <Route path="track" element={<CustomerPortalOrdersPage key="track" mode="track" />} />
+          <Route path="payments" element={<CustomerPortalPaymentsPage />} />
+          <Route path="invoices" element={<CustomerPortalOrdersPage key="invoices" mode="invoices" />} />
+          <Route path="addresses" element={<CustomerPortalAddressesPage />} />
+          <Route path="profile" element={<CustomerPortalProfilePage />} />
+          <Route path="help" element={<CustomerPortalHelpPage />} />
+          <Route path="*" element={<Navigate to="/customer-portal/store" replace />} />
+        </Route>
         
         {/* Protected Routes */}
         <Route element={<ProtectedRoute />}>

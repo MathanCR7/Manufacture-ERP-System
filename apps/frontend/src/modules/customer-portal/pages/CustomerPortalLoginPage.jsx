@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { customerApi } from '@/lib/customerApi';
 import useCustomerPortalStore from '@/app/store/customerPortalStore';
 import useCompanyStore from '@/app/store/companyStore';
+import usePortalTheme from '../hooks/usePortalTheme';
+import { PORTAL_ROUTES } from '../constants/portalConstants';
 import {
   ShoppingBag,
   Lock,
@@ -15,8 +17,6 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
-
-const THEME_KEY = 'cp_store_theme';
 
 /**
  * Floating pastel popsicle silhouettes that drift continuously upward
@@ -93,29 +93,12 @@ export default function CustomerPortalLoginPage() {
   const existingSessionToken = useCustomerPortalStore((s) => s.token);
   const company = useCompanyStore((s) => s.company);
 
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  });
+  const { isDark, toggleTheme } = usePortalTheme();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(Boolean(autoToken));
   const [error, setError] = useState('');
-
-  const isDark = theme === 'dark';
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // ignore storage failures
-    }
-  }, [isDark, theme]);
 
   // Support auto-generated shareable login link: /customer-portal/login?token=...
   useEffect(() => {
@@ -128,7 +111,7 @@ export default function CustomerPortalLoginPage() {
         const res = await customerApi.post('/customer-portal/auth/login', { token: autoToken });
         if (!active) return;
         setSession(res.data.token, res.data.account, res.data.customer);
-        navigate('/customer-portal/store', { replace: true });
+        navigate(PORTAL_ROUTES.store, { replace: true });
       } catch (err) {
         if (!active) return;
         setError(err.response?.data?.error || 'Auto-login link is invalid or expired.');
@@ -140,7 +123,7 @@ export default function CustomerPortalLoginPage() {
 
   useEffect(() => {
     if (!autoToken && existingSessionToken) {
-      navigate('/customer-portal/store', { replace: true });
+      navigate(PORTAL_ROUTES.store, { replace: true });
     }
   }, [autoToken, existingSessionToken, navigate]);
 
@@ -151,7 +134,7 @@ export default function CustomerPortalLoginPage() {
     try {
       const res = await customerApi.post('/customer-portal/auth/login', { username, password });
       setSession(res.data.token, res.data.account, res.data.customer);
-      navigate('/customer-portal/store', { replace: true });
+      navigate(PORTAL_ROUTES.store, { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Invalid username or password.');
     } finally {
@@ -230,7 +213,7 @@ export default function CustomerPortalLoginPage() {
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.94 }}
         type="button"
-        onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onClick={toggleTheme}
         className="fixed top-4 right-4 sm:top-5 sm:right-6 z-20 h-9 px-3.5 rounded-full bg-white/75 dark:bg-[#06291D]/85 backdrop-blur-xs border border-[#057A55]/45 dark:border-[#34D399]/75 hover:border-[#057A55] dark:hover:border-[#6EE7B7] hover:ring-2 hover:ring-[#34D399]/35 text-[#083D2D] dark:text-[#E6F8F0] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
         title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
         aria-label={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}

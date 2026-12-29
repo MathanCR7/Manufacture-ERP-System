@@ -12,97 +12,13 @@ import {
   Cell
 } from 'recharts';
 import { Plus, ShoppingCart } from 'lucide-react';
-
-const fmtINR = (v) =>
-  `₹${Number(v || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}`;
-
-const fmtShortINR = (v) => {
-  const n = Number(v || 0);
-  if (n >= 100000) return `₹${(n / 100000).toFixed(1).replace(/\.0$/, '')}L`;
-  if (n >= 1000) return `₹${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
-  return `₹${Math.round(n)}`;
-};
-
-const fmtCompactINR = (v) => {
-  const n = Number(v || 0);
-  return Number.isInteger(n)
-    ? `₹${n.toLocaleString('en-IN')}`
-    : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
-
-const STATUS_PILL_MAP = {
-  ORDER_PLACED: { label: 'Order placed', cls: 'bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' },
-  REQUESTED: { label: 'Order placed', cls: 'bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' },
-  QUOTATION_SENT: { label: 'Quote received', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' },
-  QUOTATION_ACCEPTED: { label: 'Quote accepted', cls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300' },
-  QUOTATION_REJECTED: { label: 'Declined', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' },
-  ORDER_RECEIVED: { label: 'Order received', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' },
-  WAITING_FOR_DISPATCH: { label: 'Waiting dispatch', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' },
-  ON_PRODUCTION: { label: 'On production', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' },
-  SALES_ORDER_RAISED: { label: 'Order received', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' },
-  OUT_FOR_DELIVERY: { label: 'Out for delivery', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300' },
-  DISPATCHED: { label: 'Out for delivery', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300' },
-  DELIVERED: { label: 'Delivered', cls: 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' },
-  INVOICED: { label: 'Delivered', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' },
-  CANCELLED: { label: 'Cancelled', cls: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400' }
-};
-
-function getOrderStageRank(status) {
-  if (['DELIVERED', 'INVOICED'].includes(status)) return 5;
-  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) return 4;
-  if (['WAITING_FOR_DISPATCH', 'ON_PRODUCTION'].includes(status)) return 3;
-  if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) return 2;
-  return 1;
-}
-
-function DashboardProgressTrack({ order }) {
-  if (!order) return null;
-  const rank = getOrderStageRank(order.status);
-  const isProd = order.status === 'ON_PRODUCTION';
-  const pct = Math.min(100, Math.round((rank / 5) * 100));
-  const steps = [
-    { rank: 1, label: 'Order placed' },
-    { rank: 2, label: 'Order received' },
-    { rank: 3, label: isProd ? 'On production' : 'Waiting dispatch' },
-    { rank: 4, label: 'Out for delivery' },
-    { rank: 5, label: 'Delivered' }
-  ];
-
-  return (
-    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-      <div className="text-[11.5px] font-bold text-slate-900 dark:text-white">
-        {order.orderNumber} progress
-      </div>
-      <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-        <div
-          className="h-full rounded-full bg-[#35639B] dark:bg-sky-400 transition-all duration-500"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <div className="grid grid-cols-5 gap-1 text-center">
-        {steps.map((step) => {
-          const active = rank >= step.rank;
-          return (
-            <span
-              key={step.rank}
-              className={`text-[9.5px] sm:text-[10.5px] leading-tight truncate ${
-                active
-                  ? 'font-bold text-[#2F588C] dark:text-sky-300'
-                  : 'font-medium text-slate-400 dark:text-slate-500'
-              }`}
-              title={step.label}
-            >
-              {step.label}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+import OrderLifecycleTimeline from './OrderLifecycleTimeline';
+import {
+  ORDER_STATUS_META,
+  fmtINR,
+  fmtShortINR,
+  fmtCompactINR
+} from '../constants/portalConstants';
 
 export default function CustomerPortalDashboard({
   myOrders = [],
@@ -178,8 +94,11 @@ export default function CustomerPortalDashboard({
       if (['DELIVERED', 'INVOICED'].includes(s)) counts.delivered += 1;
       else if (s === 'ON_PRODUCTION') counts.onProduction += 1;
       else if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) counts.outForDelivery += 1;
-      else if (['WAITING_FOR_DISPATCH', 'ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(s)) counts.waitingDispatch += 1;
-      else if (['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT', 'QUOTATION_ACCEPTED'].includes(s)) counts.orderPlaced += 1;
+      else if (['WAITING_FOR_DISPATCH', 'ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(s)) {
+        counts.waitingDispatch += 1;
+      } else if (['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT', 'QUOTATION_ACCEPTED'].includes(s)) {
+        counts.orderPlaced += 1;
+      }
     });
     return [
       { name: 'Delivered', value: counts.delivered, color: '#5886BE' },
@@ -223,7 +142,9 @@ export default function CustomerPortalDashboard({
       value: fmtCompactINR(onProductionTotal),
       sub:
         onProductionOrders.length > 0
-          ? `${onProductionOrders[0].orderNumber}${onProductionOrders.length > 1 ? ` +${onProductionOrders.length - 1} more` : ''}, ${String(onProductionOrders[0].paymentStatus || 'unpaid').toLowerCase()}`
+          ? `${onProductionOrders[0].orderNumber}${
+              onProductionOrders.length > 1 ? ` +${onProductionOrders.length - 1} more` : ''
+            }, ${String(onProductionOrders[0].paymentStatus || 'unpaid').toLowerCase()}`
           : 'No orders in production',
       bg: 'bg-[#C95C6E] dark:bg-[#8E3A49]',
       onClick: () => onNavigateView('track')
@@ -244,7 +165,7 @@ export default function CustomerPortalDashboard({
       value: fmtCompactINR(cartTotals.estimatedTotal || 0),
       sub: `${cartTotals.count} units, not yet ordered`,
       bg: 'bg-[#B1738A] dark:bg-[#734457]',
-      onClick: () => onNavigateView('add_order')
+      onClick: () => onNavigateView('cart')
     }
   ];
 
@@ -271,7 +192,7 @@ export default function CustomerPortalDashboard({
         ))}
       </div>
 
-      {/* 2-COLUMN CHARTS ROW: MONTHLY PURCHASES + ORDER STATUS */}
+      {/* 2-COLUMN CHARTS ROW */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -319,7 +240,12 @@ export default function CustomerPortalDashboard({
                   stroke="#4C7DBE"
                   strokeWidth={2.5}
                   fill="url(#cpPurchaseGrad)"
-                  dot={{ r: 4, fill: '#4C7DBE', strokeWidth: 2, stroke: isDark ? '#0F172A' : '#FFFFFF' }}
+                  dot={{
+                    r: 4,
+                    fill: '#4C7DBE',
+                    strokeWidth: 2,
+                    stroke: isDark ? '#0F172A' : '#FFFFFF'
+                  }}
                   activeDot={{ r: 6, fill: '#325A8B' }}
                   label={({ x, y, value }) =>
                     value > 0 ? (
@@ -388,13 +314,18 @@ export default function CustomerPortalDashboard({
               </div>
               <div className="space-y-2 text-[11.5px] min-w-[130px]">
                 {statusData.map((item) => (
-                  <div key={item.name} className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <div
+                    key={item.name}
+                    className="flex items-center gap-2 text-slate-700 dark:text-slate-300"
+                  >
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: item.color }}
                     />
                     <span className="truncate">{item.name}:</span>
-                    <strong className="font-mono text-slate-900 dark:text-white ml-auto">{item.value}</strong>
+                    <strong className="font-mono text-slate-900 dark:text-white ml-auto">
+                      {item.value}
+                    </strong>
                   </div>
                 ))}
               </div>
@@ -403,7 +334,7 @@ export default function CustomerPortalDashboard({
         </div>
       </div>
 
-      {/* 2-COLUMN ROW: RECENT ORDERS + PROGRESS | NOTIFICATIONS */}
+      {/* RECENT ORDERS + PROGRESS | NOTIFICATIONS */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -436,10 +367,9 @@ export default function CustomerPortalDashboard({
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {recentOrders.map((ord) => {
-                    const pill = STATUS_PILL_MAP[ord.status] || {
-                      label: ord.status,
-                      cls: 'bg-slate-100 text-slate-700'
-                    };
+                    const meta = ORDER_STATUS_META[ord.status];
+                    const label = meta?.shortLabel || meta?.label || ord.status;
+                    const pillCls = meta?.pillCls || 'bg-slate-100 text-slate-700';
                     return (
                       <tr
                         key={ord.id}
@@ -456,8 +386,8 @@ export default function CustomerPortalDashboard({
                           })}
                         </td>
                         <td className="py-2.5 pr-2 whitespace-nowrap">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${pill.cls}`}>
-                            {pill.label}
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${pillCls}`}>
+                            {label}
                           </span>
                         </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
@@ -471,7 +401,7 @@ export default function CustomerPortalDashboard({
             </div>
           )}
 
-          <DashboardProgressTrack order={featuredOrder} />
+          <OrderLifecycleTimeline order={featuredOrder} variant="compact" />
         </div>
 
         <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-4">
@@ -495,8 +425,8 @@ export default function CustomerPortalDashboard({
                         n.tone === 'rose'
                           ? 'bg-[#D15B6C]'
                           : n.tone === 'emerald'
-                          ? 'bg-emerald-500'
-                          : 'bg-[#35639B]'
+                            ? 'bg-emerald-500'
+                            : 'bg-[#35639B]'
                       }`}
                     />
                     <span className="leading-snug">{n.text}</span>
@@ -517,7 +447,7 @@ export default function CustomerPortalDashboard({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateView('add_order')}
+              onClick={() => onNavigateView('cart')}
               className="h-9 px-4 rounded-xl border border-[#325A8B]/40 dark:border-sky-700 text-[#2C5282] dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
@@ -527,7 +457,7 @@ export default function CustomerPortalDashboard({
         </div>
       </div>
 
-      {/* FULL-WIDTH PRODUCTS BY CATEGORY HORIZONTAL BAR CHART */}
+      {/* PRODUCTS BY CATEGORY */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
