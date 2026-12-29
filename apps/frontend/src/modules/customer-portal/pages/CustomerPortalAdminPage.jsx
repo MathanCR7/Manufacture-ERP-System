@@ -60,6 +60,10 @@ const PAYMENT_BADGE = {
 };
 
 const fmtINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtRoundOff = (v) => {
+  const n = Number(v || 0);
+  return `${n >= 0 ? '+' : '-'}₹${Math.abs(n).toFixed(2)}`;
+};
 
 export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   const queryClient = useQueryClient();
@@ -543,7 +547,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                             <CheckCircle2 className="w-3 h-3 mr-1" /> Raise SO
                           </Button>
                         )}
-                        {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
+                        {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) || (order.status === 'INVOICED' && !order.outForDeliveryAt) ? (
                           <Button
                             size="sm"
                             variant="outline"
@@ -552,7 +556,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                           >
                             <Truck className="w-3 h-3 mr-1" /> Out for Delivery
                           </Button>
-                        )}
+                        ) : null}
                         {['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status) && (
                           <Button
                             size="sm"
@@ -731,7 +735,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                 </Button>
                               )}
 
-                              {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) && (
+                              {(['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) || (order.status === 'INVOICED' && !order.outForDeliveryAt)) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -1171,7 +1175,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <div>GST Total: <strong>{fmtINR(viewingOrder.gstAmount)}</strong></div>
                 <div>Packing: <strong>{fmtINR(viewingOrder.packingCharges)}</strong></div>
                 <div>Delivery: <strong>{fmtINR(viewingOrder.deliveryCharges)}</strong></div>
-                <div>Round Off: <strong>{Number(viewingOrder.roundOff || 0)}</strong></div>
+                <div>Round Off: <strong>{fmtRoundOff(viewingOrder.roundOff)}</strong></div>
                 <div className="text-indigo-600 font-black">Grand Total: {fmtINR(viewingOrder.grandTotal)}</div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">

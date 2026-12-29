@@ -259,6 +259,32 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     }, res2, next2);
     expect(next2).not.toHaveBeenCalled();
     expect(res2.body.status).toBe('OUT_FOR_DELIVERY');
+
+    // Invoicing before dispatch records erpInvoiceId/invoicedAt without prematurely marking DELIVERED
+    mockDb.customerPortalOrder.findUnique.mockResolvedValue({
+      id: 'ord-inv-pre',
+      status: 'WAITING_FOR_DISPATCH',
+      orderNumber: 'CP-000003',
+      deliveredAt: null,
+      items: [{ productId: 'p1', quantity: 2 }]
+    });
+    mockDb.customerPortalOrder.update.mockImplementationOnce(async ({ data }) => ({
+      id: 'ord-inv-pre',
+      orderNumber: 'CP-000003',
+      status: 'WAITING_FOR_DISPATCH',
+      ...data
+    }));
+    const resInv = makeRes();
+    const nextInv = jest.fn();
+    await controller.syncFromSalesOrderAdmin({
+      params: { id: 'ord-inv-pre' },
+      body: { erpOrderId: 'inv-1', orderMode: 'INVOICE', items: [{ productId: 'p1', quantity: 2, unitPrice: 20, gstRate: 18 }] }
+    }, resInv, nextInv);
+    expect(nextInv).not.toHaveBeenCalled();
+    expect(resInv.body.status).toBe('WAITING_FOR_DISPATCH');
+    expect(resInv.body.erpInvoiceId).toBe('inv-1');
+    expect(resInv.body.invoicedAt).toBeDefined();
+    expect(resInv.body.deliveredAt).toBeUndefined();
   });
 
   test('updatePortalOrderStatusAdmin updates OUT_FOR_DELIVERY with lot/transport and DELIVERED syncs ERP', async () => {

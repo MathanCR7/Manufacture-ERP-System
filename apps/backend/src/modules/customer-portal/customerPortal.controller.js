@@ -2308,10 +2308,12 @@ async function syncFromSalesOrderAdmin(req, res, next) {
           nextData.status = stockCheckMeta.nextSuggestedStatus;
         }
       } else if (mode === 'INVOICE') {
-        nextData.status = 'INVOICED';
         if (erpOrderId) nextData.erpInvoiceId = erpOrderId;
-        nextData.deliveredAt = portalOrder.deliveredAt || new Date();
         nextData.invoicedAt = new Date();
+        // Do NOT mark delivered prematurely when invoicing before dispatch!
+        if (portalOrder.status === 'DELIVERED' || portalOrder.status === 'INVOICED') {
+          nextData.status = 'INVOICED';
+        }
       }
 
       return tx.customerPortalOrder.update({

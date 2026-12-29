@@ -21,6 +21,10 @@ import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const THEME_KEY = 'cp_store_theme';
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtRoundOff = (v) => {
+  const n = Number(v || 0);
+  return `${n >= 0 ? '+' : '-'}₹${Math.abs(n).toFixed(2)}`;
+};
 const fmtCompactINR = (v) => {
   const n = Number(v || 0);
   return Number.isInteger(n) ? `₹${n.toLocaleString('en-IN')}` : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1019,7 +1023,7 @@ export default function CustomerPortalStorePage() {
             </div>
             <div className="flex justify-between text-slate-500">
               <span>Round Off</span>
-              <span className="font-mono">{cartTotals.roundOff >= 0 ? `+${cartTotals.roundOff}` : cartTotals.roundOff}</span>
+              <span className="font-mono">{fmtRoundOff(cartTotals.roundOff)}</span>
             </div>
             <div className="flex justify-between items-baseline pt-2 border-t border-slate-200/90 dark:border-slate-800">
               <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">Est. Total</span>
@@ -2102,6 +2106,7 @@ export default function CustomerPortalStorePage() {
               {myOrders.map((order) => {
                 const st = ORDER_STATUS_META[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
                 const isPaid = ['PAID', 'SUCCESS'].includes(order.paymentStatus);
+                const statusLabel = (order.status === 'SALES_ORDER_RAISED' && isPaid) ? 'Order Received' : st.label;
                 const canPay = PAYMENT_UNLOCKED_STATUSES.includes(order.status) && Boolean(order.erpSalesOrderId) && !isPaid;
                 const stockByProd = new Map(((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s]));
                 const hasDispatchDetails = Boolean(order.expectedDeliveryDate || order.requestedDeliveryDate || order.deliveryMode || order.transporterName || order.vehicleNo || order.lrNo || order.allocatedLotNo);
@@ -2115,7 +2120,12 @@ export default function CustomerPortalStorePage() {
                           <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
                             {order.orderType === 'QUOTATION' ? 'Quotation Request' : 'B2B Sale Order'}
                           </span>
-                          <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-bold border ${st.cls}`}>{st.label}</span>
+                          <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-bold border ${st.cls}`}>{statusLabel}</span>
+                          {order.erpInvoiceId && order.status !== 'INVOICED' && (
+                            <span className="px-2 py-0.2 rounded-full text-[9.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
+                              Invoiced
+                            </span>
+                          )}
                           <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-extrabold border ${
                             isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                           }`}>
@@ -2201,7 +2211,7 @@ export default function CustomerPortalStorePage() {
                       <div><span className="text-slate-400 block text-[9px] font-sans">GST</span><strong>{fmtINR(order.gstAmount)}</strong></div>
                       <div><span className="text-slate-400 block text-[9px] font-sans">Packing</span><strong>{fmtINR(order.packingCharges)}</strong></div>
                       <div><span className="text-slate-400 block text-[9px] font-sans">Delivery</span><strong>{fmtINR(order.deliveryCharges)}</strong></div>
-                      <div><span className="text-slate-400 block text-[9px] font-sans">Round Off</span><strong>{Number(order.roundOff || 0)}</strong></div>
+                      <div><span className="text-slate-400 block text-[9px] font-sans">Round Off</span><strong>{fmtRoundOff(order.roundOff)}</strong></div>
                       <div><span className="text-emerald-700 dark:text-emerald-400 block text-[9px] font-sans font-bold">Grand Total</span><strong className="text-emerald-700 dark:text-emerald-400">{fmtINR(order.grandTotal)}</strong></div>
                     </div>
 
@@ -2403,7 +2413,7 @@ export default function CustomerPortalStorePage() {
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 font-mono text-[10.5px]">
                 <div className="flex justify-between"><span>Items Taxable:</span><span>{fmtINR(cashfreeModal.order.subtotal)}</span></div>
                 <div className="flex justify-between"><span>GST + Pkg + Delivery:</span><span>{fmtINR(Number(cashfreeModal.order.gstAmount) + Number(cashfreeModal.order.packingCharges) + Number(cashfreeModal.order.deliveryCharges))}</span></div>
-                <div className="flex justify-between"><span>Round Off:</span><span>{Number(cashfreeModal.order.roundOff || 0)}</span></div>
+                <div className="flex justify-between"><span>Round Off:</span><span>{fmtRoundOff(cashfreeModal.order.roundOff)}</span></div>
                 <div className="flex justify-between text-xs font-black text-emerald-700 dark:text-emerald-400 pt-1 border-t">
                   <span>Total Payable:</span>
                   <span>{fmtINR(cashfreeModal.session.payableAmount)}</span>
