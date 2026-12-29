@@ -10,7 +10,8 @@ import { getOrderStageRank } from '../constants/portalConstants';
 
 /**
  * Reusable 5-stage order progress timeline.
- * Use variant="full" on Orders/Tracking cards, or variant="compact" inside the Dashboard.
+ * Use variant="full" (icon stepper), variant="bar" (clean sleek horizontal bar matching expanded card),
+ * or variant="compact" inside the Dashboard.
  */
 export default function OrderLifecycleTimeline({ order, variant = 'full' }) {
   if (!order) return null;
@@ -19,6 +20,57 @@ export default function OrderLifecycleTimeline({ order, variant = 'full' }) {
 
   const isOnProd = s === 'ON_PRODUCTION';
   const stageRank = getOrderStageRank(s);
+
+  if (variant === 'bar') {
+    const pct = Math.min(100, Math.round((stageRank / 5) * 100));
+    const barSteps = [
+      { rank: 1, label: 'Order Placed' },
+      { rank: 2, label: 'Order Received' },
+      { rank: 3, label: isOnProd ? 'On Production' : 'Waiting Dispatch' },
+      { rank: 4, label: 'Out for Delivery' },
+      { rank: 5, label: 'Delivered' }
+    ];
+    const barColor =
+      stageRank === 5
+        ? 'bg-emerald-600 dark:bg-emerald-400'
+        : isOnProd
+          ? 'bg-orange-500 dark:bg-orange-400'
+          : 'bg-[#2F588C] dark:bg-sky-400';
+
+    return (
+      <div className="space-y-2 overflow-x-auto">
+        <div className="min-w-[380px] space-y-2">
+          <div className="w-full h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-5 gap-1 text-center">
+            {barSteps.map((step) => {
+              const reached = stageRank >= step.rank;
+              const isCurrentProd = isOnProd && step.rank === 3 && stageRank === 3;
+              return (
+                <span
+                  key={step.rank}
+                  className={`text-[10.5px] sm:text-[11px] leading-tight truncate ${
+                    isCurrentProd
+                      ? 'font-extrabold text-orange-600 dark:text-orange-400'
+                      : reached
+                        ? 'font-extrabold text-[#1E3A5F] dark:text-sky-300'
+                        : 'font-medium text-slate-400 dark:text-slate-500'
+                  }`}
+                  title={step.label}
+                >
+                  {step.label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (variant === 'compact') {
     const pct = Math.min(100, Math.round((stageRank / 5) * 100));

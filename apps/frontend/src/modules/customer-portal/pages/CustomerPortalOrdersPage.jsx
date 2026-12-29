@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Info,
   ShoppingBag,
@@ -7,7 +8,13 @@ import {
   Lock,
   CheckCircle2,
   CreditCard,
-  Package
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Check,
+  Package,
+  Hash,
+  Minimize2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OrderLifecycleTimeline from '../components/OrderLifecycleTimeline';
@@ -22,8 +29,533 @@ import {
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
+function getCardAccentBorder(status) {
+  if (['DELIVERED', 'INVOICED'].includes(status)) return 'border-l-emerald-500';
+  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) return 'border-l-sky-500';
+  if (status === 'ON_PRODUCTION') return 'border-l-orange-500';
+  if (['WAITING_FOR_DISPATCH', 'ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) {
+    return 'border-l-indigo-500';
+  }
+  return 'border-l-[#35639B] dark:border-l-sky-400';
+}
+
+function getStatusPillTone(status) {
+  if (['DELIVERED', 'INVOICED'].includes(status)) {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+  }
+  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
+    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800';
+  }
+  if (status === 'ON_PRODUCTION') {
+    return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800';
+  }
+  if (['WAITING_FOR_DISPATCH'].includes(status)) {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+  }
+  if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) {
+    return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800';
+  }
+  return 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80';
+}
+
+function getWaitingMessage(status) {
+  if (status === 'ORDER_PLACED' || status === 'REQUESTED') {
+    return 'Waiting for team confirmation.';
+  }
+  if (status === 'ORDER_RECEIVED' || status === 'SALES_ORDER_RAISED') {
+    return 'Order received. Checking stock and fulfillment schedule.';
+  }
+  if (status === 'WAITING_FOR_DISPATCH') {
+    return 'Ready! Waiting for dispatch & carrier assignment.';
+  }
+  if (status === 'ON_PRODUCTION') {
+    return 'Currently in production at our facility.';
+  }
+  if (status === 'OUT_FOR_DELIVERY' || status === 'DISPATCHED') {
+    return 'Dispatched & out for delivery!';
+  }
+  if (status === 'DELIVERED' || status === 'INVOICED') {
+    return 'Marked as delivered.';
+  }
+  return '';
+}
+
+function formatPlacedDate(dateValue, compact = false) {
+  if (!dateValue) return '—';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(compact ? {} : { second: '2-digit' })
+  });
+}
+
+function formatDeliveryDate(dateValue) {
+  if (!dateValue) return 'Scheduled by Team';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return 'Scheduled by Team';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+function OrderAccordionCard({
+  order,
+  mode,
+  isExpanded,
+  isHighlighted,
+  historyExpanded,
+  copiedKey,
+  cfProcessing,
+  onToggleExpand,
+  onToggleHistory,
+  onCopy,
+  onPay
+}) {
+  const st = ORDER_STATUS_META[order.status] || {
+    label: order.status,
+    shortLabel: order.status
+  };
+  const paid = isOrderPaid(order);
+  const statusLabel =
+    order.status === 'SALES_ORDER_RAISED' && paid ? 'Order Received' : st.label;
+  const canPay = canPayOrder(order);
+  const stockByProd = new Map(
+    ((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s])
+  );
+  const displayDeliveryDate = order.expectedDeliveryDate || order.requestedDeliveryDate;
+  const statusEvents = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+  const billing = getOrderBillingBreakdown(order);
+  const itemCount = (order.items || []).length;
+
+  const trackingId = order.lrNo || order.orderNumber;
+  const hasCarrierLr = Boolean(order.lrNo);
+  const transportName = order.transporterName || order.deliveryMode || 'To be assigned';
+  const accentBorder = getCardAccentBorder(order.status);
+  const statusPillCls = getStatusPillTone(order.status);
+  const isTrackMode = mode === 'track';
+  const isGridClosed = !isTrackMode && !isExpanded;
+
+  const latestEvent =
+    statusEvents.length > 0 ? statusEvents[statusEvents.length - 1] : null;
+
+  return (
+    <motion.div
+      layout="position"
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className={`bg-white dark:bg-slate-900 rounded-2xl border border-l-4 ${accentBorder} shadow-2xs hover:shadow-md transition-shadow overflow-hidden ${
+        !isTrackMode && isExpanded ? 'md:col-span-2 xl:col-span-3' : ''
+      } ${
+        isHighlighted
+          ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+          : 'border-slate-200/90 dark:border-slate-800'
+      }`}
+    >
+      {/* Clickable Header Row (closed summary) */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={onToggleExpand}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggleExpand();
+          }
+        }}
+        className={`w-full text-left px-4 py-3 sm:px-5 sm:py-3.5 cursor-pointer select-none hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+          isGridClosed ? 'flex flex-col justify-between gap-2.5 h-full' : 'flex flex-col sm:flex-row sm:items-center justify-between gap-2.5'
+        }`}
+      >
+        {isGridClosed ? (
+          <>
+            {/* Compact 3-per-row Grid Card (Closed State on My Orders) */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11px] truncate">
+                  {order.orderNumber}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10px] shrink-0">
+                  Customer Order
+                </span>
+              </div>
+              <span
+                className="w-7 h-7 rounded-lg bg-[#E8F0FA] dark:bg-slate-800 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0"
+                aria-hidden="true"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </span>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-1.5">
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusPillCls}`}>
+                {statusLabel}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  paid
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                    : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
+                }`}
+              >
+                {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
+              </span>
+            </div>
+
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+              Placed {formatPlacedDate(order.createdAt, true)} · {itemCount} item{itemCount === 1 ? '' : 's'}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-end justify-between gap-2">
+              <div>
+                <div className="text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                  Total Payable
+                </div>
+                <div className="text-base font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
+                  {fmtINR(order.grandTotal)}
+                </div>
+              </div>
+              <span className="text-[10.5px] font-bold text-[#2F588C] dark:text-sky-400 inline-flex items-center gap-0.5">
+                View details
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Wide Horizontal Header Bar (matches uploaded Image 1 & Image 2) */}
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11.5px]">
+                  {order.orderNumber}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10.5px]">
+                  Customer Order
+                </span>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${statusPillCls}`}>
+                  {statusLabel}
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                    paid
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                      : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
+                  }`}
+                >
+                  {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Placed {formatPlacedDate(order.createdAt)}
+                {order.paymentChannel ? ` · Paid via ${order.paymentChannel}` : ''}
+                {isTrackMode && !isExpanded ? ' · Click to view Tracking ID & Transport details' : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+              <div className="text-left sm:text-right">
+                <div className="text-[9.5px] uppercase font-bold tracking-wider text-slate-400">
+                  Total Payable
+                </div>
+                <div className="text-lg font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
+                  {fmtINR(order.grandTotal)}
+                </div>
+              </div>
+              <span
+                className="w-8 h-8 rounded-lg bg-[#E8F0FA] hover:bg-[#DCE7F7] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
+                title={isExpanded ? 'Close details' : 'Open details'}
+              >
+                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Expanded Full Details (exact match to uploaded Image 2 + Tracking ID & Transport Name) */}
+      <AnimatePresence initial={false}>
+        {isExpanded && (
+          <motion.div
+            key="expanded-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+          >
+            <div className="p-3.5 sm:p-4 space-y-3.5 bg-slate-50/40 dark:bg-slate-950/30">
+              {/* Tracking ID & Transport Name Highlights */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-sky-200/80 dark:border-sky-900/70 px-3 py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                      <Hash className="w-3 h-3" /> Tracking ID {hasCarrierLr ? '(LR No)' : '(Order ID)'}
+                    </div>
+                    <div className="font-mono font-black text-xs sm:text-[13px] text-[#0F1E33] dark:text-white truncate mt-0.5">
+                      {trackingId}
+                    </div>
+                    {!hasCarrierLr && (
+                      <div className="text-[9.5px] text-slate-400">
+                        Carrier LR will appear on dispatch
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCopy(trackingId, `${order.id}-trk`);
+                    }}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-500 hover:text-sky-700 dark:text-slate-300 cursor-pointer shrink-0"
+                    title="Copy Tracking ID"
+                    aria-label="Copy Tracking ID"
+                  >
+                    {copiedKey === `${order.id}-trk` ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-sky-200/80 dark:border-sky-900/70 px-3 py-2.5">
+                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                    <Truck className="w-3 h-3" /> Transport Name
+                  </div>
+                  <div className="font-extrabold text-xs sm:text-[13px] text-[#0F1E33] dark:text-white truncate mt-0.5">
+                    {transportName}
+                  </div>
+                  {order.vehicleNo && (
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                      Vehicle: {order.vehicleNo}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
+                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" /> Delivery Date
+                  </div>
+                  <div className="font-bold font-mono text-xs sm:text-[13px] text-[#0F1E33] dark:text-white mt-0.5">
+                    {formatDeliveryDate(displayDeliveryDate)}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
+                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <Package className="w-3 h-3" /> Mode &amp; Dispatch Ref
+                  </div>
+                  <div className="font-bold text-xs sm:text-[13px] text-[#0F1E33] dark:text-white truncate mt-0.5">
+                    {order.deliveryMode || 'Assigned on Dispatch'}
+                  </div>
+                  {(order.allocatedLotNo || order.ewayBillNo) && (
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                      {[
+                        order.allocatedLotNo ? `Lot: ${order.allocatedLotNo}` : '',
+                        order.ewayBillNo ? `EWB: ${order.ewayBillNo}` : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Tracking History Panel (sleek bar stepper matching uploaded Image 2) */}
+              <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
+                <button
+                  type="button"
+                  onClick={onToggleHistory}
+                  className="w-full flex items-center gap-1.5 text-left text-[12px] font-extrabold text-[#0F1E33] dark:text-white cursor-pointer"
+                >
+                  {historyExpanded ? (
+                    <ChevronDown className="w-4 h-4 text-[#1E3A5F] dark:text-sky-400" />
+                  ) : (
+                    <ChevronUp className="w-4 h-4 text-[#1E3A5F] dark:text-sky-400" />
+                  )}
+                  <span>
+                    Tracking History ({Math.max(1, statusEvents.length)} update
+                    {Math.max(1, statusEvents.length) === 1 ? '' : 's'})
+                  </span>
+                </button>
+
+                {historyExpanded && (
+                  <div className="space-y-3 pt-1">
+                    <OrderLifecycleTimeline order={order} variant="bar" />
+
+                    <div className="space-y-1.5 text-[11.5px]">
+                      {statusEvents.length > 0 ? (
+                        statusEvents.map((ev, idx) => (
+                          <div key={`${ev.label}-${idx}`} className="flex items-start gap-2">
+                            <span
+                              className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                                idx === statusEvents.length - 1
+                                  ? 'bg-[#0F1E33] dark:bg-sky-400'
+                                  : 'bg-slate-300 dark:bg-slate-600'
+                              }`}
+                            />
+                            <div className="text-slate-700 dark:text-slate-200 leading-snug">
+                              <strong className="text-[#0F1E33] dark:text-white">{ev.label}</strong>
+                              {ev.at ? `, ${formatPlacedDate(ev.at)}` : ''}.{' '}
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {ev.detail || (idx === statusEvents.length - 1 ? getWaitingMessage(order.status) : '')}
+                              </span>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="flex items-start gap-2">
+                          <span className="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-[#0F1E33] dark:bg-sky-400" />
+                          <div className="text-slate-700 dark:text-slate-200 leading-snug">
+                            <strong className="text-[#0F1E33] dark:text-white">
+                              {latestEvent?.label || statusLabel}
+                            </strong>
+                            , {formatPlacedDate(order.createdAt)}.{' '}
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {getWaitingMessage(order.status)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Delivery date: <strong className="text-slate-700 dark:text-slate-200">{formatDeliveryDate(displayDeliveryDate)}</strong>
+                      {' · '}
+                      Mode of delivery: <strong className="text-slate-700 dark:text-slate-200">{order.deliveryMode || 'Assigned on Dispatch'}</strong>
+                      {order.transporterName ? (
+                        <>
+                          {' · '}
+                          Transport: <strong className="text-slate-700 dark:text-slate-200">{order.transporterName}</strong>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Side-by-Side Items + Billing Breakdown Cards (exact match to Image 2) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+                <div className="lg:col-span-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
+                  <div className="text-[12px] font-extrabold text-[#0F1E33] dark:text-white pb-2">
+                    Items ({itemCount})
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {itemCount === 0 ? (
+                      <div className="py-4 text-center text-slate-400 text-[11px]">
+                        Summary order record
+                      </div>
+                    ) : (
+                      (order.items || []).map((it) => {
+                        const stk = stockByProd.get(it.productId);
+                        return (
+                          <div
+                            key={it.id}
+                            className="py-2.5 flex items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-[12px] text-[#0F1E33] dark:text-white truncate">
+                                  {it.productName}
+                                </span>
+                                {stk && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold ${
+                                      stk.inStock
+                                        ? 'bg-[#E8F0FA] text-[#1E3A5F] dark:bg-sky-950/60 dark:text-sky-300'
+                                        : 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300'
+                                    }`}
+                                  >
+                                    {stk.inStock ? 'Ready to Dispatch' : 'On Production'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                                {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} · GST {Number(it.gstRate)}%
+                              </div>
+                            </div>
+                            <div className="font-mono font-extrabold text-[12px] text-[#0F1E33] dark:text-white shrink-0">
+                              {fmtINR(it.lineTotal)}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
+                  <div className="text-[12px] font-extrabold text-[#0F1E33] dark:text-white pb-2">
+                    Billing Breakdown
+                  </div>
+                  <CustomerPortalBillingBreakdown
+                    breakdown={billing}
+                    compact
+                    showCurrencySuffix
+                    labelGrandTotal="Grand Total"
+                  />
+                </div>
+              </div>
+
+              {order.adminQuotationNote && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[11px]">
+                  <strong>Note:</strong> {order.adminQuotationNote}
+                </div>
+              )}
+
+              {/* Bottom Status / Actions Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  {!canPay && !paid && (
+                    <>
+                      <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>{getWaitingMessage(order.status)}</span>
+                    </>
+                  )}
+                  {paid && (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Paid ({fmtINR(order.paidAmount)})
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onToggleExpand}
+                    className="h-8 px-3 text-[11px] rounded-lg cursor-pointer"
+                  >
+                    <ChevronUp className="w-3.5 h-3.5 mr-1" /> Close
+                  </Button>
+                  {canPay && (
+                    <Button
+                      size="sm"
+                      disabled={cfProcessing}
+                      onClick={() => onPay(order)}
+                      className="h-8 px-3.5 text-[11px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-lg cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 mr-1" /> Pay {fmtINR(order.grandTotal)}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
 /**
- * Customer Orders, Package Tracking & Billing Summary Page (Orders ONLY — no quotations).
+ * Customer Orders (3-column collapsible grid) & Track Package (active non-delivered orders only).
  * Displays strictly the unique Customer Order ID (CP<CC><FY4><MM><SEQ4>) — never internal SO or Invoice numbers.
  */
 export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
@@ -38,6 +570,11 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   } = useCustomerPortal();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [expandedMap, setExpandedMap] = useState({});
+  const [historyMap, setHistoryMap] = useState({});
+  const [copiedKey, setCopiedKey] = useState(null);
+
+  const isTrackMode = mode === 'track';
 
   const statusFilterCounts = useMemo(() => {
     const counts = {
@@ -61,7 +598,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   }, [myOrders]);
 
   const filteredMyOrders = useMemo(() => {
-    if (mode === 'track') {
+    if (isTrackMode) {
+      // Only show currently NOT delivered active orders on /customer-portal/track
       return myOrders.filter((o) => ACTIVE_TRACK_STATUSES.includes(o.status));
     }
     if (statusFilter === 'ALL') return myOrders;
@@ -83,7 +621,59 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       return myOrders.filter((o) => ['DELIVERED', 'INVOICED'].includes(o.status));
     }
     return myOrders;
-  }, [myOrders, statusFilter, mode]);
+  }, [myOrders, statusFilter, isTrackMode]);
+
+  const isOrderExpanded = useCallback(
+    (orderId) =>
+      Object.prototype.hasOwnProperty.call(expandedMap, orderId)
+        ? Boolean(expandedMap[orderId])
+        : highlightedOrderId === orderId,
+    [expandedMap, highlightedOrderId]
+  );
+
+  const toggleOrder = useCallback(
+    (orderId) => {
+      setExpandedMap((prev) => {
+        const current = Object.prototype.hasOwnProperty.call(prev, orderId)
+          ? Boolean(prev[orderId])
+          : highlightedOrderId === orderId;
+        return { ...prev, [orderId]: !current };
+      });
+    },
+    [highlightedOrderId]
+  );
+
+  const toggleHistory = useCallback((orderId) => {
+    setHistoryMap((prev) => ({
+      ...prev,
+      [orderId]: Object.prototype.hasOwnProperty.call(prev, orderId) ? !prev[orderId] : false
+    }));
+  }, []);
+
+  const hasAnyExpanded = useMemo(
+    () => filteredMyOrders.some((o) => isOrderExpanded(o.id)),
+    [filteredMyOrders, isOrderExpanded]
+  );
+
+  const handleCollapseAll = useCallback(() => {
+    const next = {};
+    filteredMyOrders.forEach((o) => {
+      next[o.id] = false;
+    });
+    setExpandedMap(next);
+  }, [filteredMyOrders]);
+
+  const handleCopy = useCallback(async (text, key) => {
+    try {
+      await navigator.clipboard.writeText(String(text || ''));
+    } catch {
+      // ignore clipboard errors on non-HTTPS contexts
+    }
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  }, []);
 
   return (
     <div className="flex-1 w-full space-y-3">
@@ -104,19 +694,38 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
           <span>
-            Track every package by your unique <strong>Customer Order ID</strong> from{' '}
-            <strong>Order Placed</strong> → <strong>Order Received</strong> →{' '}
-            <strong>Waiting Dispatch / On Production</strong> → <strong>Out for Delivery</strong> →{' '}
-            <strong>Delivered</strong>.
+            {isTrackMode ? (
+              <>
+                Showing <strong>active (not yet delivered)</strong> packages only (
+                <strong>{filteredMyOrders.length}</strong>). Click any order to view{' '}
+                <strong>Tracking ID</strong>, <strong>Transport Name</strong>, and live updates.
+              </>
+            ) : (
+              <>
+                Orders are grouped in a compact <strong>3-column grid</strong>. Click any card to
+                open or close full tracking, items &amp; billing details.
+              </>
+            )}
           </span>
         </div>
-        <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
-          Auto-refreshes every 30s
-        </span>
+        <div className="flex items-center gap-1.5">
+          {hasAnyExpanded && (
+            <button
+              type="button"
+              onClick={handleCollapseAll}
+              className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[9.5px] font-bold text-slate-600 dark:text-slate-300 hover:border-indigo-400 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Minimize2 className="w-2.5 h-2.5" /> Close All
+            </button>
+          )}
+          <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+            Auto-refreshes every 30s
+          </span>
+        </div>
       </div>
 
-      {/* Status Filter Pills */}
-      {mode !== 'track' && !ordersLoading && myOrders.length > 0 && (
+      {/* Status Filter Pills (My Orders only) */}
+      {!isTrackMode && !ordersLoading && myOrders.length > 0 && (
         <div className="flex items-center flex-wrap gap-1.5">
           {[
             { id: 'ALL', label: 'All Orders', count: statusFilterCounts.ALL },
@@ -160,8 +769,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
           <p className="font-bold text-xs text-slate-600 dark:text-slate-300">
             {myOrders.length === 0
               ? 'No orders placed yet'
-              : mode === 'track'
-                ? 'No packages currently in transit or production'
+              : isTrackMode
+                ? 'All caught up — no pending or in-transit packages!'
                 : 'No orders match this status'}
           </p>
           {myOrders.length === 0 ? (
@@ -172,276 +781,54 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
             >
               Order Products
             </Button>
+          ) : isTrackMode ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigateToView('orders')}
+              className="h-8 text-[11px] cursor-pointer"
+            >
+              View Delivered Orders
+            </Button>
           ) : (
-            mode !== 'track' && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setStatusFilter('ALL')}
-                className="h-8 text-[11px] cursor-pointer"
-              >
-                Show All Orders
-              </Button>
-            )
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setStatusFilter('ALL')}
+              className="h-8 text-[11px] cursor-pointer"
+            >
+              Show All Orders
+            </Button>
           )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredMyOrders.map((order) => {
-            const st = ORDER_STATUS_META[order.status] || {
-              label: order.status,
-              cls: 'bg-slate-100 text-slate-600'
-            };
-            const paid = isOrderPaid(order);
-            const statusLabel =
-              order.status === 'SALES_ORDER_RAISED' && paid ? 'Order Received' : st.label;
-            const canPay = canPayOrder(order);
-            const stockByProd = new Map(
-              ((order.stockCheckMeta && order.stockCheckMeta.items) || []).map((s) => [s.productId, s])
-            );
-            const displayDeliveryDate = order.expectedDeliveryDate || order.requestedDeliveryDate;
-            const statusEvents = Array.isArray(order.statusHistory) ? order.statusHistory : [];
-            const billing = getOrderBillingBreakdown(order);
-
-            return (
-              <div
-                key={order.id}
-                className={`bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3 border ${
-                  highlightedOrderId === order.id
-                    ? 'border-indigo-500 ring-2 ring-indigo-500/20'
-                    : 'border-slate-200/90 dark:border-slate-800'
-                }`}
-              >
-                {/* Header: Customer Order ID ONLY (never internal SO/INV numbers) */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-mono font-black text-xs text-indigo-700 dark:text-indigo-300">
-                        <Package className="w-3 h-3 shrink-0" />
-                        {order.orderNumber}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[9.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        Customer Order
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${st.cls}`}>
-                        {statusLabel}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${
-                          paid
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300'
-                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                        }`}
-                      >
-                        {paid ? 'PAID' : `PAYMENT: ${order.paymentStatus}`}
-                      </span>
-                    </div>
-                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                      Placed {new Date(order.createdAt).toLocaleString('en-IN')}
-                      {order.paymentChannel ? ` • Paid via ${order.paymentChannel}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="text-left sm:text-right font-mono">
-                    <div className="text-[9.5px] uppercase text-slate-400 font-sans font-bold">
-                      Total Payable
-                    </div>
-                    <div className="text-lg font-black text-slate-900 dark:text-white">
-                      {fmtINR(order.grandTotal)}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Live Package Tracking Timeline */}
-                <OrderLifecycleTimeline order={order} variant="full" />
-
-                {/* Delivery Date & Dispatch Info */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
-                  <div>
-                    <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
-                      <Calendar className="w-2.5 h-2.5" /> Delivery Date
-                    </span>
-                    <strong className="font-mono">
-                      {displayDeliveryDate
-                        ? new Date(displayDeliveryDate).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric'
-                          })
-                        : 'Scheduled by Team'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
-                      <Truck className="w-2.5 h-2.5" /> Mode of Delivery
-                    </span>
-                    <strong>{order.deliveryMode || 'Assigned on Dispatch'}</strong>
-                  </div>
-                  {(order.transporterName || order.vehicleNo) && (
-                    <div>
-                      <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">
-                        Transporter / Vehicle
-                      </span>
-                      <strong className="font-mono">
-                        {[order.transporterName, order.vehicleNo].filter(Boolean).join(' • ')}
-                      </strong>
-                    </div>
-                  )}
-                  {(order.lrNo || order.allocatedLotNo || order.ewayBillNo) && (
-                    <div>
-                      <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">
-                        LR / Lot / e-Way
-                      </span>
-                      <strong className="font-mono">
-                        {[
-                          order.lrNo ? `LR:${order.lrNo}` : '',
-                          order.allocatedLotNo ? `Lot:${order.allocatedLotNo}` : '',
-                          order.ewayBillNo ? `EWB:${order.ewayBillNo}` : ''
-                        ]
-                          .filter(Boolean)
-                          .join(' • ')}
-                      </strong>
-                    </div>
-                  )}
-                </div>
-
-                {/* Expandable Package Tracking History */}
-                {statusEvents.length > 0 && (
-                  <details className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 px-3 py-2 text-[10.5px]">
-                    <summary className="font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                      Tracking History ({statusEvents.length} updates)
-                    </summary>
-                    <div className="mt-2 space-y-1.5 pl-2.5 border-l-2 border-indigo-300 dark:border-indigo-800">
-                      {statusEvents.map((ev, evIdx) => (
-                        <div
-                          key={`${ev.label}-${evIdx}`}
-                          className="flex flex-wrap items-baseline justify-between gap-2"
-                        >
-                          <span className="text-slate-800 dark:text-slate-200 font-semibold">
-                            {ev.label}
-                            {ev.detail ? (
-                              <span className="font-normal text-slate-500 dark:text-slate-400">
-                                {' '}— {ev.detail}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="font-mono text-[9.5px] text-slate-400">
-                            {ev.at
-                              ? new Date(ev.at).toLocaleString('en-IN', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })
-                              : ''}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                )}
-
-                {/* Items + Exact Billing Breakdown Side-by-Side on Large Screens */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                  <div className="lg:col-span-7 divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden text-[11px]">
-                    {(order.items || []).length === 0 ? (
-                      <div className="p-3 text-center text-slate-400 text-[11px]">
-                        Summary order record
-                      </div>
-                    ) : (
-                      (order.items || []).map((it) => {
-                        const stk = stockByProd.get(it.productId);
-                        return (
-                          <div
-                            key={it.id}
-                            className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/30"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold truncate">{it.productName}</span>
-                                {stk && (
-                                  <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[8.5px] font-bold border ${
-                                      stk.inStock
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                        : 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300'
-                                    }`}
-                                  >
-                                    {stk.inStock ? 'Ready to Dispatch' : 'On Production'}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[9.5px] text-slate-500 font-mono">
-                                {it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST{' '}
-                                {Number(it.gstRate)}%
-                              </div>
-                            </div>
-                            <div className="font-mono font-bold shrink-0">{fmtINR(it.lineTotal)}</div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <div className="lg:col-span-5">
-                    <CustomerPortalBillingBreakdown
-                      breakdown={billing}
-                      subtitle="Billing Breakdown"
-                      showCurrencySuffix
-                      labelGrandTotal="Grand Total"
-                    />
-                  </div>
-                </div>
-
-                {order.adminQuotationNote && (
-                  <div className="px-3 py-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10.5px]">
-                    <strong>Note:</strong> {order.adminQuotationNote}
-                  </div>
-                )}
-
-                {/* Status Message & Pay Button */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <div className="text-[10.5px] text-slate-500 flex items-center gap-1">
-                    {!canPay && !paid && (
-                      <>
-                        <Lock className="w-3 h-3 text-amber-500 shrink-0" />
-                        <span>
-                          {(order.status === 'ORDER_PLACED' || order.status === 'REQUESTED') &&
-                            'Order Placed! Waiting for team confirmation.'}
-                          {order.status === 'ORDER_RECEIVED' && 'Order Received! Checking fulfillment.'}
-                          {order.status === 'WAITING_FOR_DISPATCH' &&
-                            'Ready! Waiting for dispatch & lot assignment.'}
-                          {order.status === 'ON_PRODUCTION' &&
-                            'Your order is currently on production.'}
-                          {(order.status === 'OUT_FOR_DELIVERY' || order.status === 'DISPATCHED') &&
-                            'Dispatched & Out for Delivery!'}
-                          {(order.status === 'DELIVERED' || order.status === 'INVOICED') &&
-                            'Marked as Delivered!'}
-                        </span>
-                      </>
-                    )}
-                    {paid && (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Paid ({fmtINR(order.paidAmount)})
-                      </span>
-                    )}
-                  </div>
-
-                  {canPay && (
-                    <Button
-                      size="sm"
-                      disabled={cfProcessing}
-                      onClick={() => openCashfreeCheckout(order)}
-                      className="h-8 px-3.5 text-[11px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-lg cursor-pointer"
-                    >
-                      <CreditCard className="w-3.5 h-3.5 mr-1" /> Pay {fmtINR(order.grandTotal)}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        <div
+          className={
+            isTrackMode
+              ? 'space-y-3'
+              : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-stretch'
+          }
+        >
+          {filteredMyOrders.map((order) => (
+            <OrderAccordionCard
+              key={order.id}
+              order={order}
+              mode={mode}
+              isExpanded={isOrderExpanded(order.id)}
+              isHighlighted={highlightedOrderId === order.id}
+              historyExpanded={
+                Object.prototype.hasOwnProperty.call(historyMap, order.id)
+                  ? Boolean(historyMap[order.id])
+                  : true
+              }
+              copiedKey={copiedKey}
+              cfProcessing={cfProcessing}
+              onToggleExpand={() => toggleOrder(order.id)}
+              onToggleHistory={() => toggleHistory(order.id)}
+              onCopy={handleCopy}
+              onPay={openCashfreeCheckout}
+            />
+          ))}
         </div>
       )}
     </div>
