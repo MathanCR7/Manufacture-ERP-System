@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   X, History, ArrowRight, CheckCircle2, Clock, Sparkles, FileText,
-  Eye, ShoppingBag, AlertCircle, ShieldCheck
+  Eye, ShoppingBag, AlertCircle, ShieldCheck, Truck, ExternalLink,
+  Copy, Check, Hash, MapPin, Phone, Calendar
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 
@@ -34,6 +35,17 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
   const [loading, setLoading] = useState(true);
   const [flowData, setFlowData] = useState(null);
   const [error, setError] = useState(null);
+  const [copiedKey, setCopiedKey] = useState(null);
+
+  const handleCopy = async (text, key) => {
+    try {
+      await navigator.clipboard.writeText(String(text || ''));
+    } catch {
+      // ignore clipboard errors
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+  };
 
   useEffect(() => {
     if (!isOpen || !effectiveOrderId) return undefined;
@@ -326,6 +338,115 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                 </div>
               </div>
 
+              {/* COURIER & SHIPMENT TRACKING DETAILS CARD */}
+              {flowData?.shipmentTracking && (
+                <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-50/80 via-sky-50/60 to-indigo-50/40 dark:from-cyan-950/35 dark:via-sky-950/25 dark:to-indigo-950/20 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-600 to-sky-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Truck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-black uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                          Courier &amp; Shipment Tracking
+                        </div>
+                        <div className="text-sm font-black text-slate-900 dark:text-white">
+                          {flowData.shipmentTracking.courierCompany}
+                        </div>
+                      </div>
+                    </div>
+                    {flowData.shipmentTracking.trackingUrl && (
+                      <a
+                        href={flowData.shipmentTracking.trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-8 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-700 hover:to-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-xs transition-all"
+                      >
+                        <span>Track on {flowData.shipmentTracking.courierCompany}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                    <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Hash className="w-2.5 h-2.5" /> AWB / Tracking No
+                        </div>
+                        <div className="font-mono font-black text-slate-900 dark:text-white truncate">
+                          {flowData.shipmentTracking.awbNumber}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(flowData.shipmentTracking.awbNumber, 'awb')}
+                        className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-cyan-600 cursor-pointer shrink-0"
+                        title="Copy AWB Number"
+                      >
+                        {copiedKey === 'awb' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    {flowData.shipmentTracking.consignmentId && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400">Consignment ID</div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                          {flowData.shipmentTracking.consignmentId}
+                        </div>
+                      </div>
+                    )}
+                    {flowData.shipmentTracking.dispatchDate && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Calendar className="w-2.5 h-2.5" /> Dispatch Date
+                        </div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">
+                          {flowData.shipmentTracking.dispatchDate}
+                        </div>
+                      </div>
+                    )}
+                    {flowData.shipmentTracking.expectedDeliveryDate && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Calendar className="w-2.5 h-2.5" /> Expected Delivery
+                        </div>
+                        <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                          {flowData.shipmentTracking.expectedDeliveryDate}
+                        </div>
+                      </div>
+                    )}
+                    {flowData.shipmentTracking.destinationPincode && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <MapPin className="w-2.5 h-2.5" /> Destination Pincode
+                        </div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">
+                          {flowData.shipmentTracking.destinationPincode}
+                        </div>
+                      </div>
+                    )}
+                    {flowData.shipmentTracking.customerMobile && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Phone className="w-2.5 h-2.5" /> Customer Mobile
+                        </div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">
+                          {flowData.shipmentTracking.customerMobile}
+                        </div>
+                      </div>
+                    )}
+                    {flowData.shipmentTracking.referenceDocNo && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9.5px] font-bold uppercase text-slate-400">Order / Invoice No</div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                          {flowData.shipmentTracking.referenceDocNo}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* TIMELINE AUDIT TRAIL WITH DATE, TIME & VIEW BUTTON */}
               <div className="space-y-3 pt-2">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
@@ -336,39 +457,66 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                   {timeline.map((event, eIdx) => (
                     <div key={`${event.docId}-${eIdx}`} className="flex items-start justify-between gap-3 pb-3 last:pb-0 border-b border-slate-200/70 dark:border-slate-800/70 last:border-none">
                       <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
-                          {event.step}
+                        <div className={`w-7 h-7 rounded-full border flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${
+                          event.isCourierDispatch
+                            ? 'bg-cyan-100 dark:bg-cyan-950/80 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
+                            : 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                        }`}>
+                          {event.isCourierDispatch ? <Truck className="w-3.5 h-3.5" /> : event.step}
                         </div>
                         <div className="min-w-0 flex-1 text-xs">
                           <div className="flex items-center justify-between flex-wrap gap-2">
                             <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                               <span>{event.action}</span>
-                              <span className="font-mono text-indigo-600 dark:text-indigo-400 font-black">
-                                #{event.docNo}
-                              </span>
+                              {!event.isCourierDispatch && (
+                                <span className="font-mono text-indigo-600 dark:text-indigo-400 font-black">
+                                  #{event.docNo}
+                                </span>
+                              )}
                             </span>
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10.5px] text-slate-600 dark:text-slate-300 font-mono font-semibold shrink-0">
                               <Clock className="w-3 h-3 text-indigo-500" />
                               {formatFlowDateTime(event.date || event.createdAt)}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-2">
-                            <span>Amount: ₹{Number(event.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                            <span>•</span>
-                            <span>Status: {event.status}</span>
-                            <span>•</span>
-                            <span>Payment: {event.paymentStatus || 'PENDING'}</span>
-                          </div>
+                          {event.isCourierDispatch ? (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-2">
+                              <span>Courier: <strong>{event.status}</strong></span>
+                              {event.consignmentId && <span>• Consignment: <strong className="font-mono">{event.consignmentId}</strong></span>}
+                              {event.destinationPincode && <span>• Pincode: <strong className="font-mono">{event.destinationPincode}</strong></span>}
+                              {event.expectedDeliveryDate && <span>• ETA: <strong className="font-mono">{event.expectedDeliveryDate}</strong></span>}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-2">
+                              <span>Amount: ₹{Number(event.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                              <span>•</span>
+                              <span>Status: {event.status}</span>
+                              <span>•</span>
+                              <span>Payment: {event.paymentStatus || 'PENDING'}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenDoc(event.docId, event.type)}
-                        className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer shadow-xs transition-colors"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>View</span>
-                      </button>
+                      {event.isCourierDispatch && event.trackingUrl ? (
+                        <a
+                          href={event.trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[11px] flex items-center gap-1 shrink-0 shadow-xs transition-colors"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Track</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDoc(event.docId, event.type)}
+                          className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer shadow-xs transition-colors"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>View</span>
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

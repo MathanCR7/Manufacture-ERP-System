@@ -21,6 +21,7 @@ import useCompanyStore from '@/app/store/companyStore';
 import { generateA4TaxInvoice, generateThermalReceipt, getSalesDocumentPdfFilename, computeCategoryBifurcation } from '@/utils/salesPdfGenerator';
 import { numberToWordsINR, getIndianStates, computeOrderGstSlabs, formatChargeGstLabel, getOrderAncillaryTaxCodes, getTaxRateFromCode } from '@/utils/gstEngine';
 import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
+import ShipmentTrackingModal from '@/modules/sales/components/ShipmentTrackingModal';
 import ProductPriceHistoryModal from '@/modules/item-setup/components/ProductPriceHistoryModal';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
@@ -110,6 +111,12 @@ export default function SalesListPage() {
   const [groupByChain, setGroupByChain] = useState(true); // Default enabled
   const [showTaxCols, setShowTaxCols] = useState(false); // Optional Without GST & GST Amount columns toggle
   const openDocumentFlowModal = (order) => setFlowModalState({ isOpen: true, orderId: order?.id, docNo: order?.docNo || order?.referenceNo, order });
+  const [trackingModalOrder, setTrackingModalOrder] = useState(null);
+  const handleTrackingSaved = (orderId, savedTracking) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, shipmentTracking: savedTracking, transporterName: savedTracking?.courierCompany || o.transporterName, lrNo: savedTracking?.awbNumber || o.lrNo } : o))
+    );
+  };
   
   // Dynamic settings & Tab view
   const [companySettings, setCompanySettings] = useState(null);
@@ -458,6 +465,9 @@ export default function SalesListPage() {
         order.portalOrderNumber,
         order.portalOrder?.orderNumber,
         order.customerRefNo,
+        order.shipmentTracking?.courierCompany,
+        order.shipmentTracking?.awbNumber,
+        order.shipmentTracking?.consignmentId,
         order.customer?.name || order.customerName,
         order.customer?.phone || order.customerPhone,
         order.customer?.gstin || order.taxRegNo,
@@ -4200,6 +4210,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             setSearchParams({ id: targetId });
           }}
         />
+        <ShipmentTrackingModal
+          isOpen={Boolean(trackingModalOrder)}
+          onClose={() => setTrackingModalOrder(null)}
+          order={trackingModalOrder}
+          onSaved={handleTrackingSaved}
+        />
 
         {/* Product Price Management & History Intelligence Modal */}
         <ProductPriceHistoryModal
@@ -4480,12 +4496,28 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         <button
           type="button"
           onClick={() => openDocumentFlowModal(order)}
-          className={`${hasConversionHistory(order) ? 'h-6 px-1.5 gap-1 font-bold text-[9.5px]' : iconBtnSize} rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer`}
-          title="View Conversion History (Quotation / Sales Order / Tax Invoice)"
+          className="h-6 px-1.5 gap-1 font-bold text-[9.5px] rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer"
+          title="View Entire Order Timeline (Customer Order → Sales Order → Invoice → Courier)"
         >
           <History className={iconCls} />
-          {hasConversionHistory(order) && <span>History</span>}
+          <span>Timeline</span>
         </button>
+
+        {(order.type === 'Invoice' || isSO) && !isReadOnly && (
+          <button
+            type="button"
+            onClick={() => setTrackingModalOrder(order)}
+            className={`h-6 px-1.5 gap-1 font-bold text-[9.5px] rounded-md flex items-center justify-center border shadow-xs transition-transform active:scale-95 cursor-pointer ${
+              order.shipmentTracking
+                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                : 'bg-cyan-50 hover:bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
+            }`}
+            title={order.shipmentTracking ? `Update Courier Tracking (${order.shipmentTracking.courierCompany}: ${order.shipmentTracking.awbNumber})` : 'Add Courier & Shipment Tracking Details'}
+          >
+            <Truck className={iconCls} />
+            <span>{order.shipmentTracking ? 'Tracked' : 'Courier'}</span>
+          </button>
+        )}
 
         {isDocLocked ? (
           <button
@@ -4728,7 +4760,27 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* Fulfillment */}
         <td className="px-1.5 py-1.5 text-center align-middle">
-          {renderFulfillmentBadge(meta, order)}
+          <div className="flex flex-col items-center gap-1">
+            {renderFulfillmentBadge(meta, order)}
+            {order.shipmentTracking?.awbNumber && (
+              <a
+                href={order.shipmentTracking.trackingUrl || '#'}
+                target={order.shipmentTracking.trackingUrl ? '_blank' : undefined}
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (!order.shipmentTracking.trackingUrl) {
+                    e.preventDefault();
+                    setTrackingModalOrder(order);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 text-[8.5px] font-mono font-bold hover:bg-cyan-100 transition-colors max-w-full truncate"
+                title={`${order.shipmentTracking.courierCompany} • AWB: ${order.shipmentTracking.awbNumber}`}
+              >
+                <Truck className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">{order.shipmentTracking.courierCompany}: {order.shipmentTracking.awbNumber}</span>
+              </a>
+            )}
+          </div>
         </td>
 
         {/* Actions (wraps cleanly inside column, never clipped) */}
@@ -4822,6 +4874,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {renderPaymentBadge(meta, order)}
             {renderFulfillmentBadge(meta, order)}
+            {order.shipmentTracking?.awbNumber && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 text-[9px] font-mono font-bold">
+                <Truck className="w-2.5 h-2.5 shrink-0" />
+                {order.shipmentTracking.courierCompany}: {order.shipmentTracking.awbNumber}
+              </span>
+            )}
           </div>
         </div>
 
@@ -5373,6 +5431,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         onNavigateOrder={(targetId) => {
           setSearchParams({ id: targetId });
         }}
+      />
+      <ShipmentTrackingModal
+        isOpen={Boolean(trackingModalOrder)}
+        onClose={() => setTrackingModalOrder(null)}
+        order={trackingModalOrder}
+        onSaved={handleTrackingSaved}
       />
 
       {/* Product Price Management & History Intelligence Modal */}

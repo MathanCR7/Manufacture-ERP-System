@@ -20,7 +20,11 @@ import {
   ArrowRight,
   Clock,
   ShieldCheck,
-  Factory
+  Factory,
+  ExternalLink,
+  MapPin,
+  Phone,
+  Globe
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OrderLifecycleTimeline from '../components/OrderLifecycleTimeline';
@@ -209,9 +213,14 @@ function OrderAccordionCard({
   const billing = getOrderBillingBreakdown(order);
   const itemCount = (order.items || []).length;
 
-  const trackingId = order.lrNo || order.orderNumber;
-  const hasCarrierLr = Boolean(order.lrNo);
-  const transportName = order.transporterName || order.deliveryMode || 'To be assigned';
+  const courier = order.shipmentTracking || null;
+  const trackingId = courier?.awbNumber || order.lrNo || order.orderNumber;
+  const hasCarrierLr = Boolean(courier?.awbNumber || order.lrNo);
+  const transportName = courier?.courierCompany || order.transporterName || order.deliveryMode || 'To be assigned';
+  const safeTrackUrl =
+    courier?.trackingUrl && /^https?:\/\//i.test(String(courier.trackingUrl).trim())
+      ? String(courier.trackingUrl).trim()
+      : null;
   const accent = getCardAccent(order.status);
   const StageIcon = accent.icon;
   const statusPillCls = getStatusPillTone(order.status);
@@ -419,8 +428,177 @@ function OrderAccordionCard({
             className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
           >
             <div className="p-3.5 sm:p-4 space-y-3.5 bg-slate-50/40 dark:bg-slate-950/30">
+              {/* Full Courier & Shipment Tracking Details Card (when saved by ERP) */}
+              {courier && (
+                <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-50/85 via-sky-50/60 to-indigo-50/40 dark:from-cyan-950/35 dark:via-sky-950/25 dark:to-indigo-950/20 p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Truck className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9.5px] font-black uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                          Courier &amp; Live Tracking Information
+                        </div>
+                        <div className="text-sm font-black text-[#0F1E33] dark:text-white truncate">
+                          {courier.courierCompany}
+                        </div>
+                      </div>
+                    </div>
+
+                    {safeTrackUrl && (
+                      <a
+                        href={safeTrackUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 hover:from-cyan-700 hover:to-indigo-700 text-white text-[11.5px] font-bold inline-flex items-center gap-1.5 shadow-sm transition-all shrink-0"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Track on {courier.courierCompany}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-bold uppercase text-slate-400">
+                          AWB / Tracking Number
+                        </div>
+                        <div className="font-mono font-black text-[#0F1E33] dark:text-white truncate mt-0.5">
+                          {courier.awbNumber}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCopy(courier.awbNumber, `${order.id}-awb`);
+                        }}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-cyan-50 dark:hover:bg-cyan-950/50 text-slate-500 cursor-pointer shrink-0"
+                        title="Copy AWB Number"
+                      >
+                        {copiedKey === `${order.id}-awb` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    {courier.consignmentId && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[9px] font-bold uppercase text-slate-400">
+                            Shipment / Consignment ID
+                          </div>
+                          <div className="font-mono font-bold text-[#0F1E33] dark:text-white truncate mt-0.5">
+                            {courier.consignmentId}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCopy(courier.consignmentId, `${order.id}-cn`);
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-cyan-50 dark:hover:bg-cyan-950/50 text-slate-500 cursor-pointer shrink-0"
+                          title="Copy Consignment ID"
+                        >
+                          {copiedKey === `${order.id}-cn` ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                      <div className="text-[9px] font-bold uppercase text-slate-400">
+                        Order Number
+                      </div>
+                      <div className="font-mono font-bold text-[#0F1E33] dark:text-white truncate mt-0.5">
+                        {order.orderNumber}
+                      </div>
+                    </div>
+
+                    {courier.dispatchDate && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Calendar className="w-2.5 h-2.5" /> Dispatch Date
+                        </div>
+                        <div className="font-mono font-bold text-[#0F1E33] dark:text-white mt-0.5">
+                          {formatDeliveryDate(courier.dispatchDate)}
+                        </div>
+                      </div>
+                    )}
+
+                    {courier.destinationPincode && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <MapPin className="w-2.5 h-2.5" /> Destination Pincode
+                        </div>
+                        <div className="font-mono font-bold text-[#0F1E33] dark:text-white mt-0.5">
+                          {courier.destinationPincode}
+                        </div>
+                      </div>
+                    )}
+
+                    {courier.customerMobile && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Phone className="w-2.5 h-2.5" /> Customer Mobile
+                        </div>
+                        <div className="font-mono font-bold text-[#0F1E33] dark:text-white mt-0.5">
+                          {courier.customerMobile}
+                        </div>
+                      </div>
+                    )}
+
+                    {courier.expectedDeliveryDate && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+                        <div className="text-[9px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Calendar className="w-2.5 h-2.5" /> Expected Delivery
+                        </div>
+                        <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                          {formatDeliveryDate(courier.expectedDeliveryDate)}
+                        </div>
+                      </div>
+                    )}
+
+                    {safeTrackUrl && (
+                      <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2 sm:col-span-2 lg:col-span-2">
+                        <div className="text-[9px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                          <Globe className="w-2.5 h-2.5" /> Tracking Website URL
+                        </div>
+                        <a
+                          href={safeTrackUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline break-all mt-0.5 inline-flex items-center gap-1"
+                        >
+                          <span>{safeTrackUrl}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {courier.notes && (
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-1.5">
+                      <strong>Dispatch Note:</strong> {courier.notes}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Tracking ID & Transport Name Highlights */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {!courier && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-sky-200/80 dark:border-sky-900/70 px-3 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[9.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 flex items-center gap-1">
@@ -495,6 +673,7 @@ function OrderAccordionCard({
                   )}
                 </div>
               </div>
+              )}
 
               {/* Tracking History Panel (5 circular icons + respective date & time underneath) */}
               <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">

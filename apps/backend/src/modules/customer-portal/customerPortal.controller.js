@@ -3,6 +3,11 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../../database/prisma');
 const env = require('../../config/env');
 const { ensureCustomerPortalSchema } = require('../../database/migrations/ensure_customer_portal_schema');
+const {
+  ensureShipmentTrackingSchema,
+  fetchTrackingByOrderIds,
+  sanitizeTrackingForCustomer
+} = require('../../database/migrations/ensure_shipment_tracking_schema');
 const cashfreeService = require('./cashfree.service');
 const documentSeriesService = require('../../services/documentSeries.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
@@ -325,6 +330,7 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
     })),
     stockCheckMeta: meta,
     billingBreakdown,
+    shipmentTracking: sanitizeTrackingForCustomer(ord.shipmentTracking, ord.orderNumber),
     // Internal SO/INV/QT numbers are NEVER exposed to customers
     documentHistory: [],
     statusHistory: Array.isArray(ord.statusHistory)
@@ -1138,6 +1144,13 @@ function buildOrderStatusHistory(record) {
   if (record.outForDeliveryAt) events.push({ label: 'Out for Delivery', at: record.outForDeliveryAt, detail: record.deliveryMode || '' });
   if (record.invoicedAt) events.push({ label: 'Billing Completed', at: record.invoicedAt, detail: '' });
   if (record.deliveredAt) events.push({ label: 'Delivered', at: record.deliveredAt, detail: '' });
+  if (record.shipmentTracking?.courierCompany && record.shipmentTracking?.awbNumber) {
+    events.push({
+      label: `Dispatched via ${record.shipmentTracking.courierCompany}`,
+      at: record.shipmentTracking.dispatchDate || record.shipmentTracking.updatedAt || record.outForDeliveryAt || record.updatedAt,
+      detail: `AWB: ${record.shipmentTracking.awbNumber}${record.shipmentTracking.consignmentId ? ` • Consignment: ${record.shipmentTracking.consignmentId}` : ''}`
+    });
+  }
   if (Array.isArray(record.deliveryNotes)) {
     record.deliveryNotes.forEach((dn) => {
       events.push({
@@ -1153,6 +1166,7 @@ function buildOrderStatusHistory(record) {
 async function listMyPortalOrders(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureShipmentTrackingSchema(prisma);
     const customerId = req.customerPortal.customerId;
     const customerName = req.customerPortal.customer?.name || 'Customer';
     const [orders, erpOrders] = await Promise.all([
@@ -1207,19 +1221,38 @@ async function listMyPortalOrders(req, res, next) {
     };
     orders.forEach((o) => recordPrefixSeq(o.orderNumber));
 
+    const trackingRows = await fetchTrackingByOrderIds(
+      prisma,
+      [...erpById.keys()],
+      orders.map((o) => o.id)
+    ).catch(() => []);
+    const trackingByOrderId = new Map();
+    const trackingByPortalId = new Map();
+    trackingRows.forEach((t) => {
+      if (t.orderId && !trackingByOrderId.has(t.orderId)) trackingByOrderId.set(t.orderId, t);
+      if (t.portalOrderId && !trackingByPortalId.has(t.portalOrderId)) trackingByPortalId.set(t.portalOrderId, t);
+    });
+
     const sanitizedPortal = orders.map((ord) => {
       const latestLinkedErpId = ord.erpInvoiceId || ord.erpSalesOrderId || ord.erpQuotationId;
       const linkedErp = latestLinkedErpId ? erpById.get(latestLinkedErpId) : null;
+      const shipmentTracking =
+        trackingByPortalId.get(ord.id) ||
+        (ord.erpInvoiceId ? trackingByOrderId.get(ord.erpInvoiceId) : null) ||
+        (ord.erpSalesOrderId ? trackingByOrderId.get(ord.erpSalesOrderId) : null) ||
+        (ord.erpQuotationId ? trackingByOrderId.get(ord.erpQuotationId) : null) ||
+        null;
       const statusHistory = buildOrderStatusHistory({
         ...ord,
         source: 'PORTAL',
+        shipmentTracking,
         deliveryNotes: (linkedErp?.deliveries || []).map((d) => ({
           deliveryDate: d.deliveryDate,
           status: d.status,
           note: d.note
         }))
       });
-      return sanitizeOrderForCustomer({ ...ord, statusHistory }, { source: 'PORTAL' });
+      return sanitizeOrderForCustomer({ ...ord, statusHistory, shipmentTracking }, { source: 'PORTAL' });
     });
 
     const unlinkedErp = (erpOrders || [])
@@ -1313,7 +1346,8 @@ async function listMyPortalOrders(req, res, next) {
             lineTotal: round2(taxable + gstAmt)
           };
         }),
-        stockCheckMeta: null
+        stockCheckMeta: null,
+        shipmentTracking: trackingByOrderId.get(o.id) || null
       };
       rawRow.statusHistory = buildOrderStatusHistory(rawRow);
       return sanitizeOrderForCustomer(rawRow, { source: 'ERP' });

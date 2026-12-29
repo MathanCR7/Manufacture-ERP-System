@@ -16,6 +16,13 @@ const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR 
 const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
 const { ensureCustomerOrderSourceColumn, ensureCustomerOrderSampleColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 const { ensureCustomerEnhancedSchema } = require('../../database/migrations/ensure_customer_enhanced_schema');
+const {
+  COURIER_PRESETS,
+  ensureShipmentTrackingSchema,
+  validateShipmentTrackingInput,
+  fetchTrackingByOrderIds,
+  upsertShipmentTracking
+} = require('../../database/migrations/ensure_shipment_tracking_schema');
 const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
 const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
 
@@ -669,10 +676,20 @@ router.get('/', authenticateToken, async (req, res, next) => {
       : [];
 
     const portalByErpId = new Map();
+    const portalIds = [];
     portalRows.forEach((p) => {
+      if (p.id) portalIds.push(p.id);
       if (p.erpQuotationId) portalByErpId.set(p.erpQuotationId, p);
       if (p.erpSalesOrderId) portalByErpId.set(p.erpSalesOrderId, p);
       if (p.erpInvoiceId) portalByErpId.set(p.erpInvoiceId, p);
+    });
+
+    const trackingRows = await fetchTrackingByOrderIds(prisma, allOrderIds, portalIds).catch(() => []);
+    const trackingByOrderId = new Map();
+    const trackingByPortalId = new Map();
+    trackingRows.forEach((t) => {
+      if (t.orderId && !trackingByOrderId.has(t.orderId)) trackingByOrderId.set(t.orderId, t);
+      if (t.portalOrderId && !trackingByPortalId.has(t.portalOrderId)) trackingByPortalId.set(t.portalOrderId, t);
     });
 
     const enriched = baseEnriched.map((o) => {
@@ -682,6 +699,15 @@ router.get('/', authenticateToken, async (req, res, next) => {
         for (const doc of o.documentChain) {
           if (portalByErpId.has(doc.id)) {
             linkedPortal = portalByErpId.get(doc.id);
+            break;
+          }
+        }
+      }
+      let shipmentTracking = trackingByOrderId.get(o.id) || (linkedPortal ? trackingByPortalId.get(linkedPortal.id) : null) || null;
+      if (!shipmentTracking && Array.isArray(o.documentChain)) {
+        for (const doc of o.documentChain) {
+          if (trackingByOrderId.has(doc.id)) {
+            shipmentTracking = trackingByOrderId.get(doc.id);
             break;
           }
         }
@@ -700,7 +726,8 @@ router.get('/', authenticateToken, async (req, res, next) => {
               paymentStatus: linkedPortal.paymentStatus,
               createdAt: linkedPortal.createdAt
             }
-          : null
+          : null,
+        shipmentTracking
       };
     });
     res.json(enriched);
@@ -1147,6 +1174,35 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
       });
     }
 
+    const trackingMatches = await fetchTrackingByOrderIds(
+      prisma,
+      chainIds,
+      linkedPortalOrder?.id ? [linkedPortalOrder.id] : []
+    ).catch(() => []);
+    const shipmentTracking = trackingMatches[0] || null;
+
+    if (shipmentTracking) {
+      timeline.push({
+        step: timeline.length + 1,
+        docId: shipmentTracking.id,
+        docNo: shipmentTracking.awbNumber,
+        referenceNo: shipmentTracking.consignmentId || shipmentTracking.awbNumber,
+        type: 'Courier Dispatched',
+        status: shipmentTracking.courierCompany,
+        date: shipmentTracking.dispatchDate || shipmentTracking.updatedAt,
+        createdAt: shipmentTracking.dispatchDate || shipmentTracking.updatedAt,
+        grandTotal: null,
+        paymentStatus: null,
+        action: `Dispatched via ${shipmentTracking.courierCompany} (AWB: ${shipmentTracking.awbNumber})`,
+        trackingUrl: shipmentTracking.trackingUrl,
+        consignmentId: shipmentTracking.consignmentId,
+        destinationPincode: shipmentTracking.destinationPincode,
+        expectedDeliveryDate: shipmentTracking.expectedDeliveryDate,
+        isCurrent: false,
+        isCourierDispatch: true
+      });
+    }
+
     res.json({
       targetId: targetOrder.id,
       rootOrderId: matched?.rootOrderId || targetOrder.id,
@@ -1162,6 +1218,7 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
             createdAt: linkedPortalOrder.createdAt
           }
         : null,
+      shipmentTracking,
       chain: matched?.documentChain || [],
       timeline,
       documents: documentsWithDetails
@@ -1170,6 +1227,137 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
     next(error);
   }
 });
+
+// ── Shipment / Courier Tracking Endpoints (Invoices & Sales Orders) ──
+router.get('/:id/shipment-tracking', authenticateToken, async (req, res, next) => {
+  try {
+    await ensureShipmentTrackingSchema(prisma);
+    const { id } = req.params;
+    const order = await prisma.customerOrder.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        docNo: true,
+        referenceNo: true,
+        type: true,
+        transporterName: true,
+        lrNo: true,
+        customerPhone: true,
+        deliveryDate: true,
+        customer: { select: { phone: true, name: true, address: true } }
+      }
+    });
+    if (!order) return res.status(404).json({ error: 'Order/Invoice not found' });
+
+    const portalOrder = await prisma.customerPortalOrder.findFirst({
+      where: {
+        OR: [{ erpInvoiceId: id }, { erpSalesOrderId: id }, { erpQuotationId: id }]
+      },
+      select: { id: true, orderNumber: true, status: true }
+    }).catch(() => null);
+
+    const matches = await fetchTrackingByOrderIds(prisma, [id], portalOrder?.id ? [portalOrder.id] : []);
+    res.json({
+      shipmentTracking: matches[0] || null,
+      portalOrder,
+      presets: COURIER_PRESETS,
+      defaults: {
+        referenceDocNo: order.docNo || order.referenceNo || '',
+        customerMobile: order.customer?.phone || order.customerPhone || '',
+        courierCompany: order.transporterName || '',
+        awbNumber: order.lrNo || ''
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put(
+  '/:id/shipment-tracking',
+  authenticateToken,
+  roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'DELIVERY_STAFF']),
+  async (req, res, next) => {
+    try {
+      await ensureShipmentTrackingSchema(prisma);
+      const { id } = req.params;
+      const order = await prisma.customerOrder.findUnique({
+        where: { id },
+        select: { id: true, docNo: true, referenceNo: true, sourceOrderId: true, type: true }
+      });
+      if (!order) return res.status(404).json({ error: 'Order/Invoice not found' });
+
+      const validation = validateShipmentTrackingInput({
+        ...req.body,
+        referenceDocNo: req.body?.referenceDocNo || order.docNo || order.referenceNo || ''
+      });
+      if (!validation.valid) {
+        return res.status(400).json({ error: validation.errors.join(' '), errors: validation.errors });
+      }
+
+      const candidateErpIds = [id, order.sourceOrderId].filter(Boolean);
+      const linkedPortal = await prisma.customerPortalOrder.findFirst({
+        where: {
+          OR: [
+            { erpInvoiceId: { in: candidateErpIds } },
+            { erpSalesOrderId: { in: candidateErpIds } },
+            { erpQuotationId: { in: candidateErpIds } }
+          ]
+        }
+      }).catch(() => null);
+
+      const saved = await upsertShipmentTracking(prisma, {
+        orderId: id,
+        portalOrderId: linkedPortal?.id || null,
+        payload: validation.data,
+        updatedBy: req.user?.id || req.user?.username || null
+      });
+
+      // Keep ERP CustomerOrder carrier/LR fields aligned
+      await prisma.customerOrder.update({
+        where: { id },
+        data: {
+          transporterName: validation.data.courierCompany,
+          lrNo: validation.data.awbNumber
+        }
+      }).catch(() => {});
+
+      // Sync to linked CustomerPortalOrder (if any) without exposing internal INV/SO numbers
+      let portalUpdated = false;
+      if (linkedPortal) {
+        const portalData = {
+          transporterName: validation.data.courierCompany,
+          lrNo: validation.data.awbNumber
+        };
+        if (validation.data.expectedDeliveryDate) {
+          const parsedExp = new Date(`${validation.data.expectedDeliveryDate}T00:00:00.000Z`);
+          if (!Number.isNaN(parsedExp.getTime())) portalData.expectedDeliveryDate = parsedExp;
+        }
+        const canTransitionOut =
+          req.body?.markOutForDelivery !== false &&
+          !['DELIVERED', 'INVOICED', 'CANCELLED', 'QUOTATION_REJECTED'].includes(linkedPortal.status);
+        if (canTransitionOut) {
+          portalData.status = 'OUT_FOR_DELIVERY';
+          portalData.outForDeliveryAt = linkedPortal.outForDeliveryAt || new Date();
+        }
+        await prisma.customerPortalOrder.update({
+          where: { id: linkedPortal.id },
+          data: portalData
+        }).catch(() => {});
+        portalUpdated = true;
+      }
+
+      emitModuleEvent('SALES', { action: 'SHIPMENT_TRACKING_UPDATED', orderId: id, awbNumber: validation.data.awbNumber });
+      if (portalUpdated) {
+        emitModuleEvent('CUSTOMER_PORTAL', { action: 'TRACKING_UPDATED', portalOrderId: linkedPortal.id });
+      }
+
+      res.json({ ok: true, shipmentTracking: saved, portalUpdated });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // PDF Handler for Customer Order Tax Invoice (A4 Statutory PDF)
 const getOrderPdfHandler = async (req, res, next) => {
