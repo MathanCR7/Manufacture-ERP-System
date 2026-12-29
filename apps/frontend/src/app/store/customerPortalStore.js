@@ -35,6 +35,7 @@ const useCustomerPortalStore = create(
                 imageUrl: product.imageUrl || null,
                 salePrice: Number(product.salePrice || 0),
                 gstRate: Number(product.gstRate ?? 18),
+                minOrderQty: Math.max(1, Number(product.minOrderQty || 1)),
                 quantity: Number(qty || 1)
               }
             ]

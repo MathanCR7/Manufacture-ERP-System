@@ -440,6 +440,17 @@ export default function CustomerPortalStorePage() {
     return map;
   }, [liveCart]);
 
+  const belowMoqItems = useMemo(
+    () => liveCart.filter((it) => Number(it.quantity || 0) < getMinOrderQty(it)),
+    [liveCart]
+  );
+
+  const handleFixAllMoq = useCallback(() => {
+    belowMoqItems.forEach((it) => {
+      updateCartQty(it.productId, getMinOrderQty(it));
+    });
+  }, [belowMoqItems, updateCartQty]);
+
   const filteredProducts = useMemo(() => {
     let list = [...products];
     if (searchTerm.trim()) {
@@ -671,7 +682,10 @@ export default function CustomerPortalStorePage() {
     },
     onError: (err) => {
       setDecisionAlert(null);
-      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || err.message });
+      if (err.response?.data?.code === 'MOQ_NOT_MET') {
+        queryClient.invalidateQueries({ queryKey: ['cp-catalog', account?.id] });
+      }
+      Swal.fire({ icon: 'error', title: err.response?.data?.code === 'MOQ_NOT_MET' ? 'Minimum Order Quantity Not Met' : 'Error', text: err.response?.data?.error || err.message });
     }
   });
 
@@ -693,7 +707,10 @@ export default function CustomerPortalStorePage() {
     },
     onError: (err) => {
       setDecisionAlert(null);
-      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || err.message });
+      if (err.response?.data?.code === 'MOQ_NOT_MET') {
+        queryClient.invalidateQueries({ queryKey: ['cp-catalog', account?.id] });
+      }
+      Swal.fire({ icon: 'error', title: err.response?.data?.code === 'MOQ_NOT_MET' ? 'Minimum Order Quantity Not Met' : 'Error', text: err.response?.data?.error || err.message });
     }
   });
 
@@ -854,6 +871,9 @@ export default function CustomerPortalStorePage() {
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {liveCart.map((item) => {
                 const lineAmt = Number(item.quantity || 0) * Number(item.salePrice || 0);
+                const moq = getMinOrderQty(item);
+                const curQty = Number(item.quantity || 0);
+                const isBelowMoq = curQty < moq;
                 return (
                   <motion.div
                     key={item.productId}
@@ -862,20 +882,36 @@ export default function CustomerPortalStorePage() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: 18 }}
                     transition={{ duration: 0.16 }}
-                    className="py-2.5 flex items-center justify-between gap-2.5"
+                    className={`py-2.5 flex items-center justify-between gap-2.5 ${
+                      isBelowMoq ? 'bg-rose-50/75 dark:bg-rose-950/30 -mx-4 px-4' : ''
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-[12.5px] text-slate-900 dark:text-white truncate leading-snug">
                         {item.name}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono leading-snug mt-0.5">
-                        {fmtCompactINR(item.salePrice)} × {item.quantity} (+{item.gstRate}% GST) • <strong className="text-slate-700 dark:text-slate-200">{fmtCompactINR(lineAmt)}</strong>
+                        {fmtCompactINR(item.salePrice)} × {curQty} (+{item.gstRate}% GST) • <strong className="text-slate-700 dark:text-slate-200">{fmtCompactINR(lineAmt)}</strong>
                       </div>
-                      {getMinOrderQty(item) > 1 && (
-                        <div className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                          Min. {getMinOrderQty(item)} {item.uomName || 'pcs'}
+                      {isBelowMoq ? (
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-300">
+                            <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                            Need {moq - curQty} more (Min. {moq})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.productId, moq)}
+                            className="px-1.5 py-0.2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[8.5px] font-bold cursor-pointer"
+                          >
+                            Set {moq}
+                          </button>
                         </div>
-                      )}
+                      ) : moq > 1 ? (
+                        <div className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                          Min. {moq} {item.uomName || 'pcs'} met
+                        </div>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <EmeraldPillStepper
@@ -999,19 +1035,37 @@ export default function CustomerPortalStorePage() {
             </div>
           </div>
 
+          {belowMoqItems.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start justify-between gap-2 text-[10px] text-rose-800 dark:text-rose-200">
+              <div className="flex items-start gap-1.5 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong>{belowMoqItems.length}</strong> {belowMoqItems.length === 1 ? 'item is' : 'items are'} below minimum order quantity. Reach MOQ to proceed.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleFixAllMoq}
+                className="shrink-0 px-2 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[9.5px] font-bold cursor-pointer"
+              >
+                Fix All
+              </button>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Button
-              disabled={submitCartMut.isPending}
+              disabled={submitCartMut.isPending || belowMoqItems.length > 0}
               onClick={() => openOrderConfirm('ORDER')}
-              className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer"
+              className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Place Sales Order
+              {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Place Sales Order'}
             </Button>
             <Button
               variant="outline"
-              disabled={submitCartMut.isPending}
+              disabled={submitCartMut.isPending || belowMoqItems.length > 0}
               onClick={() => openOrderConfirm('QUOTATION')}
-              className="w-full h-9.5 rounded-full border-[#064635]/50 dark:border-emerald-700 bg-white dark:bg-transparent text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[12px] cursor-pointer"
+              className="w-full h-9.5 rounded-full border-[#064635]/50 dark:border-emerald-700 bg-white dark:bg-transparent text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[12px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Request Quotation
             </Button>
@@ -1618,14 +1672,21 @@ export default function CustomerPortalStorePage() {
                         </div>
 
                         {inCart ? (
-                          <EmeraldPillStepper
-                            size="sm"
-                            value={inCart.quantity}
-                            unit={prod.uomName || 'pcs'}
-                            onDecrement={() => handleStepDecrement(prod)}
-                            onIncrement={(e) => handleQuickAdd(prod, e, 1)}
-                            onChange={(q) => updateCartQty(prod.id, q)}
-                          />
+                          <div className="flex flex-col items-end gap-0.5 shrink-0">
+                            <EmeraldPillStepper
+                              size="sm"
+                              value={inCart.quantity}
+                              unit={prod.uomName || 'pcs'}
+                              onDecrement={() => handleStepDecrement(prod)}
+                              onIncrement={(e) => handleQuickAdd(prod, e, 1)}
+                              onChange={(q) => updateCartQty(prod.id, q)}
+                            />
+                            {Number(inCart.quantity || 0) < moq && (
+                              <span className="text-[8.5px] font-bold text-rose-600 dark:text-rose-400">
+                                Min. {moq} required
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <motion.button
                             whileTap={{ scale: 0.9 }}
@@ -1718,18 +1779,25 @@ export default function CustomerPortalStorePage() {
                             </td>
                             <td className="py-2 px-2 text-center whitespace-nowrap">
                               {qty > 0 ? (
-                                <EmeraldPillStepper
-                                  size="sm"
-                                  value={qty}
-                                  unit={prod.uomName || 'pcs'}
-                                  onDecrement={() => handleStepDecrement(prod)}
-                                  onIncrement={(e) => handleQuickAdd(prod, e, 1)}
-                                  onChange={(nextQty) => {
-                                    if (nextQty <= 0) removeFromCart(prod.id);
-                                    else if (inCart) updateCartQty(prod.id, nextQty);
-                                    else addToCart(prod, Math.max(moq, nextQty));
-                                  }}
-                                />
+                                <div className="inline-flex flex-col items-center gap-0.5">
+                                  <EmeraldPillStepper
+                                    size="sm"
+                                    value={qty}
+                                    unit={prod.uomName || 'pcs'}
+                                    onDecrement={() => handleStepDecrement(prod)}
+                                    onIncrement={(e) => handleQuickAdd(prod, e, 1)}
+                                    onChange={(nextQty) => {
+                                      if (nextQty <= 0) removeFromCart(prod.id);
+                                      else if (inCart) updateCartQty(prod.id, nextQty);
+                                      else addToCart(prod, Math.max(moq, nextQty));
+                                    }}
+                                  />
+                                  {qty < moq && (
+                                    <span className="text-[8.5px] font-bold text-rose-600 dark:text-rose-400">
+                                      Need {moq - qty} more
+                                    </span>
+                                  )}
+                                </div>
                               ) : (
                                 <motion.button
                                   whileTap={{ scale: 0.9 }}
@@ -1784,18 +1852,25 @@ export default function CustomerPortalStorePage() {
                             <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-rose-500' : ''}`} />
                           </button>
                           {qty > 0 ? (
-                            <EmeraldPillStepper
-                              size="sm"
-                              value={qty}
-                              unit={prod.uomName || 'pcs'}
-                              onDecrement={() => handleStepDecrement(prod)}
-                              onIncrement={(e) => handleQuickAdd(prod, e, 1)}
-                              onChange={(nextQty) => {
-                                if (nextQty <= 0) removeFromCart(prod.id);
-                                else if (inCart) updateCartQty(prod.id, nextQty);
-                                else addToCart(prod, Math.max(moq, nextQty));
-                              }}
-                            />
+                            <div className="flex flex-col items-end gap-0.5">
+                              <EmeraldPillStepper
+                                size="sm"
+                                value={qty}
+                                unit={prod.uomName || 'pcs'}
+                                onDecrement={() => handleStepDecrement(prod)}
+                                onIncrement={(e) => handleQuickAdd(prod, e, 1)}
+                                onChange={(nextQty) => {
+                                  if (nextQty <= 0) removeFromCart(prod.id);
+                                  else if (inCart) updateCartQty(prod.id, nextQty);
+                                  else addToCart(prod, Math.max(moq, nextQty));
+                                }}
+                              />
+                              {qty < moq && (
+                                <span className="text-[8.5px] font-bold text-rose-600 dark:text-rose-400">
+                                  Min. {moq}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <motion.button
                               whileTap={{ scale: 0.9 }}
@@ -1828,11 +1903,11 @@ export default function CustomerPortalStorePage() {
                     <span className="text-[9px] font-sans text-slate-400 block">Est. Total</span>
                     <strong className="text-base font-black text-[#064635] dark:text-emerald-400">{fmtINR(cartTotals.estimatedTotal)}</strong>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => openOrderConfirm('QUOTATION')} className="h-8 text-[11px] font-bold border-emerald-400 text-[#064635] dark:text-emerald-300 cursor-pointer">
+                  <Button size="sm" variant="outline" disabled={submitCartMut.isPending || belowMoqItems.length > 0} onClick={() => openOrderConfirm('QUOTATION')} className="h-8 text-[11px] font-bold border-emerald-400 text-[#064635] dark:text-emerald-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                     Request Quotation
                   </Button>
-                  <Button size="sm" onClick={() => openOrderConfirm('ORDER')} className="h-8 text-[11px] font-bold bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer">
-                    Place Sales Order
+                  <Button size="sm" disabled={submitCartMut.isPending || belowMoqItems.length > 0} onClick={() => openOrderConfirm('ORDER')} className="h-8 text-[11px] font-bold bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    {belowMoqItems.length > 0 ? `Reach MOQ (${belowMoqItems.length})` : 'Place Sales Order'}
                   </Button>
                 </div>
               </div>

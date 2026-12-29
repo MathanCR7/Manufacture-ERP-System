@@ -1352,6 +1352,12 @@ function ProductForm({ editId, onBack }) {
       }
     }
 
+    const parsedMoq = Number(minOrderQty);
+    if (minOrderQty === '' || !Number.isFinite(parsedMoq) || parsedMoq < 1) {
+      Swal.fire({ title: 'Validation Error', text: 'Minimum order quantity must be at least 1.', icon: 'error' });
+      return;
+    }
+
     setSaving(true);
     setError(null);
     const payload = {
@@ -1384,7 +1390,7 @@ function ProductForm({ editId, onBack }) {
       stockMethod: stockMethod || 'FIFO',
       openingStock: Math.max(0, Number(openingStock || 0)),
       alertLevel: Math.max(0, Number(alertLevel || 0)),
-      minOrderQty: Math.max(1, Number(minOrderQty || 1)),
+      minOrderQty: Math.max(1, Math.round(Number(minOrderQty) || 1)),
       hsnCode: hsnCode || '',
       profitMargin: Math.max(0, Number(profitMargin || 0)),
       salePrice: Math.max(0, Number(salePrice || 0)),
@@ -1866,7 +1872,19 @@ function ProductForm({ editId, onBack }) {
                       min="1"
                       step="1"
                       value={minOrderQty}
-                      onChange={(e) => setMinOrderQty(Math.max(1, Number(e.target.value) || 1))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setMinOrderQty('');
+                        } else {
+                          const parsed = Number(raw);
+                          setMinOrderQty(Number.isFinite(parsed) ? raw : '');
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = Number(minOrderQty);
+                        setMinOrderQty(Number.isFinite(parsed) && parsed >= 1 ? Math.round(parsed) : 1);
+                      }}
                       placeholder="e.g. 24"
                       className="bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-slate-850 dark:text-slate-100 rounded-xl focus:ring-emerald-500 focus:border-emerald-500 font-bold font-mono"
                     />
@@ -2328,6 +2346,7 @@ function ProductForm({ editId, onBack }) {
 export default function ProductListPage() {
   const user = useAuthStore(s => s.user);
   const canEdit = user?.role === 'MAIN_MASTER';
+  const canEditMoq = canEdit || user?.role === 'SUPERVISOR';
 
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
@@ -2338,9 +2357,62 @@ export default function ProductListPage() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [priceHistoryProduct, setPriceHistoryProduct] = useState(null);
+  const [editingMoqId, setEditingMoqId] = useState(null);
+  const [editingMoqValue, setEditingMoqValue] = useState('1');
   // Default sort is code ascending (PRD-00001 first) as requested
   const [sortBy, setSortBy] = useState('code_asc');
   const itemsPerPage = 12;
+
+  const updateMoqMutation = useMutation({
+    mutationFn: async ({ id, minOrderQty: nextMoq }) => (await api.patch(`/products/${id}/moq`, { minOrderQty: nextMoq })).data,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      setEditingMoqId(null);
+      const isDark = document.documentElement.classList.contains('dark');
+      Swal.fire({
+        title: `<span class="font-bold text-sm text-slate-800 dark:text-slate-100">MOQ Saved</span>`,
+        html: `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${data?.message || 'Minimum order quantity updated.'}</p>`,
+        icon: 'success',
+        iconColor: '#10b981',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2400,
+        timerProgressBar: true,
+        background: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+        color: isDark ? '#f8fafc' : '#0f172a',
+        customClass: {
+          popup: 'rounded-xl border border-emerald-100 dark:border-emerald-950 shadow-lg p-3.5',
+          timerProgressBar: 'bg-emerald-500'
+        }
+      });
+    },
+    onError: (err) => {
+      Swal.fire({
+        icon: 'error',
+        title: 'MOQ Update Failed',
+        text: err.response?.data?.error || err.message || 'Could not update minimum order quantity.'
+      });
+    }
+  });
+
+  const handleStartMoqEdit = (item) => {
+    setEditingMoqId(item.id);
+    setEditingMoqValue(String(Math.max(1, Number(item.minOrderQty || 1))));
+  };
+
+  const handleSaveMoq = (item) => {
+    const parsed = Number(editingMoqValue);
+    if (editingMoqValue === '' || !Number.isFinite(parsed) || parsed < 1) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Invalid MOQ',
+        text: 'Minimum order quantity must be at least 1.'
+      });
+      return;
+    }
+    updateMoqMutation.mutate({ id: item.id, minOrderQty: Math.round(parsed) });
+  };
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['products'],
@@ -3093,9 +3165,15 @@ export default function ProductListPage() {
                         )}
                       </button>
                     </TableHead>
-                    {/* 9. Stock */}
+                    {/* 9. MOQ (Customer Store Minimum Order Qty) */}
+                    <TableHead className="py-2 px-3 text-center w-28">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                        MOQ
+                      </span>
+                    </TableHead>
+                    {/* 10. Stock */}
                     <TableHead className="py-2 px-3 text-right w-20">Stock</TableHead>
-                    {/* 10. Actions */}
+                    {/* 11. Actions */}
                     {canEdit && <TableHead className="py-2 px-3 text-right w-20">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
@@ -3112,13 +3190,14 @@ export default function ProductListPage() {
                         <TableCell className="py-2 px-3 text-center"><Skeleton className="h-4 w-14 mx-auto rounded" /></TableCell>
                         <TableCell className="py-2 px-3 text-right"><Skeleton className="h-4 w-20 ml-auto rounded" /></TableCell>
                         <TableCell className="py-2 px-3 text-right"><Skeleton className="h-4 w-20 ml-auto rounded" /></TableCell>
+                        <TableCell className="py-2 px-3 text-center"><Skeleton className="h-5 w-14 mx-auto rounded-full" /></TableCell>
                         <TableCell className="py-2 px-3 text-right"><Skeleton className="h-4 w-12 ml-auto rounded" /></TableCell>
                         {canEdit && <TableCell className="py-2 px-3 text-right"><Skeleton className="h-6 w-14 ml-auto rounded" /></TableCell>}
                       </TableRow>
                     ))
                   ) : paginated.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={canEdit ? 11 : 9} className="text-center py-10 text-slate-400">
+                      <TableCell colSpan={canEdit ? 12 : 10} className="text-center py-10 text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-1.5">
                           <Package className="w-7 h-7 text-slate-300 dark:text-slate-600 stroke-1" />
                           <p className="font-semibold text-xs text-slate-600 dark:text-slate-300">
@@ -3220,11 +3299,62 @@ export default function ProductListPage() {
                               </button>
                             </div>
                           </TableCell>
-                          {/* 9. Stock */}
+                          {/* 9. MOQ (Inline editable for MAIN_MASTER / SUPERVISOR) */}
+                          <TableCell className="py-2 px-2 text-center whitespace-nowrap">
+                            {editingMoqId === item.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  autoFocus
+                                  value={editingMoqValue}
+                                  onChange={(e) => setEditingMoqValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveMoq(item);
+                                    if (e.key === 'Escape') setEditingMoqId(null);
+                                  }}
+                                  className="w-14 h-6 px-1.5 text-center font-mono text-[11px] font-bold rounded-md border border-emerald-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-emerald-500"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={updateMoqMutation.isPending}
+                                  onClick={() => handleSaveMoq(item)}
+                                  className="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                                  title="Save MOQ"
+                                >
+                                  <Check className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingMoqId(null)}
+                                  className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center cursor-pointer"
+                                  title="Cancel"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : canEditMoq ? (
+                              <button
+                                type="button"
+                                onClick={() => handleStartMoqEdit(item)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer transition-colors"
+                                title="Click to update Customer Store Minimum Order Qty"
+                              >
+                                <span>{Math.max(1, Number(item.minOrderQty || 1))}</span>
+                                <span className="font-sans uppercase text-[9px] opacity-80">{item.unit?.abbreviation || item.unit?.name || 'pcs'}</span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                {Math.max(1, Number(item.minOrderQty || 1))} {item.unit?.abbreviation || item.unit?.name || 'pcs'}
+                              </span>
+                            )}
+                          </TableCell>
+                          {/* 10. Stock */}
                           <TableCell className="py-2 px-3 text-right font-mono text-slate-600 dark:text-slate-400 font-medium">
                             {item.currentStock ?? item.openingStock ?? 0}
                           </TableCell>
-                          {/* 10. Actions */}
+                          {/* 11. Actions */}
                           {canEdit && (
                             <TableCell className="py-2 px-3 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end space-x-1">
@@ -3426,6 +3556,56 @@ export default function ProductListPage() {
                               <span className="font-semibold text-slate-700 dark:text-slate-300 text-[10px]">
                                 {item.bom?.length || 0} items
                               </span>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">Store MOQ:</span>
+                              {editingMoqId === item.id ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    autoFocus
+                                    value={editingMoqValue}
+                                    onChange={(e) => setEditingMoqValue(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') handleSaveMoq(item);
+                                      if (e.key === 'Escape') setEditingMoqId(null);
+                                    }}
+                                    className="w-12 h-5 px-1 text-center font-mono text-[10px] font-bold rounded border border-emerald-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={updateMoqMutation.isPending}
+                                    onClick={() => handleSaveMoq(item)}
+                                    className="w-5 h-5 rounded bg-emerald-600 text-white inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                                    title="Save MOQ"
+                                  >
+                                    <Check className="w-2.5 h-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMoqId(null)}
+                                    className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center cursor-pointer"
+                                    title="Cancel"
+                                  >
+                                    <X className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              ) : canEditMoq ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartMoqEdit(item)}
+                                  className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold font-mono bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer"
+                                  title="Click to edit Minimum Order Quantity"
+                                >
+                                  Min. {Math.max(1, Number(item.minOrderQty || 1))} {uom}
+                                </button>
+                              ) : (
+                                <span className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-400">
+                                  Min. {Math.max(1, Number(item.minOrderQty || 1))} {uom}
+                                </span>
+                              )}
                             </div>
                             <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
                               <span className="text-[10px]">Total Cost:</span>

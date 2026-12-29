@@ -358,9 +358,10 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     expect(resOther.body.count).toBe(0);
   });
 
-  test('createPortalOrder enforces minOrderQty and sanitizes confidential stock counts', async () => {
+  test('createPortalOrder enforces minOrderQty (including NaN, 0, multi-item & duplicate splits) and sanitizes confidential stock counts', async () => {
     mockDb.finishedProduct.findMany.mockResolvedValue([
-      { id: 'p1', code: 'K101', productName: 'Desi Malai', salePrice: 20, cgst: 2.5, sgst: 2.5, currentStock: 854, minOrderQty: 24, unit: { abbreviation: 'pcs' } }
+      { id: 'p1', code: 'K101', productName: 'Desi Malai', salePrice: 20, cgst: 2.5, sgst: 2.5, currentStock: 854, minOrderQty: 24, unit: { abbreviation: 'pcs' } },
+      { id: 'p2', code: 'K103', productName: 'Kesar Malai', salePrice: 22, cgst: 2.5, sgst: 2.5, currentStock: 120, minOrderQty: 12, unit: { abbreviation: 'pcs' } }
     ]);
 
     const resLow = makeRes();
@@ -369,7 +370,40 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
       body: { items: [{ productId: 'p1', quantity: 10 }] }
     }, resLow, jest.fn());
     expect(resLow.statusCode).toBe(400);
+    expect(resLow.body.code).toBe('MOQ_NOT_MET');
     expect(resLow.body.error).toContain('minimum order quantity of 24 pcs');
+    expect(resLow.body.violations).toHaveLength(1);
+
+    const resNaN = makeRes();
+    await controller.createPortalOrder({
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: { items: [{ productId: 'p1', quantity: 'abc' }] }
+    }, resNaN, jest.fn());
+    expect(resNaN.statusCode).toBe(400);
+    expect(resNaN.body.code).toBe('MOQ_NOT_MET');
+
+    const resZero = makeRes();
+    await controller.createPortalOrder({
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: { items: [{ productId: 'p1', quantity: 0 }] }
+    }, resZero, jest.fn());
+    expect(resZero.statusCode).toBe(400);
+    expect(resZero.body.code).toBe('MOQ_NOT_MET');
+
+    const resMultiLow = makeRes();
+    await controller.createPortalOrder({
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: {
+        items: [
+          { productId: 'p1', quantity: 10 },
+          { productId: 'p1', quantity: 10 }, // combined 20 < 24
+          { productId: 'p2', quantity: 6 }   // 6 < 12
+        ]
+      }
+    }, resMultiLow, jest.fn());
+    expect(resMultiLow.statusCode).toBe(400);
+    expect(resMultiLow.body.code).toBe('MOQ_NOT_MET');
+    expect(resMultiLow.body.violations).toHaveLength(2);
 
     mockDb.customerPortalOrder.create.mockImplementation(async ({ data }) => ({
       id: 'ord-moq',
@@ -377,14 +411,19 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
       customer: { name: 'Royal Foods' },
       items: data.items.create
     }));
-    const resOk = makeRes();
+    const resSplitOk = makeRes();
     await controller.createPortalOrder({
       customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
-      body: { items: [{ productId: 'p1', quantity: 24 }] }
-    }, resOk, jest.fn());
-    expect(resOk.statusCode).toBe(201);
-    expect(resOk.body.stockCheckMeta.items[0]).toEqual({ productId: 'p1', inStock: true });
-    expect(resOk.body.stockCheckMeta.items[0].availableQty).toBeUndefined();
-    expect(resOk.body.stockCheckMeta.items[0].shortfall).toBeUndefined();
+      body: {
+        items: [
+          { productId: 'p1', quantity: 12 },
+          { productId: 'p1', quantity: 12 } // combined 24 >= 24
+        ]
+      }
+    }, resSplitOk, jest.fn());
+    expect(resSplitOk.statusCode).toBe(201);
+    expect(resSplitOk.body.stockCheckMeta.items[0]).toEqual({ productId: 'p1', inStock: true });
+    expect(resSplitOk.body.stockCheckMeta.items[0].availableQty).toBeUndefined();
+    expect(resSplitOk.body.stockCheckMeta.items[0].shortfall).toBeUndefined();
   });
 });

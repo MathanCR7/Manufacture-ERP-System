@@ -684,24 +684,71 @@ async function createPortalOrder(req, res, next) {
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
     const resolvedItems = [];
+    const qtyByProductId = new Map();
     for (const it of items) {
       const prod = prodMap.get(it.productId);
       if (!prod) {
         return res.status(400).json({ error: `Product ${it.productId} not found.` });
       }
+      const rawQty = Number(it.quantity);
+      const qty = Number.isFinite(rawQty) ? rawQty : 0;
+      if (qty <= 0) {
+        const uomName = prod.unit?.abbreviation || prod.unit?.name || 'PCS';
+        const minOrderQty = Math.max(1, Number(prod.minOrderQty || 1));
+        return res.status(400).json({
+          error: `${prod.productName || prod.name} requires a minimum order quantity of ${minOrderQty} ${uomName}.`,
+          code: 'MOQ_NOT_MET',
+          violations: [{
+            productId: prod.id,
+            code: prod.code,
+            name: prod.productName || prod.name,
+            orderedQty: qty,
+            minOrderQty,
+            uomName
+          }]
+        });
+      }
+      qtyByProductId.set(prod.id, (qtyByProductId.get(prod.id) || 0) + qty);
+    }
+
+    const moqViolations = [];
+    for (const [productId, totalQty] of qtyByProductId.entries()) {
+      const prod = prodMap.get(productId);
+      const uomName = prod.unit?.abbreviation || prod.unit?.name || 'PCS';
+      const minOrderQty = Math.max(1, Number(prod.minOrderQty || 1));
+      if (totalQty < minOrderQty) {
+        moqViolations.push({
+          productId: prod.id,
+          code: prod.code,
+          name: prod.productName || prod.name,
+          orderedQty: totalQty,
+          minOrderQty,
+          uomName
+        });
+      }
+    }
+
+    if (moqViolations.length > 0) {
+      const first = moqViolations[0];
+      const msg = moqViolations.length === 1
+        ? `${first.name} requires a minimum order quantity of ${first.minOrderQty} ${first.uomName} (ordered ${first.orderedQty}).`
+        : `${moqViolations.length} items are below their minimum order quantity. First: ${first.name} requires at least ${first.minOrderQty} ${first.uomName}.`;
+      return res.status(400).json({
+        error: msg,
+        code: 'MOQ_NOT_MET',
+        violations: moqViolations
+      });
+    }
+
+    for (const it of items) {
+      const prod = prodMap.get(it.productId);
       const cgst = Number(prod.cgst || 0);
       const sgst = Number(prod.sgst || 0);
       const igst = Number(prod.igst || 0);
       const gstRate = igst > 0 ? igst : (cgst + sgst > 0 ? cgst + sgst : 5);
       const uomName = prod.unit?.abbreviation || prod.unit?.name || 'PCS';
       const minOrderQty = Math.max(1, Number(prod.minOrderQty || 1));
-      const qty = Math.max(0, Number(it.quantity || 0));
-
-      if (qty < minOrderQty) {
-        return res.status(400).json({
-          error: `${prod.productName || prod.name} requires a minimum order quantity of ${minOrderQty} ${uomName}.`
-        });
-      }
+      const qty = Number(it.quantity);
 
       resolvedItems.push({
         productId: prod.id,

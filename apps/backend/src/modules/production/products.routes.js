@@ -1395,7 +1395,10 @@ const productValidationSchema = z.object({
   stockMethod: z.string().default('FIFO'),
   openingStock: z.preprocess(v => Math.max(0, Number(v) || 0), z.number().nonnegative().default(0)),
   alertLevel: z.preprocess(v => Math.max(0, Number(v) || 0), z.number().nonnegative().default(0)),
-  minOrderQty: z.preprocess(v => Math.max(1, Number(v) || 1), z.number().min(1).default(1)),
+  minOrderQty: z.preprocess(v => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 1 ? Math.round(n) : 1;
+  }, z.number().int().min(1).default(1)),
   profitMargin: z.preprocess(v => Math.max(0, Number(v) || 0), z.number().nonnegative().default(0)),
   salePrice: z.preprocess(v => Math.max(0, Number(v) || 0), z.number().nonnegative().optional().nullable().default(0)),
   cgst: z.preprocess(v => Number(v) || 0, z.number().default(18)),
@@ -2671,6 +2674,51 @@ router.put('/:id/price', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPE
       success: true,
       message: `Price updated successfully from ₹${Number(updated.salePrice).toFixed(2)}`,
       product: updated
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PATCH /api/products/:id/moq
+ * Dedicated endpoint to update a product's Minimum Order Quantity (MOQ) for the B2B Customer Store.
+ * Persists directly to PostgreSQL (products.minimum_order_qty) via Prisma.
+ */
+router.patch('/:id/moq', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR']), async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const raw = req.body?.minOrderQty;
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return res.status(400).json({ error: 'Minimum order quantity is required and must be at least 1.' });
+    }
+    const numMoq = Number(raw);
+    if (!Number.isFinite(numMoq) || numMoq < 1) {
+      return res.status(400).json({ error: 'Minimum order quantity must be a valid number greater than or equal to 1.' });
+    }
+    const moq = Math.round(numMoq);
+
+    const existing = await prisma.finishedProduct.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, code: true, name: true, minOrderQty: true }
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const updated = await prisma.finishedProduct.update({
+      where: { id },
+      data: { minOrderQty: moq },
+      select: { id: true, code: true, name: true, minOrderQty: true }
+    });
+
+    res.json({
+      success: true,
+      message: `Minimum order quantity updated to ${moq} for ${updated.code}`,
+      product: {
+        ...updated,
+        minOrderQty: Math.max(1, Number(updated.minOrderQty || 1))
+      }
     });
   } catch (err) {
     next(err);
