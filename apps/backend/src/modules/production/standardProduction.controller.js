@@ -53,6 +53,45 @@ function canViewCosting(user) {
   return ['MAIN_MASTER', 'ADMIN', 'SUPERVISOR'].includes(role);
 }
 
+function dedupeAllocatedBatches(allocs = []) {
+  const seen = new Set();
+  const out = [];
+  for (const ab of allocs) {
+    if (!ab) continue;
+    const key = [
+      String(ab.batchId || ab.inventory_batch_id || ab.lotNumber || ab.lot_number || '').trim(),
+      String(ab.grnNumber || ab.grn_number || '').trim(),
+      String(ab.poNumber || ab.po_number || '').trim()
+    ].join('::');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(ab);
+  }
+  return out;
+}
+
+function matchAllocationsForLine(savedBatchAllocations = [], line = {}) {
+  if (!Array.isArray(savedBatchAllocations) || savedBatchAllocations.length === 0) return [];
+  const lineId = line.id ? String(line.id) : null;
+  // 1. Primary strict match: exact usage_id belonging to this RM line (prevents cross-row duplication)
+  const direct = lineId
+    ? savedBatchAllocations.filter(a => a && a.usage_id && String(a.usage_id) === lineId)
+    : [];
+  if (direct.length > 0) return dedupeAllocatedBatches(direct);
+
+  // 2. Legacy fallback ONLY for rows without usage_id linkage, strictly scoped to this row's RM / lot
+  const fallback = savedBatchAllocations.filter(a => {
+    if (!a) return false;
+    if (a.usage_id && lineId && String(a.usage_id) !== lineId) return false;
+    return (
+      (line.raw_material_id && a.matched_rm_id && String(a.matched_rm_id) === String(line.raw_material_id)) ||
+      (line.lot_id && a.inventory_batch_id && String(a.inventory_batch_id) === String(line.lot_id)) ||
+      (line.lot_batch_no && a.lot_number && String(a.lot_number) === String(line.lot_batch_no))
+    );
+  });
+  return dedupeAllocatedBatches(fallback);
+}
+
 let isSchemaEnsured = false;
 async function ensureStandardProductionSchema(p = prisma) {
   if (isSchemaEnsured) return;
@@ -462,11 +501,14 @@ class StandardProductionController {
           WHERE id = $1;
         `, batch.id, defaultShortCode, mouldAllocationsJson).catch(() => {});
 
-        // If formulation lines were sent, save them into production_batch_rm_line
+        // If formulation lines were sent, save unique lines into production_batch_rm_line
         const rawMaterials = Array.isArray(data.rawMaterials) ? data.rawMaterials : [];
+        const seenCreateRmIds = new Set();
         for (const rm of rawMaterials) {
           const rmId = rm.rawMaterialId || rm.rmId;
           if (!rmId) continue;
+          if (seenCreateRmIds.has(String(rmId))) continue;
+          seenCreateRmIds.add(String(rmId));
 
           // Lookup RM defaults safely
           const rmMaster = await tx.$queryRawUnsafe(`
@@ -529,9 +571,9 @@ class StandardProductionController {
             );
           } catch (_) {}
 
-          // Persist raw material batch allocations to database
+          // Persist unique raw material batch allocations to database
           if (Array.isArray(rm.allocatedBatches) && rm.allocatedBatches.length > 0) {
-            for (const ab of rm.allocatedBatches) {
+            for (const ab of dedupeAllocatedBatches(rm.allocatedBatches)) {
               const isManual = Boolean(ab.isManualOverride || String(ab.batchId).startsWith('manual-'));
               const lotNum = ab.lotNumber || ab.internalBatchNo || 'LOT-DIRECT';
               
@@ -1202,9 +1244,22 @@ class StandardProductionController {
           });
         }
 
+        // Deduplicate lines by rawMaterialId (prevents duplicate GRN-fanout rows from multiplying on save)
+        const dedupedEnrichedLines = [];
+        const seenRmIds = new Set();
+        for (const el of enrichedLines) {
+          const rmKey = String(el.rawMaterialId || '');
+          if (rmKey && seenRmIds.has(rmKey)) continue;
+          if (rmKey) seenRmIds.add(rmKey);
+          dedupedEnrichedLines.push({
+            ...el,
+            allocatedBatches: Array.isArray(el.allocatedBatches) ? dedupeAllocatedBatches(el.allocatedBatches) : el.allocatedBatches
+          });
+        }
+
         // Compute evaporation using shared calculation engine
         const computed = calculateEvaporation({
-          lines: enrichedLines,
+          lines: dedupedEnrichedLines,
           evaporationPct,
           mergeStage,
           evaporationApplied
@@ -1277,9 +1332,9 @@ class StandardProductionController {
             );
           } catch (_) {}
 
-          // If raw material line has allocated lots, persist to production_batch_allocations
+          // If raw material line has allocated lots, persist unique lots to production_batch_allocations
           if (Array.isArray(line.allocatedBatches) && line.allocatedBatches.length > 0) {
-            for (const ab of line.allocatedBatches) {
+            for (const ab of dedupeAllocatedBatches(line.allocatedBatches)) {
               const isManual = Boolean(ab.isManualOverride || String(ab.batchId).startsWith('manual-'));
               const lotNum = ab.lotNumber || ab.internalBatchNo || 'LOT-DIRECT';
 
@@ -1853,7 +1908,13 @@ class StandardProductionController {
           FROM production_batch_rm_line pbl
           LEFT JOIN "RawMaterial" rm ON rm.id = pbl.raw_material_id
           LEFT JOIN "InventoryBatch" ib ON ib.id = pbl.lot_id
-          LEFT JOIN "GRNReceiveItem" gri ON gri."grnId" = ib."grnId"
+          LEFT JOIN LATERAL (
+            SELECT "expiryDate", "mfgDate"
+            FROM "GRNReceiveItem"
+            WHERE "grnId" = ib."grnId" AND "rmId" = ib."rawMaterialId"
+            ORDER BY "expiryDate" ASC NULLS LAST
+            LIMIT 1
+          ) gri ON TRUE
           LEFT JOIN "UOM" uom_tbl ON uom_tbl.id = rm."unitId"
           WHERE pbl.batch_id = $1
           ORDER BY pbl.created_at;
@@ -1919,7 +1980,13 @@ class StandardProductionController {
             FROM production_batch_rm_usage u
             LEFT JOIN "RawMaterial" rm ON rm.id = u.rm_id
             LEFT JOIN "InventoryBatch" ib ON ib.id = u.allocated_batch_id
-            LEFT JOIN "GRNReceiveItem" gri ON gri."grnId" = ib."grnId"
+            LEFT JOIN LATERAL (
+              SELECT "expiryDate", "mfgDate"
+              FROM "GRNReceiveItem"
+              WHERE "grnId" = ib."grnId" AND "rmId" = ib."rawMaterialId"
+              ORDER BY "expiryDate" ASC NULLS LAST
+              LIMIT 1
+            ) gri ON TRUE
             LEFT JOIN "UOM" uom_tbl ON uom_tbl.id = rm."unitId"
             WHERE u.batch_id = $1
             ORDER BY u.id;
@@ -2005,7 +2072,13 @@ class StandardProductionController {
            FROM "production_batch_allocations" pba
            LEFT JOIN production_batch_rm_usage u ON u.id = pba.usage_id
            LEFT JOIN "InventoryBatch" ib ON ib.id = pba.inventory_batch_id
-           LEFT JOIN "GRNReceiveItem" gri ON gri."grnId" = ib."grnId"
+           LEFT JOIN LATERAL (
+             SELECT "expiryDate", "mfgDate"
+             FROM "GRNReceiveItem"
+             WHERE "grnId" = ib."grnId" AND "rmId" = ib."rawMaterialId"
+             ORDER BY "expiryDate" ASC NULLS LAST
+             LIMIT 1
+           ) gri ON TRUE
            WHERE pba.batch_id = $1`,
           id
         );
@@ -2033,7 +2106,13 @@ class StandardProductionController {
             ) AS expiry_date,
             ib."netQty" AS remaining_qty
           FROM "InventoryBatch" ib
-          LEFT JOIN "GRNReceiveItem" gri ON gri."grnId" = ib."grnId" AND gri."rmId" = ib."rawMaterialId"
+          LEFT JOIN LATERAL (
+            SELECT "expiryDate", "mfgDate"
+            FROM "GRNReceiveItem"
+            WHERE "grnId" = ib."grnId" AND "rmId" = ib."rawMaterialId"
+            ORDER BY "expiryDate" ASC NULLS LAST
+            LIMIT 1
+          ) gri ON TRUE
           WHERE ib."rawMaterialId" = ANY($1::text[]) AND ib."netQty" > 0
           ORDER BY ib."expiryDate" ASC, ib."createdAt" ASC;
         `, rmIds);
@@ -2527,13 +2606,7 @@ class StandardProductionController {
             liquidMl = toMl(taken, uom, density);
           } catch (_) {}
 
-          const matchedAllocs = (savedBatchAllocations || []).filter(a =>
-            (a.matched_rm_id && (a.matched_rm_id === line.raw_material_id || a.matched_rm_id === line.id)) ||
-            a.usage_id === line.id ||
-            a.usage_id === line.raw_material_id ||
-            (line.lot_id && a.inventory_batch_id === line.lot_id) ||
-            (line.lot_batch_no && a.lot_number === line.lot_batch_no)
-          );
+          const matchedAllocs = matchAllocationsForLine(savedBatchAllocations, line);
           const lotBatches = matchedAllocs.length > 0
             ? matchedAllocs.map(a => ({
                 batchId: a.inventory_batch_id || a.lot_number,
@@ -2901,14 +2974,7 @@ class StandardProductionController {
         productStagesMap: parsedProductStagesMap,
         productYields: savedProductYields,
         rmLines: rmLines.map(r => {
-          const matchedAllocs = (savedBatchAllocations || []).filter(a => 
-            (a.matched_rm_id && (a.matched_rm_id === r.raw_material_id || a.matched_rm_id === r.id)) ||
-            a.usage_id === r.id || 
-            a.usage_id === r.raw_material_id ||
-            (r.lot_id && a.inventory_batch_id === r.lot_id) ||
-            (r.lot_batch_no && a.lot_number === r.lot_batch_no) ||
-            (a.inventory_batch_id && batchMap.has(r.raw_material_id) && batchMap.get(r.raw_material_id).some(b => b.id === a.inventory_batch_id || b.batchNo === a.lot_number))
-          );
+          const matchedAllocs = matchAllocationsForLine(savedBatchAllocations, r);
           const allocatedBatches = matchedAllocs.map(a => ({
             batchId: a.inventory_batch_id || a.lot_number,
             lotNumber: a.lot_number,
@@ -4587,4 +4653,7 @@ async function txOrPrisma(p, sql, ...params) {
   return await p.$queryRawUnsafe(sql, ...params);
 }
 
-module.exports = new StandardProductionController();
+const controllerInstance = new StandardProductionController();
+controllerInstance._dedupeAllocatedBatches = dedupeAllocatedBatches;
+controllerInstance._matchAllocationsForLine = matchAllocationsForLine;
+module.exports = controllerInstance;
