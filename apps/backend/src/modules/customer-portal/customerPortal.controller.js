@@ -335,6 +335,7 @@ async function getPortalCatalog(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
     const customerId = req.customerPortal.customerId;
+    const portalAccountId = req.customerPortal.portalAccountId;
     const {
       search = '',
       categoryId = 'ALL',
@@ -345,7 +346,7 @@ async function getPortalCatalog(req, res, next) {
       maxPrice = ''
     } = req.query;
 
-    const [products, categories, subcategories, erpOrderItems, portalOrderItems, ratings] = await Promise.all([
+    const [products, categories, subcategories, erpOrderItems, portalOrderItems, ratings, wishlistRows] = await Promise.all([
       prisma.finishedProduct.findMany({
         where: { deletedAt: null },
         include: {
@@ -374,8 +375,13 @@ async function getPortalCatalog(req, res, next) {
       }).catch(() => []),
       prisma.customerProductRating.findMany({
         select: { productId: true, customerId: true, rating: true }
+      }).catch(() => []),
+      prisma.customerPortalWishlist.findMany({
+        where: { portalAccountId },
+        select: { productId: true }
       }).catch(() => [])
     ]);
+    const wishlistSet = new Set((wishlistRows || []).map((w) => w.productId));
 
     const soldMap = {};
     for (const row of erpOrderItems) {
@@ -444,6 +450,7 @@ async function getPortalCatalog(req, res, next) {
         avgRating,
         ratingCount,
         myRating: myRatingMap[p.id] || 0,
+        isWishlisted: wishlistSet.has(p.id),
         createdAt: p.createdAt
       };
     });
@@ -522,6 +529,125 @@ async function ratePortalProduct(req, res, next) {
     });
 
     res.json(saved);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMyWishlist(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const portalAccountId = req.customerPortal.portalAccountId;
+
+    const rows = await prisma.customerPortalWishlist.findMany({
+      where: { portalAccountId },
+      include: {
+        product: {
+          include: {
+            category: { select: { id: true, name: true } },
+            subcategory: { select: { id: true, name: true } },
+            unit: { select: { id: true, name: true, abbreviation: true } }
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const items = rows
+      .filter((r) => r.product && !r.product.deletedAt)
+      .map((r) => {
+        const p = r.product;
+        const cgst = Number(p.cgst || 0);
+        const sgst = Number(p.sgst || 0);
+        const igst = Number(p.igst || 0);
+        const gstRate = igst > 0 ? igst : (cgst + sgst > 0 ? cgst + sgst : 5);
+        return {
+          wishlistId: r.id,
+          createdAt: r.createdAt,
+          id: p.id,
+          productId: p.id,
+          code: p.code,
+          sku: p.sku,
+          name: p.productName || p.name,
+          categoryId: p.categoryId,
+          categoryName: p.category?.name || 'Uncategorized',
+          subcategoryId: p.subcategoryId,
+          subcategoryName: p.subcategory?.name || null,
+          uomName: p.unit?.abbreviation || p.unit?.name || 'pcs',
+          salePrice: Number(p.salePrice || 0),
+          gstRate,
+          currentStock: Number(p.currentStock || 0),
+          imageUrl: p.imageUrl || null
+        };
+      });
+
+    res.json({
+      count: items.length,
+      productIds: items.map((i) => i.productId),
+      items
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleWishlistItem(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const { productId } = req.params;
+    const portalAccountId = req.customerPortal.portalAccountId;
+    const customerId = req.customerPortal.customerId;
+
+    const product = await prisma.finishedProduct.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true }
+    });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+
+    const existing = await prisma.customerPortalWishlist.findUnique({
+      where: {
+        portalAccountId_productId: { portalAccountId, productId }
+      }
+    });
+
+    let wishlisted = false;
+    if (existing) {
+      await prisma.customerPortalWishlist.delete({ where: { id: existing.id } });
+      wishlisted = false;
+    } else {
+      await prisma.customerPortalWishlist.create({
+        data: { portalAccountId, customerId, productId }
+      });
+      wishlisted = true;
+    }
+
+    const count = await prisma.customerPortalWishlist.count({
+      where: { portalAccountId }
+    });
+
+    res.json({ wishlisted, productId, count });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function removeWishlistItem(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const { productId } = req.params;
+    const portalAccountId = req.customerPortal.portalAccountId;
+
+    await prisma.customerPortalWishlist.deleteMany({
+      where: { portalAccountId, productId }
+    });
+
+    const count = await prisma.customerPortalWishlist.count({
+      where: { portalAccountId }
+    });
+
+    res.json({ wishlisted: false, productId, count });
   } catch (err) {
     next(err);
   }
@@ -2134,6 +2260,9 @@ module.exports = {
   getPortalProfile,
   getPortalCatalog,
   ratePortalProduct,
+  getMyWishlist,
+  toggleWishlistItem,
+  removeWishlistItem,
   createPortalOrder,
   listMyPortalOrders,
   respondToQuotation,

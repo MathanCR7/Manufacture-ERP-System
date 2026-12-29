@@ -192,7 +192,23 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
       CONSTRAINT "customer_product_ratings_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE,
       CONSTRAINT "customer_product_ratings_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE
     );`,
-    `CREATE INDEX IF NOT EXISTS "customer_product_ratings_product_idx" ON "customer_product_ratings"("product_id");`
+    `CREATE INDEX IF NOT EXISTS "customer_product_ratings_product_idx" ON "customer_product_ratings"("product_id");`,
+
+    // 6. Per-User Customer Portal Wishlist / Heart Table (isolated by portal_account_id)
+    `CREATE TABLE IF NOT EXISTS "customer_portal_wishlist" (
+      "id" TEXT NOT NULL,
+      "portal_account_id" TEXT NOT NULL,
+      "customer_id" TEXT NOT NULL,
+      "product_id" TEXT NOT NULL,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "customer_portal_wishlist_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "customer_portal_wishlist_account_product_key" UNIQUE ("portal_account_id", "product_id"),
+      CONSTRAINT "customer_portal_wishlist_account_fkey" FOREIGN KEY ("portal_account_id") REFERENCES "customer_portal_accounts"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "customer_portal_wishlist_customer_fkey" FOREIGN KEY ("customer_id") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "customer_portal_wishlist_product_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    );`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_account_idx" ON "customer_portal_wishlist"("portal_account_id");`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_product_idx" ON "customer_portal_wishlist"("product_id");`
   ];
 
   let applied = 0;

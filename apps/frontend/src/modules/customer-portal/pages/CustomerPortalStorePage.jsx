@@ -9,7 +9,8 @@ import {
   Plus, Minus, Trash2, LogOut, CheckCircle2, CreditCard,
   QrCode, Smartphone, ShieldCheck, AlertTriangle, X, Package,
   Info, Lock, Check, Truck, Calendar, Factory, LayoutGrid, List,
-  PanelRightClose, PanelRightOpen, ChevronRight, SlidersHorizontal
+  PanelRightClose, PanelRightOpen, ChevronRight, SlidersHorizontal,
+  Heart, Sun, Moon, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,7 @@ import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
+const THEME_KEY = 'cp_store_theme';
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtCompactINR = (v) => {
   const n = Number(v || 0);
@@ -44,8 +46,8 @@ const PAYMENT_UNLOCKED_STATUSES = [
 ];
 
 const ACCENT_BAR_COLORS = [
-  'bg-amber-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-rose-500',
-  'bg-sky-500', 'bg-violet-500', 'bg-orange-500', 'bg-teal-500'
+  'bg-emerald-500', 'bg-teal-500', 'bg-amber-500', 'bg-indigo-500',
+  'bg-rose-500', 'bg-sky-500', 'bg-violet-500', 'bg-orange-500'
 ];
 
 const getAccentBar = (key = '') => {
@@ -58,20 +60,20 @@ const getAccentBar = (key = '') => {
 };
 
 const ORDER_STATUS_META = {
-  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' },
-  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' },
-  QUOTATION_SENT: { label: 'Price Quote Received', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300' },
-  QUOTATION_ACCEPTED: { label: 'Accepted • Awaiting SO', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300' },
-  QUOTATION_REJECTED: { label: 'Quotation Declined', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300' },
-  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300' },
-  WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' },
-  ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300' },
-  SALES_ORDER_RAISED: { label: 'Order Received • Ready to Pay', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300' },
-  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
-  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
-  DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300' },
-  INVOICED: { label: 'Delivered & Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' },
-  CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' }
+  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  QUOTATION_SENT: { label: 'Price Quote Received', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800' },
+  QUOTATION_ACCEPTED: { label: 'Accepted • Awaiting SO', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
+  QUOTATION_REJECTED: { label: 'Quotation Declined', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' },
+  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' },
+  WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' },
+  SALES_ORDER_RAISED: { label: 'Order Received • Ready to Pay', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800' },
+  INVOICED: { label: 'Delivered & Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400' }
 };
 
 function OrderLifecycleTimeline({ order }) {
@@ -112,7 +114,7 @@ function OrderLifecycleTimeline({ order }) {
             : current
             ? step.isProd
               ? 'bg-orange-500 text-white border-orange-500 ring-3 ring-orange-100 dark:ring-orange-950/60'
-              : 'bg-indigo-600 text-white border-indigo-600 ring-3 ring-indigo-100 dark:ring-indigo-950/60'
+              : 'bg-[#064635] text-white border-[#064635] ring-3 ring-emerald-100 dark:bg-emerald-600 dark:border-emerald-500 dark:ring-emerald-950/70'
             : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700';
 
           const lineCls = stageRank > step.rank ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-800';
@@ -127,7 +129,7 @@ function OrderLifecycleTimeline({ order }) {
               </div>
               <span className={`mt-1 text-[9px] font-bold text-center leading-tight px-0.5 ${
                 current
-                  ? (step.isProd ? 'text-orange-700 dark:text-orange-300' : 'text-indigo-700 dark:text-indigo-300')
+                  ? (step.isProd ? 'text-orange-700 dark:text-orange-300' : 'text-emerald-800 dark:text-emerald-300')
                   : completed
                   ? 'text-emerald-700 dark:text-emerald-300'
                   : 'text-slate-400'
@@ -144,40 +146,64 @@ function OrderLifecycleTimeline({ order }) {
 
 function getStockPill(stock) {
   const n = Number(stock || 0);
-  if (n > 10) return { text: `Stock ${n}`, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' };
-  if (n > 0) return { text: `Only ${n}`, cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' };
-  return { text: 'Stock 0', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' };
+  if (n > 10) return { text: `Stock ${n}`, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800' };
+  if (n > 0) return { text: `Only ${n}`, cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800' };
+  return { text: 'Stock 0', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800' };
 }
 
-function QtyStepper({ value, onDecrement, onIncrement, onChange, compact = false }) {
+/**
+ * Custom Forest-Emerald Pill Quantity Stepper (matches uploaded screenshot design):
+ * Deep forest outer pill + soft mint rounded-square - / + buttons + bold centered qty & unit.
+ */
+function EmeraldPillStepper({ value, unit = 'pcs', onDecrement, onIncrement, onChange, size = 'md' }) {
+  const isSm = size === 'sm';
   return (
-    <div className={`inline-flex items-center rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs ${compact ? 'h-6' : 'h-6.5'}`}>
-      <button
+    <div
+      className={`inline-flex items-center justify-between bg-[#064635] dark:bg-[#05382A] border border-[#0B5D47] dark:border-emerald-500/40 rounded-full shadow-sm select-none ${
+        isSm ? 'p-0.5 gap-1 h-7.5 min-w-[92px]' : 'p-1 gap-1.5 h-9 min-w-[114px]'
+      }`}
+    >
+      <motion.button
+        whileTap={{ scale: 0.86 }}
         type="button"
         onClick={onDecrement}
-        className={`${compact ? 'w-5.5' : 'w-6'} h-full flex items-center justify-center hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold cursor-pointer transition-colors`}
+        className={`flex items-center justify-center rounded-full bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#064635] cursor-pointer transition-colors shrink-0 ${
+          isSm ? 'w-6 h-6' : 'w-7 h-7'
+        }`}
         aria-label="Decrease quantity"
       >
-        <Minus className="w-2.5 h-2.5" />
-      </button>
-      <input
-        type="number"
-        min="0"
-        value={value}
-        onChange={(e) => {
-          const parsed = parseInt(e.target.value, 10);
-          onChange(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
-        }}
-        className={`${compact ? 'w-8 text-[10.5px]' : 'w-9 text-[11px]'} text-center font-mono font-bold text-slate-900 dark:text-white bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
-      />
-      <button
+        <Minus className={isSm ? 'w-3 h-3 stroke-[2.5]' : 'w-3.5 h-3.5 stroke-[2.5]'} />
+      </motion.button>
+
+      <div className="flex flex-col items-center justify-center leading-none min-w-[28px] px-0.5">
+        <input
+          type="number"
+          min="0"
+          value={value}
+          onChange={(e) => {
+            const parsed = parseInt(e.target.value, 10);
+            onChange(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+          }}
+          className={`text-center font-mono font-black text-white bg-transparent outline-none leading-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+            isSm ? 'w-8 text-[11px]' : 'w-9 text-xs'
+          }`}
+        />
+        <span className={`font-semibold text-emerald-100/90 uppercase tracking-tight leading-none mt-0.5 ${isSm ? 'text-[7.5px]' : 'text-[8px]'}`}>
+          {unit}
+        </span>
+      </div>
+
+      <motion.button
+        whileTap={{ scale: 0.86 }}
         type="button"
         onClick={onIncrement}
-        className={`${compact ? 'w-5.5' : 'w-6'} h-full flex items-center justify-center hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold cursor-pointer transition-colors`}
+        className={`flex items-center justify-center rounded-full bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#064635] cursor-pointer transition-colors shrink-0 ${
+          isSm ? 'w-6 h-6' : 'w-7 h-7'
+        }`}
         aria-label="Increase quantity"
       >
-        <Plus className="w-2.5 h-2.5" />
-      </button>
+        <Plus className={isSm ? 'w-3 h-3 stroke-[2.5]' : 'w-3.5 h-3.5 stroke-[2.5]'} />
+      </motion.button>
     </div>
   );
 }
@@ -196,7 +222,26 @@ export default function CustomerPortalStorePage() {
     }
   }, [token, navigate]);
 
-  const [activeView, setActiveView] = useState('catalog'); // 'catalog' | 'orders'
+  // Persistent Dark / Light theme shared with CustomerPortalLoginPage
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const [activeView, setActiveView] = useState('catalog'); // 'catalog' | 'wishlist' | 'orders'
   const [viewMode, setViewMode] = useState(() => {
     try {
       return localStorage.getItem('cp_store_view_mode') === 'list' ? 'list' : 'grid';
@@ -228,16 +273,19 @@ export default function CustomerPortalStorePage() {
   const [deliveryMode, setDeliveryMode] = useState('Road Transport');
   const [customerNote, setCustomerNote] = useState('');
 
-  // Add-to-cart flying animation + toast feedback
+  // Add-to-cart flying animation + 3-second Zepto-style "Added to Cart" popup
   const headerCartRef = useRef(null);
   const [flyItems, setFlyItems] = useState([]);
-  const [addedToast, setAddedToast] = useState(null);
-  const [recentAddedId, setRecentAddedId] = useState(null);
-  const toastTimerRef = useRef(null);
+  const [cartPopupVisible, setCartPopupVisible] = useState(false);
+  const [recentAddedIds, setRecentAddedIds] = useState([]); // ordered newest-first
+  const [recentAddedFlashId, setRecentAddedFlashId] = useState(null);
+  const [popupSeq, setPopupSeq] = useState(0);
+  const popupTimerRef = useRef(null);
   const flashTimerRef = useRef(null);
 
-  // Confirmation Alert Modal
+  // Confirmation Alert Modal + Logout Confirm Modal
   const [decisionAlert, setDecisionAlert] = useState(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   // Cashfree Payment Modal State
   const [cashfreeModal, setCashfreeModal] = useState(null);
@@ -255,7 +303,7 @@ export default function CustomerPortalStorePage() {
   }, [viewMode]);
 
   useEffect(() => () => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
   }, []);
 
@@ -266,13 +314,19 @@ export default function CustomerPortalStorePage() {
   });
 
   const { data: catalogRes, isLoading: catalogLoading } = useQuery({
-    queryKey: ['cp-catalog'],
+    queryKey: ['cp-catalog', account?.id],
     queryFn: () => customerApi.get('/customer-portal/catalog').then((r) => r.data),
     enabled: Boolean(token)
   });
 
+  const { data: wishlistRes, isLoading: wishlistLoading } = useQuery({
+    queryKey: ['cp-wishlist', account?.id],
+    queryFn: () => customerApi.get('/customer-portal/wishlist').then((r) => r.data),
+    enabled: Boolean(token)
+  });
+
   const { data: myOrders = [], isLoading: ordersLoading } = useQuery({
-    queryKey: ['cp-my-orders'],
+    queryKey: ['cp-my-orders', account?.id],
     queryFn: () => customerApi.get('/customer-portal/orders').then((r) => r.data || []),
     enabled: Boolean(token),
     refetchInterval: 30000,
@@ -283,6 +337,11 @@ export default function CustomerPortalStorePage() {
   const products = useMemo(() => catalogRes?.products || [], [catalogRes]);
   const categories = useMemo(() => catalogRes?.categories || [], [catalogRes]);
   const subcategories = useMemo(() => catalogRes?.subcategories || [], [catalogRes]);
+  const wishlistItems = useMemo(() => wishlistRes?.items || [], [wishlistRes]);
+  const wishlistIdSet = useMemo(() => {
+    if (wishlistRes?.productIds) return new Set(wishlistRes.productIds);
+    return new Set(products.filter((p) => p.isWishlisted).map((p) => p.id));
+  }, [wishlistRes, products]);
 
   const productById = useMemo(() => {
     const map = new Map();
@@ -318,7 +377,7 @@ export default function CustomerPortalStorePage() {
     return categories.find((c) => c.id === categoryId)?.name || 'Category';
   }, [categories, categoryId]);
 
-  // Always resolve live catalog price/GST so stale localStorage cart items stay accurate
+  // Live catalog price/GST resolution (never stuck with stale localStorage GST)
   const liveCart = useMemo(() => {
     return (cart || []).map((item) => {
       const liveProd = productById.get(item.productId);
@@ -328,6 +387,7 @@ export default function CustomerPortalStorePage() {
             salePrice: Number(liveProd.salePrice ?? item.salePrice ?? 0),
             gstRate: Number(liveProd.gstRate ?? item.gstRate ?? 5),
             uomName: liveProd.uomName || item.uomName || 'pcs',
+            imageUrl: liveProd.imageUrl || item.imageUrl || null,
             currentStock: Number(liveProd.currentStock ?? 0)
           }
         : item;
@@ -344,12 +404,7 @@ export default function CustomerPortalStorePage() {
     let list = [...products];
     if (searchTerm.trim()) {
       list = fuzzyFilterAndSort(list, searchTerm, (p) => [
-        p.name,
-        p.code,
-        p.sku,
-        p.categoryName,
-        p.subcategoryName,
-        p.brand,
+        p.name, p.code, p.sku, p.categoryName, p.subcategoryName, p.brand
       ]);
     }
     if (categoryId !== 'ALL') {
@@ -365,15 +420,10 @@ export default function CustomerPortalStorePage() {
       list = list.filter((p) => Number(p.salePrice) <= Number(maxPrice));
     }
 
-    if (quickFilter === 'top_selling') {
-      list = list.filter((p) => p.unitsSold > 0);
-    } else if (quickFilter === 'top_rated') {
-      list = list.filter((p) => p.avgRating > 0);
-    } else if (quickFilter === 'low_cost') {
-      list = list.filter((p) => Number(p.salePrice) > 0);
-    } else if (quickFilter === 'in_stock') {
-      list = list.filter((p) => p.currentStock > 0);
-    }
+    if (quickFilter === 'top_selling') list = list.filter((p) => p.unitsSold > 0);
+    else if (quickFilter === 'top_rated') list = list.filter((p) => p.avgRating > 0);
+    else if (quickFilter === 'low_cost') list = list.filter((p) => Number(p.salePrice) > 0);
+    else if (quickFilter === 'in_stock') list = list.filter((p) => p.currentStock > 0);
 
     const effectiveSort = quickFilter === 'low_cost' && sortBy === 'popular' ? 'price_asc' : sortBy;
 
@@ -403,17 +453,39 @@ export default function CustomerPortalStorePage() {
       gst,
       roundOff,
       estimatedTotal: Math.max(0, raw + roundOff),
-      count: liveCart.reduce((sum, i) => sum + Number(i.quantity || 0), 0),
+      count: liveCart.reduce((sum, i) => sum + Number(i.quantity || 0), 0), // e.g. 8 + 3 = 11!
       lineCount: liveCart.length
     };
   }, [liveCart]);
 
-  // Animated flying dot + toast + highlight on add-to-cart
-  const triggerAddAnimation = useCallback((prod, event) => {
+  // Items displayed inside the 3-second "Added to Cart" popover (newest touched first)
+  const popupCartItems = useMemo(() => {
+    const ordered = [];
+    const seen = new Set();
+    for (const id of recentAddedIds) {
+      const found = cartByProductId.get(id);
+      if (found && !seen.has(id)) {
+        ordered.push(found);
+        seen.add(id);
+      }
+    }
+    for (const it of [...liveCart].reverse()) {
+      if (ordered.length >= 3) break;
+      if (!seen.has(it.productId)) {
+        ordered.push(it);
+        seen.add(it.productId);
+      }
+    }
+    return ordered.slice(0, 3);
+  }, [recentAddedIds, cartByProductId, liveCart]);
+
+  // Trigger flying animation + 3-second "Added to Cart" popup
+  const triggerAddFeedback = useCallback((prod, event) => {
+    const prodId = prod.productId || prod.id;
     const startRect = event?.currentTarget?.getBoundingClientRect?.();
     const targetRect = headerCartRef.current?.getBoundingClientRect?.();
     if (startRect && targetRect) {
-      const id = `${prod.id}-${Date.now()}-${Math.random()}`;
+      const id = `${prodId}-${Date.now()}-${Math.random()}`;
       setFlyItems((prev) => [
         ...prev.slice(-4),
         {
@@ -426,21 +498,86 @@ export default function CustomerPortalStorePage() {
         }
       ]);
     }
-    setRecentAddedId(prod.id);
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = setTimeout(() => setRecentAddedId(null), 650);
 
-    setAddedToast({ name: prod.name, code: prod.code, qty: 1 });
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setAddedToast(null), 1600);
+    setRecentAddedIds((prev) => [prodId, ...prev.filter((x) => x !== prodId)].slice(0, 4));
+    setRecentAddedFlashId(prodId);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => setRecentAddedFlashId(null), 650);
+
+    setPopupSeq((s) => s + 1);
+    setCartPopupVisible(true);
+    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    popupTimerRef.current = setTimeout(() => {
+      setCartPopupVisible(false);
+    }, 3000);
   }, []);
 
   const handleQuickAdd = useCallback((prod, event, qty = 1) => {
-    addToCart(prod, qty);
-    triggerAddAnimation(prod, event);
-  }, [addToCart, triggerAddAnimation]);
+    const normalized = {
+      ...prod,
+      id: prod.id || prod.productId
+    };
+    addToCart(normalized, qty);
+    triggerAddFeedback(normalized, event);
+  }, [addToCart, triggerAddFeedback]);
 
-  // Mutations
+  // Wishlist DB Mutations (strictly isolated per portalAccountId)
+  const toggleWishlistMut = useMutation({
+    mutationFn: (productId) => customerApi.post(`/customer-portal/wishlist/${productId}/toggle`).then((r) => r.data),
+    onMutate: async (productId) => {
+      await queryClient.cancelQueries({ queryKey: ['cp-wishlist', account?.id] });
+      const prev = queryClient.getQueryData(['cp-wishlist', account?.id]);
+      if (prev) {
+        const exists = (prev.productIds || []).includes(productId);
+        const nextIds = exists
+          ? prev.productIds.filter((id) => id !== productId)
+          : [productId, ...(prev.productIds || [])];
+        queryClient.setQueryData(['cp-wishlist', account?.id], {
+          ...prev,
+          count: nextIds.length,
+          productIds: nextIds
+        });
+      }
+      return { prev };
+    },
+    onError: (_err, _productId, ctx) => {
+      if (ctx?.prev) queryClient.setQueryData(['cp-wishlist', account?.id], ctx.prev);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['cp-wishlist', account?.id] });
+      queryClient.invalidateQueries({ queryKey: ['cp-catalog', account?.id] });
+    }
+  });
+
+  const removeWishlistMut = useMutation({
+    mutationFn: (productId) => customerApi.delete(`/customer-portal/wishlist/${productId}`).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cp-wishlist', account?.id] });
+      queryClient.invalidateQueries({ queryKey: ['cp-catalog', account?.id] });
+    }
+  });
+
+  const handleMoveToCart = (item, event) => {
+    handleQuickAdd(item, event, 1);
+    removeWishlistMut.mutate(item.productId || item.id);
+  };
+
+  const handleMoveAllWishlistToCart = () => {
+    if (wishlistItems.length === 0) return;
+    wishlistItems.forEach((it) => {
+      addToCart({ ...it, id: it.productId || it.id }, 1);
+      removeWishlistMut.mutate(it.productId || it.id);
+    });
+    const first = wishlistItems[0];
+    setRecentAddedIds(wishlistItems.map((it) => it.productId || it.id).slice(0, 4));
+    setPopupSeq((s) => s + 1);
+    setCartPopupVisible(true);
+    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    popupTimerRef.current = setTimeout(() => setCartPopupVisible(false), 3000);
+    if (first) setRecentAddedFlashId(first.productId || first.id);
+  };
+
+  // Order Mutations
   const submitCartMut = useMutation({
     mutationFn: (requestedType) =>
       customerApi.post('/customer-portal/orders', {
@@ -457,8 +594,9 @@ export default function CustomerPortalStorePage() {
       setCustomerNote('');
       setDecisionAlert(null);
       setMobileCartOpen(false);
+      setCartPopupVisible(false);
       setActiveView('orders');
-      queryClient.invalidateQueries({ queryKey: ['cp-my-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['cp-my-orders', account?.id] });
       Swal.fire({
         icon: 'success',
         title: requestedType === 'QUOTATION' ? 'Quotation Request Placed!' : 'Sales Order Placed!',
@@ -478,7 +616,7 @@ export default function CustomerPortalStorePage() {
       customerApi.post(`/customer-portal/orders/${id}/respond-quotation`, { action, note }),
     onSuccess: (_res, vars) => {
       setDecisionAlert(null);
-      queryClient.invalidateQueries({ queryKey: ['cp-my-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['cp-my-orders', account?.id] });
       Swal.fire({
         icon: vars.action === 'ACCEPT' ? 'success' : 'info',
         title: vars.action === 'ACCEPT' ? 'Quotation Accepted!' : 'Quotation Declined',
@@ -498,7 +636,7 @@ export default function CustomerPortalStorePage() {
   const rateProductMut = useMutation({
     mutationFn: ({ productId, rating }) => customerApi.post(`/customer-portal/catalog/${productId}/rating`, { rating }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cp-catalog'] });
+      queryClient.invalidateQueries({ queryKey: ['cp-catalog', account?.id] });
     }
   });
 
@@ -532,7 +670,7 @@ export default function CustomerPortalStorePage() {
         simulateOutcome: 'SUCCESS'
       });
 
-      queryClient.invalidateQueries({ queryKey: ['cp-my-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['cp-my-orders', account?.id] });
       setCashfreeModal(null);
       setUpiIdInput('');
       setCardLast4('');
@@ -559,9 +697,25 @@ export default function CustomerPortalStorePage() {
       title: requestedType === 'QUOTATION' ? 'Submit B2B Quotation Request?' : 'Place B2B Sales Order?',
       message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, est. ${fmtINR(cartTotals.estimatedTotal)}) via ${deliveryMode} for delivery on ${requestedDeliveryDate || 'earliest date'}? Packing & delivery charges will be confirmed by our team.`,
       confirmLabel: requestedType === 'QUOTATION' ? 'Submit Quotation Request' : 'Place Sales Order',
-      tone: 'indigo',
+      tone: 'emerald',
       onConfirm: () => submitCartMut.mutate(requestedType)
     });
+  };
+
+  const handleGoToCart = () => {
+    setCartPopupVisible(false);
+    setActiveView('catalog');
+    if (window.innerWidth < 1024) {
+      setMobileCartOpen(true);
+    } else {
+      setCartCollapsed(false);
+    }
+  };
+
+  const handleConfirmLogout = () => {
+    setLogoutConfirmOpen(false);
+    clearSession();
+    navigate('/customer-portal/login', { replace: true });
   };
 
   const pendingActionCount = myOrders.filter(
@@ -580,15 +734,16 @@ export default function CustomerPortalStorePage() {
     setSortBy('popular');
   };
 
-  // Shared Cart Body (used inside desktop collapsible panel & mobile drawer)
+  // Shared Cart Body
   const renderCartContent = (isDrawer = false) => (
     <div className="flex flex-col h-full bg-white dark:bg-slate-900">
-      {/* Cart Header */}
-      <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2 border-b border-emerald-100 dark:border-slate-800 bg-emerald-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
-          <ShoppingCart className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <div className="w-6 h-6 rounded-lg bg-[#064635] text-[#DCFCE7] flex items-center justify-center shrink-0">
+            <ShoppingCart className="w-3.5 h-3.5" />
+          </div>
           <h3 className="font-extrabold text-[11.5px] text-slate-900 dark:text-white truncate">
-            Your order ({liveCart.length} {liveCart.length === 1 ? 'item' : 'items'})
+            Your Cart ({cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'})
           </h3>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -596,7 +751,7 @@ export default function CustomerPortalStorePage() {
             <button
               type="button"
               onClick={clearCart}
-              className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+              className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
             >
               Clear
             </button>
@@ -604,7 +759,7 @@ export default function CustomerPortalStorePage() {
           <button
             type="button"
             onClick={() => (isDrawer ? setMobileCartOpen(false) : setCartCollapsed(true))}
-            className="p-1 rounded-md text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+            className="p-1 rounded-md text-slate-500 hover:bg-emerald-100/70 dark:hover:bg-slate-800 cursor-pointer"
             title={isDrawer ? 'Close cart' : 'Collapse cart'}
           >
             {isDrawer ? <X className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
@@ -612,15 +767,14 @@ export default function CustomerPortalStorePage() {
         </div>
       </div>
 
-      {/* Scrollable Items & Delivery Form */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2.5">
+      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
         {liveCart.length === 0 ? (
           <div className="py-10 text-center text-slate-400">
-            <div className="w-11 h-11 mx-auto mb-2 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 flex items-center justify-center">
-              <ShoppingBag className="w-5 h-5 text-indigo-400" />
+            <div className="w-11 h-11 mx-auto mb-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center">
+              <ShoppingBag className="w-5 h-5 text-emerald-500" />
             </div>
-            <p className="font-bold text-[11px] text-slate-600 dark:text-slate-300">Your order is empty</p>
-            <p className="text-[10px] mt-0.5">Add products from Grid or List view</p>
+            <p className="font-bold text-[11px] text-slate-600 dark:text-slate-300">Your cart is empty</p>
+            <p className="text-[10px] mt-0.5">Add products from Grid, List, or Wishlist</p>
           </div>
         ) : (
           <AnimatePresence initial={false}>
@@ -635,22 +789,23 @@ export default function CustomerPortalStorePage() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, x: 18, scale: 0.95 }}
                     transition={{ duration: 0.16 }}
-                    className="p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between gap-2"
+                    className="p-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate leading-tight">
                         {item.name}
                       </div>
-                      <div className="text-[9.5px] text-slate-500 font-mono truncate">
-                        {fmtCompactINR(item.salePrice)} × {item.quantity} (+{item.gstRate}% GST) • <strong className="text-slate-700 dark:text-slate-200">{fmtCompactINR(lineAmt)}</strong>
+                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
+                        {fmtCompactINR(item.salePrice)} × {item.quantity} (+{item.gstRate}% GST) • <strong className="text-emerald-700 dark:text-emerald-400">{fmtCompactINR(lineAmt)}</strong>
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <QtyStepper
-                        compact
+                      <EmeraldPillStepper
+                        size="sm"
                         value={item.quantity}
+                        unit={item.uomName || 'pcs'}
                         onDecrement={() => updateCartQty(item.productId, item.quantity - 1)}
-                        onIncrement={() => updateCartQty(item.productId, item.quantity + 1)}
+                        onIncrement={() => handleQuickAdd(item, null, 1)}
                         onChange={(q) => updateCartQty(item.productId, q)}
                       />
                       <button
@@ -682,7 +837,7 @@ export default function CustomerPortalStorePage() {
               <button
                 type="button"
                 onClick={() => setShowBillTo((prev) => !prev)}
-                className="text-[9.5px] font-bold text-indigo-600 hover:underline mt-0.5 cursor-pointer"
+                className="text-[9.5px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline mt-0.5 cursor-pointer"
               >
                 {showBillTo ? '− Hide Bill-To address' : '+ Different Bill-To address?'}
               </button>
@@ -733,12 +888,11 @@ export default function CustomerPortalStorePage() {
         )}
       </div>
 
-      {/* Sticky Footer Totals & Dual Buttons */}
       {liveCart.length > 0 && (
-        <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 space-y-2 shrink-0">
+        <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-emerald-50/40 dark:bg-slate-950/70 space-y-2 shrink-0">
           <div className="space-y-0.5 text-[10.5px]">
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
-              <span>Items Taxable ({cartTotals.count} units)</span>
+              <span>Items Taxable ({liveCart.length} lines • {cartTotals.count}u)</span>
               <span className="font-mono font-semibold">{fmtINR(cartTotals.subtotal)}</span>
             </div>
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
@@ -760,7 +914,7 @@ export default function CustomerPortalStorePage() {
                 initial={{ scale: 1.08 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 0.18 }}
-                className="text-base font-black font-mono text-slate-900 dark:text-white"
+                className="text-base font-black font-mono text-[#064635] dark:text-emerald-400"
               >
                 {fmtINR(cartTotals.estimatedTotal)}
               </motion.span>
@@ -771,7 +925,7 @@ export default function CustomerPortalStorePage() {
             <Button
               disabled={submitCartMut.isPending}
               onClick={() => openOrderConfirm('ORDER')}
-              className="w-full h-8.5 rounded-lg bg-[#2E2CA6] hover:bg-[#23218B] text-white font-bold text-[11.5px] shadow-xs cursor-pointer"
+              className="w-full h-8.5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[11.5px] shadow-xs cursor-pointer"
             >
               Place Sales Order
             </Button>
@@ -779,7 +933,7 @@ export default function CustomerPortalStorePage() {
               variant="outline"
               disabled={submitCartMut.isPending}
               onClick={() => openOrderConfirm('QUOTATION')}
-              className="w-full h-8 rounded-lg border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-bold text-[11px] cursor-pointer"
+              className="w-full h-8 rounded-xl border-emerald-400 dark:border-emerald-700 text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[11px] cursor-pointer"
             >
               Request Quotation
             </Button>
@@ -793,19 +947,19 @@ export default function CustomerPortalStorePage() {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#F6F7FB] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      {/* FULL-WIDTH COMPACT HEADER (Deep Indigo Brand Theme) */}
-      <header className="sticky top-0 z-30 bg-[#1B1954] text-white border-b border-white/10 shadow-sm w-full">
-        <div className="w-full px-2.5 sm:px-4 h-12 flex items-center justify-between gap-2">
+    <div className="min-h-screen w-full bg-[#F4F7F6] dark:bg-[#07110F] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
+      {/* FULL-WIDTH SLEEK FOREST-EMERALD HEADER */}
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#063A2E] via-[#064E3B] to-[#0B5D47] dark:from-[#04241C] dark:via-[#06382B] dark:to-[#074234] text-white border-b border-emerald-400/20 shadow-md w-full">
+        <div className="w-full px-2.5 sm:px-4 h-12.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500/30 border border-indigo-300/30 flex items-center justify-center shrink-0">
-              <ShoppingBag className="w-3.5 h-3.5 text-indigo-200" />
+            <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#064635] flex items-center justify-center shrink-0 shadow-xs">
+              <ShoppingBag className="w-4 h-4" />
             </div>
             <div className="min-w-0 leading-tight">
-              <div className="font-extrabold text-xs sm:text-[13px] tracking-tight uppercase truncate">
+              <div className="font-black text-xs sm:text-[13px] tracking-tight uppercase truncate">
                 {company?.companyName || 'B2B Storefront'}
               </div>
-              <div className="text-[9.5px] text-indigo-200/90 truncate">
+              <div className="text-[9.5px] text-emerald-100/90 truncate">
                 {customer?.name} {account?.username ? `(@${account.username})` : ''}
               </div>
             </div>
@@ -815,25 +969,46 @@ export default function CustomerPortalStorePage() {
             <button
               type="button"
               onClick={() => setActiveView('catalog')}
-              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              className={`px-2 sm:px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer ${
                 activeView === 'catalog'
-                  ? 'bg-[#4644B8] text-white shadow-xs'
-                  : 'text-indigo-100 hover:bg-white/10'
+                  ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
+                  : 'text-emerald-50 hover:bg-white/10'
               }`}
             >
-              Order products
+              Products
+            </button>
+
+            {/* Per-User Wishlist Tab */}
+            <button
+              type="button"
+              onClick={() => setActiveView('wishlist')}
+              className={`relative px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+                activeView === 'wishlist'
+                  ? 'bg-rose-500 text-white shadow-xs'
+                  : 'text-emerald-50 hover:bg-white/10'
+              }`}
+              title="My Wishlist"
+            >
+              <Heart className={`w-3.5 h-3.5 ${activeView === 'wishlist' ? 'fill-white' : (wishlistIdSet.size > 0 ? 'fill-rose-400 text-rose-300' : '')}`} />
+              <span className="hidden sm:inline">Wishlist</span>
+              {wishlistIdSet.size > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-500 text-white border border-white/30">
+                  {wishlistIdSet.size}
+                </span>
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => setActiveView('orders')}
-              className={`relative px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+              className={`relative px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
                 activeView === 'orders'
-                  ? 'bg-[#4644B8] text-white shadow-xs'
-                  : 'text-indigo-100 hover:bg-white/10'
+                  ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
+                  : 'text-emerald-50 hover:bg-white/10'
               }`}
             >
-              <span>My Orders</span>
+              <span className="hidden sm:inline">My Orders</span>
+              <span className="sm:hidden">Orders</span>
               {pendingActionCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-amber-400 text-slate-900">
                   {pendingActionCount}
@@ -841,50 +1016,143 @@ export default function CustomerPortalStorePage() {
               )}
             </button>
 
-            {/* Cart Button (always visible as flying animation target!) */}
+            {/* Dark / Light Theme Button */}
             <motion.button
-              ref={headerCartRef}
+              whileTap={{ scale: 0.9 }}
               type="button"
-              onClick={() => {
-                if (activeView !== 'catalog') setActiveView('catalog');
-                if (window.innerWidth < 1024) {
-                  setMobileCartOpen(true);
-                } else {
-                  setCartCollapsed((prev) => !prev);
-                }
-              }}
-              animate={cartTotals.count > 0 ? { scale: [1, 1.06, 1] } : {}}
-              key={`hdr-cart-${cartTotals.count}`}
-              transition={{ duration: 0.25 }}
-              className="relative px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              title="Toggle Order Cart"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label="Toggle theme"
             >
-              <ShoppingCart className="w-3.5 h-3.5" />
-              <motion.span
-                key={`badge-${cartTotals.count}`}
-                initial={{ scale: 1.45 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 450, damping: 18 }}
-                className="font-mono font-black text-[10.5px]"
-              >
-                {liveCart.length}
-              </motion.span>
-              {cartTotals.estimatedTotal > 0 && (
-                <span className="hidden md:inline font-mono text-[10px] opacity-95">
-                  {fmtCompactINR(cartTotals.estimatedTotal)}
-                </span>
-              )}
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-emerald-100" />}
             </motion.button>
 
-            <button
+            {/* Cart Button with TOTAL UNITS badge (e.g. 8 + 3 = 11) + 3-sec Popover */}
+            <div className="relative">
+              <motion.button
+                ref={headerCartRef}
+                type="button"
+                onClick={() => {
+                  setCartPopupVisible(false);
+                  if (activeView !== 'catalog') setActiveView('catalog');
+                  if (window.innerWidth < 1024) {
+                    setMobileCartOpen(true);
+                  } else {
+                    setCartCollapsed((prev) => !prev);
+                  }
+                }}
+                key={`hdr-cart-${cartTotals.count}`}
+                animate={cartTotals.count > 0 ? { scale: [1, 1.08, 1] } : {}}
+                transition={{ duration: 0.25 }}
+                className="relative h-8 px-2.5 rounded-xl bg-white text-[#064635] hover:bg-[#DCFCE7] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                title="Open / Toggle Order Cart"
+              >
+                <ShoppingCart className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Cart</span>
+                <motion.span
+                  key={`badge-${cartTotals.count}`}
+                  initial={{ scale: 1.5 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 16 }}
+                  className="min-w-[18px] h-4.5 px-1 rounded-full bg-violet-600 text-white font-mono font-black text-[10px] inline-flex items-center justify-center shadow-xs"
+                >
+                  {cartTotals.count}
+                </motion.span>
+              </motion.button>
+
+              {/* 3-SECOND "ADDED TO CART" ZEPTO-STYLE POPUP CARD */}
+              <AnimatePresence>
+                {cartPopupVisible && popupCartItems.length > 0 && (
+                  <motion.div
+                    key={`popup-${popupSeq}`}
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    transition={{ duration: 0.2 }}
+                    className="absolute right-0 mt-2 w-[300px] sm:w-[320px] rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 shadow-2xl overflow-hidden z-[95] text-slate-900 dark:text-white"
+                  >
+                    {/* Header */}
+                    <div className="px-3 py-2 bg-emerald-50/90 dark:bg-emerald-950/60 border-b border-emerald-100 dark:border-emerald-900 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        Added to Cart
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCartPopupVisible(false)}
+                        className="p-0.5 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-slate-500 cursor-pointer"
+                        aria-label="Close popup"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Recent items: Product Name + unit × quantity + green ₹price badge */}
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[240px] overflow-y-auto">
+                      {popupCartItems.map((it) => (
+                        <div key={it.productId} className="px-3 py-2 flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-900 flex items-center justify-center shrink-0 overflow-hidden">
+                            {it.imageUrl ? (
+                              <img src={it.imageUrl} alt={it.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-bold truncate leading-tight">
+                              {it.name}
+                            </div>
+                            <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                              {it.uomName || 'pcs'} × <strong className="text-slate-900 dark:text-white">{it.quantity}</strong>
+                            </div>
+                            <div className="mt-1 inline-flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono font-black text-[10px]">
+                                {fmtCompactINR(it.salePrice)}
+                              </span>
+                              <span className="text-[9.5px] font-mono text-slate-400">
+                                = {fmtCompactINR(Number(it.salePrice) * Number(it.quantity))}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Action + 3-second countdown bar */}
+                    <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+                      <button
+                        type="button"
+                        onClick={handleGoToCart}
+                        className="w-full h-8 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      >
+                        Go to Cart ({cartTotals.count} units) <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <motion.div
+                      key={`bar-${popupSeq}`}
+                      initial={{ scaleX: 1 }}
+                      animate={{ scaleX: 0 }}
+                      transition={{ duration: 3, ease: 'linear' }}
+                      style={{ transformOrigin: 'left' }}
+                      className="h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-violet-500"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Attractive Logout Button (triggers confirmation alert) */}
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
-              onClick={() => { clearSession(); navigate('/customer-portal/login', { replace: true }); }}
-              className="px-2 py-1 rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
-              title="Logout"
+              onClick={() => setLogoutConfirmOpen(true)}
+              className="h-8 px-2.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white border border-rose-300/30 inline-flex items-center gap-1 text-[10.5px] font-bold cursor-pointer shadow-xs transition-colors"
+              title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Logout</span>
-            </button>
+            </motion.button>
           </div>
         </div>
       </header>
@@ -892,26 +1160,24 @@ export default function CustomerPortalStorePage() {
       {/* VIEW 1: FULL-SCREEN CATALOG (GRID + WHOLESALE ORDER SHEET) + COLLAPSIBLE CART */}
       {activeView === 'catalog' && (
         <div className="flex-1 flex w-full min-h-0 relative">
-          {/* LEFT: FULL-WIDTH CATALOG AREA */}
           <div className="flex-1 min-w-0 flex flex-col px-2.5 sm:px-4 py-2.5 pb-20 lg:pb-4 space-y-2.5">
-            {/* Compact Filter & View Switcher Bar */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2">
-              {/* Row 1: Search + Quick Dropdowns + Grid/List Toggle + Cart Expand Button */}
+            {/* Compact Filter, Wrapped Categories & View Switcher Panel */}
+            <div className="bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 rounded-2xl p-2.5 shadow-2xs space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <div className="relative flex-1 min-w-[180px]">
+                <div className="relative flex-1 min-w-[175px]">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search products by name, code, SKU, brand..."
-                    className="pl-8 h-8 text-[11.5px] rounded-lg bg-slate-50/70 dark:bg-slate-950/60"
+                    className="pl-8 h-8 text-[11.5px] rounded-xl bg-slate-50/80 dark:bg-slate-950/60"
                   />
                 </div>
 
                 <SearchableSelect
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="h-8 px-2 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  className="h-8 px-2 text-[11px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
                 >
                   <option value="popular">Sort: Top Selling</option>
                   <option value="rating">Sort: Top Rated</option>
@@ -924,25 +1190,24 @@ export default function CustomerPortalStorePage() {
                 <button
                   type="button"
                   onClick={() => setShowPriceFilter((v) => !v)}
-                  className={`h-8 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
                     showPriceFilter || minPrice || maxPrice
-                      ? 'bg-indigo-50 border-indigo-300 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
-                  title="Price range filter"
                 >
                   <SlidersHorizontal className="w-3 h-3" />
                   <span className="hidden sm:inline">Price</span>
                 </button>
 
                 {/* Grid / List View Switcher */}
-                <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800">
+                <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800">
                   <button
                     type="button"
                     onClick={() => setViewMode('grid')}
-                    className={`h-7 px-2 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                    className={`h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                       viewMode === 'grid'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                        ? 'bg-[#064635] text-white shadow-2xs dark:bg-emerald-600'
                         : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                     title="Grid Card View"
@@ -953,9 +1218,9 @@ export default function CustomerPortalStorePage() {
                   <button
                     type="button"
                     onClick={() => setViewMode('list')}
-                    className={`h-7 px-2 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                    className={`h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                       viewMode === 'list'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                        ? 'bg-[#064635] text-white shadow-2xs dark:bg-emerald-600'
                         : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                     title="Wholesale Order Sheet (List View)"
@@ -965,20 +1230,18 @@ export default function CustomerPortalStorePage() {
                   </button>
                 </div>
 
-                {/* Desktop Cart Re-open Button when collapsed */}
                 {cartCollapsed && (
                   <button
                     type="button"
                     onClick={() => setCartCollapsed(false)}
-                    className="hidden lg:inline-flex h-8 px-2.5 rounded-lg bg-[#2E2CA6] text-white text-[11px] font-bold items-center gap-1 cursor-pointer shadow-xs"
+                    className="hidden lg:inline-flex h-8 px-2.5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] text-white text-[11px] font-bold items-center gap-1 cursor-pointer shadow-xs"
                   >
                     <PanelRightOpen className="w-3.5 h-3.5" />
-                    <span>Show Cart ({liveCart.length})</span>
+                    <span>Show Cart ({cartTotals.count})</span>
                   </button>
                 )}
               </div>
 
-              {/* Optional Price Range Inputs */}
               <AnimatePresence>
                 {showPriceFilter && (
                   <motion.div
@@ -987,29 +1250,17 @@ export default function CustomerPortalStorePage() {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="flex items-center gap-1.5 pt-1">
+                    <div className="flex items-center gap-1.5 pt-0.5">
                       <span className="text-[10px] font-bold text-slate-500">Price Range:</span>
-                      <Input
-                        type="number"
-                        value={minPrice}
-                        onChange={(e) => setMinPrice(e.target.value)}
-                        placeholder="Min ₹"
-                        className="w-20 h-7 text-[11px] font-mono rounded-lg"
-                      />
+                      <Input type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min ₹" className="w-20 h-7 text-[11px] font-mono rounded-lg" />
                       <span className="text-slate-400 text-xs">–</span>
-                      <Input
-                        type="number"
-                        value={maxPrice}
-                        onChange={(e) => setMaxPrice(e.target.value)}
-                        placeholder="Max ₹"
-                        className="w-20 h-7 text-[11px] font-mono rounded-lg"
-                      />
+                      <Input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max ₹" className="w-20 h-7 text-[11px] font-mono rounded-lg" />
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Row 2: Smart Quick Filters + Product Count */}
+              {/* Smart Quick Filters */}
               <div className="flex items-center flex-wrap gap-1">
                 {[
                   { id: 'all', label: 'All Products', icon: Layers },
@@ -1031,10 +1282,10 @@ export default function CustomerPortalStorePage() {
                         else if (pill.id === 'top_selling') setSortBy('popular');
                         else if (pill.id === 'all' && sortBy === 'price_asc') setSortBy('popular');
                       }}
-                      className={`px-2 py-1 rounded-md text-[10.5px] font-bold border inline-flex items-center gap-1 transition-all cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1 transition-all cursor-pointer ${
                         active
-                          ? 'bg-[#2E2CA6] text-white border-[#2E2CA6] shadow-2xs'
-                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-600 dark:border-emerald-600'
+                          : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
                       }`}
                     >
                       <Icon className="w-3 h-3" />
@@ -1044,150 +1295,150 @@ export default function CustomerPortalStorePage() {
                 })}
 
                 {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={clearAllFilters}
-                    className="px-2 py-1 text-[10.5px] font-bold text-rose-600 hover:underline cursor-pointer"
-                  >
+                  <button type="button" onClick={clearAllFilters} className="px-2 py-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">
                     Clear all
                   </button>
                 )}
 
-                <span className="ml-auto text-[10.5px] font-semibold text-slate-500">
-                  Showing <strong className="text-slate-800 dark:text-slate-200">{filteredProducts.length}</strong> of {products.length} products
+                <span className="ml-auto text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                  Showing <strong className="text-slate-800 dark:text-white">{filteredProducts.length}</strong> / {products.length}
                 </span>
               </div>
 
-              {/* Row 3: CLICKABLE CATEGORY PILLS */}
-              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 overflow-x-auto pb-0.5">
-                <span className="text-[9.5px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 mr-1">
-                  Categories:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCategoryId('ALL');
-                    setSubcategoryId('ALL');
-                  }}
-                  className={`shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
-                    categoryId === 'ALL'
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-indigo-600 dark:border-indigo-600'
-                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
-                  }`}
-                >
-                  All ({products.length})
-                </button>
-                {categories.map((cat) => {
-                  const active = categoryId === cat.id;
-                  const count = categoryCounts.get(cat.id) || 0;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        setCategoryId(active ? 'ALL' : cat.id);
-                        setSubcategoryId('ALL');
-                      }}
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
-                        active
-                          ? 'bg-[#2E2CA6] text-white border-[#2E2CA6] shadow-xs'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:bg-indigo-50/40'
-                      }`}
-                    >
-                      <span>{cat.name}</span>
-                      <span className={`text-[9px] font-mono px-1 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Row 4: AUTO-EXPANDING SUBCATEGORY PILLS WHEN A CATEGORY IS CLICKED */}
-              <AnimatePresence initial={false}>
-                {categoryId !== 'ALL' && availableSubcategories.length > 0 && (
-                  <motion.div
-                    key={categoryId}
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                    className="overflow-hidden"
+              {/* NON-OVERFLOWING WRAPPED CATEGORY GRID */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mr-1 inline-flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" /> Categories
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryId('ALL');
+                      setSubcategoryId('ALL');
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                      categoryId === 'ALL'
+                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
                   >
-                    <div className="pt-1.5 border-t border-dashed border-indigo-200 dark:border-indigo-900 flex items-center flex-wrap gap-1">
-                      <span className="text-[9.5px] font-extrabold uppercase tracking-wide text-indigo-600 dark:text-indigo-400 shrink-0 mr-1 inline-flex items-center gap-0.5">
-                        <ChevronRight className="w-3 h-3" /> {activeCategoryName} Subcategories:
-                      </span>
+                    <span>All</span>
+                    <span className={`text-[9px] font-mono px-1 rounded-full ${categoryId === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+                      {products.length}
+                    </span>
+                  </button>
+                  {categories.map((cat) => {
+                    const active = categoryId === cat.id;
+                    const count = categoryCounts.get(cat.id) || 0;
+                    return (
                       <button
+                        key={cat.id}
                         type="button"
-                        onClick={() => setSubcategoryId('ALL')}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
-                          subcategoryId === 'ALL'
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
+                        onClick={() => {
+                          setCategoryId(active ? 'ALL' : cat.id);
+                          setSubcategoryId('ALL');
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                          active
+                            ? 'bg-[#064635] text-white border-[#064635] dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
+                            : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30'
                         }`}
                       >
-                        All {activeCategoryName} ({categoryCounts.get(categoryId) || 0})
+                        <span>{cat.name}</span>
+                        <span className={`text-[9px] font-mono px-1 rounded-full ${active ? 'bg-[#DCFCE7] text-[#064635]' : 'bg-emerald-50 dark:bg-slate-800 text-emerald-700 dark:text-slate-400'}`}>
+                          {count}
+                        </span>
                       </button>
-                      {availableSubcategories.map((sub) => {
-                        const active = subcategoryId === sub.id;
-                        const count = subcategoryCounts.get(sub.id) || 0;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            onClick={() => setSubcategoryId(active ? 'ALL' : sub.id)}
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
-                              active
-                                ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-indigo-200 dark:border-slate-700 hover:border-purple-400 hover:bg-purple-50/40'
-                            }`}
-                          >
-                            <span>{sub.name}</span>
-                            <span className={`text-[9px] font-mono ${active ? 'text-purple-100' : 'text-slate-400'}`}>
-                              {count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    );
+                  })}
+                </div>
+
+                {/* EXPANDED SUBCATEGORIES (wrapped, zero overflow!) */}
+                <AnimatePresence initial={false}>
+                  {categoryId !== 'ALL' && availableSubcategories.length > 0 && (
+                    <motion.div
+                      key={categoryId}
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900 flex items-center flex-wrap gap-1.5">
+                        <span className="text-[9.5px] font-black uppercase tracking-wide text-emerald-800 dark:text-emerald-300 mr-0.5 inline-flex items-center gap-0.5">
+                          <ChevronRight className="w-3 h-3" /> {activeCategoryName} Subcategories:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSubcategoryId('ALL')}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                            subcategoryId === 'ALL'
+                              ? 'bg-teal-700 text-white border-teal-700'
+                              : 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800 hover:bg-teal-50'
+                          }`}
+                        >
+                          All {activeCategoryName} ({categoryCounts.get(categoryId) || 0})
+                        </button>
+                        {availableSubcategories.map((sub) => {
+                          const active = subcategoryId === sub.id;
+                          const count = subcategoryCounts.get(sub.id) || 0;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => setSubcategoryId(active ? 'ALL' : sub.id)}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                                active
+                                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-emerald-200 dark:border-emerald-800 hover:border-emerald-500'
+                              }`}
+                            >
+                              <span>{sub.name}</span>
+                              <span className={`text-[9px] font-mono ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                                {count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
 
             {/* Product Results */}
             {catalogLoading ? (
               <div className="p-12 text-center text-slate-400 text-xs">Loading product catalog...</div>
             ) : filteredProducts.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
                 <Package className="w-8 h-8 mx-auto text-slate-300" />
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No products match your selection</p>
-                <Button size="sm" variant="outline" onClick={clearAllFilters} className="h-7 text-[11px]">
-                  Clear filters
-                </Button>
+                <Button size="sm" variant="outline" onClick={clearAllFilters} className="h-7 text-[11px]">Clear filters</Button>
               </div>
             ) : viewMode === 'grid' ? (
               /* COMPACT RESPONSIVE GRID VIEW */
-              <div className={`grid gap-2 ${
+              <div className={`grid gap-2.5 ${
                 cartCollapsed
-                  ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
-                  : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                  ? 'grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+                  : 'grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
               }`}>
                 {filteredProducts.map((prod) => {
                   const inCart = cartByProductId.get(prod.id);
+                  const isWished = wishlistIdSet.has(prod.id);
                   const stk = getStockPill(prod.currentStock);
-                  const isFlashing = recentAddedId === prod.id;
+                  const isFlashing = recentAddedFlashId === prod.id;
                   return (
                     <motion.div
                       key={prod.id}
                       layout="position"
                       animate={isFlashing ? { scale: [1, 1.03, 1] } : {}}
                       transition={{ duration: 0.22 }}
-                      className={`bg-white dark:bg-slate-900 rounded-xl p-2.5 flex flex-col justify-between gap-2 transition-all border ${
+                      className={`bg-white dark:bg-slate-900 rounded-2xl p-2.5 flex flex-col justify-between gap-2 transition-all border ${
                         inCart
-                          ? 'border-[#2E2CA6] ring-1 ring-[#2E2CA6]/20 shadow-sm'
-                          : 'border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 hover:shadow-sm'
+                          ? 'border-[#064635] dark:border-emerald-500 ring-1 ring-emerald-500/25 shadow-sm'
+                          : 'border-slate-200/90 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-700 hover:shadow-sm'
                       }`}
                     >
                       <div className="space-y-1">
@@ -1195,16 +1446,32 @@ export default function CustomerPortalStorePage() {
                           <span className="font-mono text-[9.5px] font-bold text-slate-400 truncate">
                             {prod.code}
                           </span>
-                          <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border shrink-0 ${stk.cls}`}>
-                            {stk.text}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${stk.cls}`}>
+                              {stk.text}
+                            </span>
+                            <motion.button
+                              whileTap={{ scale: 0.78 }}
+                              type="button"
+                              onClick={() => toggleWishlistMut.mutate(prod.id)}
+                              className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                isWished
+                                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-500'
+                                  : 'text-slate-300 dark:text-slate-600 hover:text-rose-500 hover:bg-rose-50/70 dark:hover:bg-rose-950/30'
+                              }`}
+                              title={isWished ? 'Remove from Wishlist' : 'Save to Wishlist'}
+                              aria-label="Toggle wishlist"
+                            >
+                              <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-rose-500' : ''}`} />
+                            </motion.button>
+                          </div>
                         </div>
 
                         <div>
                           <h3 className="font-extrabold text-[11.5px] text-slate-900 dark:text-white leading-tight line-clamp-2">
                             {prod.name}
                           </h3>
-                          <p className="text-[9.5px] text-slate-500 truncate mt-0.5">
+                          <p className="text-[9.5px] text-emerald-700/80 dark:text-emerald-400/80 font-medium truncate mt-0.5">
                             {prod.subcategoryName || prod.categoryName}
                           </p>
                         </div>
@@ -1232,7 +1499,7 @@ export default function CustomerPortalStorePage() {
                             )}
                           </div>
                           {prod.unitsSold > 0 && (
-                            <span className="text-[9px] font-bold text-orange-600 inline-flex items-center gap-0.5 shrink-0">
+                            <span className="text-[9px] font-bold text-orange-600 dark:text-orange-400 inline-flex items-center gap-0.5 shrink-0">
                               <Flame className="w-2.5 h-2.5" />{prod.unitsSold}
                             </span>
                           )}
@@ -1245,13 +1512,14 @@ export default function CustomerPortalStorePage() {
                             {fmtCompactINR(prod.salePrice)}
                             <span className="text-[9px] font-medium text-slate-400">/{prod.uomName}</span>
                           </div>
-                          <div className="text-[8.5px] font-mono text-slate-400">+{prod.gstRate}% GST</div>
+                          <div className="text-[8.5px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">+{prod.gstRate}% GST</div>
                         </div>
 
                         {inCart ? (
-                          <QtyStepper
-                            compact
+                          <EmeraldPillStepper
+                            size="sm"
                             value={inCart.quantity}
+                            unit={prod.uomName || 'pcs'}
                             onDecrement={() => updateCartQty(prod.id, inCart.quantity - 1)}
                             onIncrement={(e) => handleQuickAdd(prod, e, 1)}
                             onChange={(q) => updateCartQty(prod.id, q)}
@@ -1261,9 +1529,9 @@ export default function CustomerPortalStorePage() {
                             whileTap={{ scale: 0.9 }}
                             type="button"
                             onClick={(e) => handleQuickAdd(prod, e, 1)}
-                            className="h-6.5 px-2.5 rounded-lg bg-[#2E2CA6] hover:bg-[#23218B] text-white text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer shadow-2xs shrink-0"
+                            className="h-7.5 px-3 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-[#DCFCE7] dark:text-white text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer shadow-xs shrink-0"
                           >
-                            <Plus className="w-3 h-3" /> Add
+                            <Plus className="w-3 h-3 stroke-[2.5]" /> Add
                           </motion.button>
                         )}
                       </div>
@@ -1273,11 +1541,10 @@ export default function CustomerPortalStorePage() {
               </div>
             ) : (
               /* WHOLESALE ORDER SHEET — DENSE RESPONSIVE LIST VIEW */
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
-                {/* Desktop / Tablet Dense Table */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xs overflow-hidden">
                 <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-[11px] border-collapse">
-                    <thead className="bg-slate-50 dark:bg-slate-950/70 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <thead className="bg-emerald-50/70 dark:bg-slate-950/80 text-[10px] font-bold uppercase text-emerald-900 dark:text-emerald-300 border-b border-emerald-100 dark:border-slate-800">
                       <tr>
                         <th className="py-2 px-3 text-left">Product</th>
                         <th className="py-2 px-2 text-left">Code</th>
@@ -1285,13 +1552,15 @@ export default function CustomerPortalStorePage() {
                         <th className="py-2 px-2 text-center">Stock</th>
                         <th className="py-2 px-2 text-right">Rate</th>
                         <th className="py-2 px-2 text-center">GST</th>
-                        <th className="py-2 px-2 text-center w-28">Quantity</th>
+                        <th className="py-2 px-2 text-center">Wishlist</th>
+                        <th className="py-2 px-2 text-center w-32">Quantity</th>
                         <th className="py-2 px-3 text-right w-24">Amount</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {filteredProducts.map((prod) => {
                         const inCart = cartByProductId.get(prod.id);
+                        const isWished = wishlistIdSet.has(prod.id);
                         const qty = inCart ? Number(inCart.quantity || 0) : 0;
                         const amount = qty * Number(prod.salePrice || 0);
                         const stk = getStockPill(prod.currentStock);
@@ -1302,55 +1571,74 @@ export default function CustomerPortalStorePage() {
                             key={prod.id}
                             className={`transition-colors ${
                               qty > 0
-                                ? 'bg-amber-50/70 dark:bg-indigo-950/35'
+                                ? 'bg-emerald-50/60 dark:bg-emerald-950/30'
                                 : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/30'
                             }`}
                           >
-                            <td className="py-1.5 px-3 min-w-[180px]">
+                            <td className="py-1.5 px-3 min-w-[175px]">
                               <div className="flex items-center gap-2">
                                 <span className={`w-1.5 h-6 rounded-full shrink-0 ${barColor}`} />
                                 <div className="min-w-0 leading-tight">
-                                  <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate">
-                                    {prod.name}
-                                  </div>
+                                  <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate">{prod.name}</div>
                                   {prod.subcategoryName && (
                                     <div className="text-[9.5px] text-slate-500 truncate">{prod.subcategoryName}</div>
                                   )}
                                 </div>
                               </div>
                             </td>
-                            <td className="py-1.5 px-2 font-mono text-[10.5px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {prod.code}
-                            </td>
-                            <td className="py-1.5 px-2 text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {prod.categoryName}
-                            </td>
+                            <td className="py-1.5 px-2 font-mono text-[10.5px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">{prod.code}</td>
+                            <td className="py-1.5 px-2 text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">{prod.categoryName}</td>
                             <td className="py-1.5 px-2 text-center whitespace-nowrap">
                               <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${stk.cls}`}>
                                 {prod.currentStock > 0 ? `${prod.currentStock} in stock` : 'Stock 0'}
                               </span>
                             </td>
-                            <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            <td className="py-1.5 px-2 text-right font-mono font-bold whitespace-nowrap">
                               {fmtINR(prod.salePrice)}
                               <span className="text-[9px] text-slate-400 font-normal">/{prod.uomName}</span>
                             </td>
-                            <td className="py-1.5 px-2 text-center font-mono text-[10.5px] text-slate-500 whitespace-nowrap">
+                            <td className="py-1.5 px-2 text-center font-mono text-[10.5px] text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
                               {prod.gstRate}%
                             </td>
-                            <td className="py-1.5 px-2 text-center whitespace-nowrap">
-                              <QtyStepper
-                                compact
-                                value={qty}
-                                onDecrement={() => updateCartQty(prod.id, Math.max(0, qty - 1))}
-                                onIncrement={(e) => handleQuickAdd(prod, e, 1)}
-                                onChange={(nextQty) => {
-                                  if (nextQty <= 0) removeFromCart(prod.id);
-                                  else if (inCart) updateCartQty(prod.id, nextQty);
-                                  else addToCart(prod, nextQty);
-                                }}
-                              />
+                            <td className="py-1.5 px-2 text-center">
+                              <motion.button
+                                whileTap={{ scale: 0.78 }}
+                                type="button"
+                                onClick={() => toggleWishlistMut.mutate(prod.id)}
+                                className={`w-7 h-7 mx-auto rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                                  isWished ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-500' : 'text-slate-300 dark:text-slate-600 hover:text-rose-500'
+                                }`}
+                                title={isWished ? 'Remove from Wishlist' : 'Save to Wishlist'}
+                              >
+                                <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-rose-500' : ''}`} />
+                              </motion.button>
                             </td>
-                            <td className="py-1.5 px-3 text-right font-mono font-extrabold text-[11px] text-slate-900 dark:text-white whitespace-nowrap">
+                            <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                              {qty > 0 ? (
+                                <EmeraldPillStepper
+                                  size="sm"
+                                  value={qty}
+                                  unit={prod.uomName || 'pcs'}
+                                  onDecrement={() => updateCartQty(prod.id, Math.max(0, qty - 1))}
+                                  onIncrement={(e) => handleQuickAdd(prod, e, 1)}
+                                  onChange={(nextQty) => {
+                                    if (nextQty <= 0) removeFromCart(prod.id);
+                                    else if (inCart) updateCartQty(prod.id, nextQty);
+                                    else addToCart(prod, nextQty);
+                                  }}
+                                />
+                              ) : (
+                                <motion.button
+                                  whileTap={{ scale: 0.9 }}
+                                  type="button"
+                                  onClick={(e) => handleQuickAdd(prod, e, 1)}
+                                  className="h-7 px-3 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 text-[#DCFCE7] dark:text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" /> Add
+                                </motion.button>
+                              )}
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-mono font-extrabold text-[11px] whitespace-nowrap">
                               {qty > 0 ? fmtINR(amount) : <span className="text-slate-300 dark:text-slate-700">—</span>}
                             </td>
                           </tr>
@@ -1364,22 +1652,18 @@ export default function CustomerPortalStorePage() {
                 <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredProducts.map((prod) => {
                     const inCart = cartByProductId.get(prod.id);
+                    const isWished = wishlistIdSet.has(prod.id);
                     const qty = inCart ? Number(inCart.quantity || 0) : 0;
                     const stk = getStockPill(prod.currentStock);
                     const barColor = getAccentBar(prod.categoryName || prod.code);
 
                     return (
-                      <div
-                        key={prod.id}
-                        className={`p-2 flex items-center justify-between gap-2 ${
-                          qty > 0 ? 'bg-amber-50/70 dark:bg-indigo-950/35' : ''
-                        }`}
-                      >
+                      <div key={prod.id} className={`p-2 flex items-center justify-between gap-2 ${qty > 0 ? 'bg-emerald-50/60 dark:bg-emerald-950/30' : ''}`}>
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <span className={`w-1 h-7 rounded-full shrink-0 ${barColor}`} />
+                          <span className={`w-1 h-8 rounded-full shrink-0 ${barColor}`} />
                           <div className="min-w-0 leading-tight">
                             <div className="font-bold text-[11px] truncate">{prod.name}</div>
-                            <div className="text-[9.5px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
+                            <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
                               <span>{prod.code}</span>
                               <span>{fmtCompactINR(prod.salePrice)}/{prod.uomName}</span>
                               <span>+{prod.gstRate}%</span>
@@ -1387,11 +1671,19 @@ export default function CustomerPortalStorePage() {
                             </div>
                           </div>
                         </div>
-                        <div className="shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleWishlistMut.mutate(prod.id)}
+                            className={`p-1 rounded-full cursor-pointer ${isWished ? 'text-rose-500' : 'text-slate-300 dark:text-slate-600'}`}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-rose-500' : ''}`} />
+                          </button>
                           {qty > 0 ? (
-                            <QtyStepper
-                              compact
+                            <EmeraldPillStepper
+                              size="sm"
                               value={qty}
+                              unit={prod.uomName || 'pcs'}
                               onDecrement={() => updateCartQty(prod.id, Math.max(0, qty - 1))}
                               onIncrement={(e) => handleQuickAdd(prod, e, 1)}
                               onChange={(nextQty) => {
@@ -1405,7 +1697,7 @@ export default function CustomerPortalStorePage() {
                               whileTap={{ scale: 0.9 }}
                               type="button"
                               onClick={(e) => handleQuickAdd(prod, e, 1)}
-                              className="h-6.5 px-2 rounded-lg bg-[#2E2CA6] text-white text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
+                              className="h-7 px-2.5 rounded-full bg-[#064635] text-[#DCFCE7] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
                             >
                               <Plus className="w-3 h-3" /> Add
                             </motion.button>
@@ -1418,33 +1710,24 @@ export default function CustomerPortalStorePage() {
               </div>
             )}
 
-            {/* Compact Wholesale Bottom Action Bar (List View when Desktop Cart is collapsed) */}
+            {/* Wholesale Sticky Summary Bar (List View + Collapsed Desktop Cart) */}
             {viewMode === 'list' && cartCollapsed && liveCart.length > 0 && (
-              <div className="hidden lg:flex sticky bottom-2 z-20 items-center justify-between gap-4 px-4 py-2.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-indigo-200 dark:border-indigo-800 shadow-lg text-[11px]">
+              <div className="hidden lg:flex sticky bottom-2 z-20 items-center justify-between gap-4 px-4 py-2.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-200 dark:border-emerald-800 shadow-lg text-[11px]">
                 <div className="flex items-center gap-5 font-mono">
                   <div><span className="text-[9.5px] font-sans text-slate-400 block">Items</span><strong>{liveCart.length} ({cartTotals.count}u)</strong></div>
                   <div><span className="text-[9.5px] font-sans text-slate-400 block">Taxable</span><strong>{fmtINR(cartTotals.subtotal)}</strong></div>
                   <div><span className="text-[9.5px] font-sans text-slate-400 block">GST</span><strong>{fmtINR(cartTotals.gst)}</strong></div>
-                  <div><span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery</span><strong className="font-sans text-amber-700">Quoted by Seller</strong></div>
+                  <div><span className="text-[9.5px] font-sans text-slate-400 block">Packing &amp; Delivery</span><strong className="font-sans text-amber-700 dark:text-amber-400">Quoted by Seller</strong></div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <div className="text-right font-mono">
+                <div className="flex items-center gap-2">
+                  <div className="text-right font-mono mr-1">
                     <span className="text-[9px] font-sans text-slate-400 block">Est. Total</span>
-                    <strong className="text-base font-black">{fmtINR(cartTotals.estimatedTotal)}</strong>
+                    <strong className="text-base font-black text-[#064635] dark:text-emerald-400">{fmtINR(cartTotals.estimatedTotal)}</strong>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openOrderConfirm('QUOTATION')}
-                    className="h-8 text-[11px] font-bold border-indigo-300 text-indigo-700 cursor-pointer"
-                  >
+                  <Button size="sm" variant="outline" onClick={() => openOrderConfirm('QUOTATION')} className="h-8 text-[11px] font-bold border-emerald-400 text-[#064635] dark:text-emerald-300 cursor-pointer">
                     Request Quotation
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => openOrderConfirm('ORDER')}
-                    className="h-8 text-[11px] font-bold bg-[#2E2CA6] hover:bg-[#23218B] text-white cursor-pointer"
-                  >
+                  <Button size="sm" onClick={() => openOrderConfirm('ORDER')} className="h-8 text-[11px] font-bold bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer">
                     Place Sales Order
                   </Button>
                 </div>
@@ -1452,41 +1735,39 @@ export default function CustomerPortalStorePage() {
             )}
           </div>
 
-          {/* RIGHT: COLLAPSIBLE DESKTOP ORDER CART PANEL */}
+          {/* RIGHT: COLLAPSIBLE DESKTOP CART PANEL */}
           <AnimatePresence initial={false}>
             {!cartCollapsed && (
               <motion.aside
                 key="desktop-cart"
                 initial={{ width: 0, opacity: 0 }}
-                animate={{ width: 320, opacity: 1 }}
+                animate={{ width: 325, opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
                 transition={{ duration: 0.2, ease: 'easeInOut' }}
-                className="hidden lg:block shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-12 h-[calc(100vh-3rem)] overflow-hidden"
+                className="hidden lg:block shrink-0 border-l border-emerald-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-12.5 h-[calc(100vh-3.125rem)] overflow-hidden"
               >
-                <div className="w-[320px] h-full">
+                <div className="w-[325px] h-full">
                   {renderCartContent(false)}
                 </div>
               </motion.aside>
             )}
           </AnimatePresence>
 
-          {/* MOBILE / TABLET STICKY BOTTOM CART BAR */}
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#1B1954] text-white px-3 py-2 border-t border-white/15 shadow-xl flex items-center justify-between gap-3">
+          {/* MOBILE / TABLET STICKY BOTTOM BAR */}
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#063A2E] dark:bg-[#04241C] text-white px-3 py-2 border-t border-emerald-400/20 shadow-xl flex items-center justify-between gap-3">
             <div className="leading-tight min-w-0">
-              <div className="text-[10px] text-indigo-200">
-                {liveCart.length} {liveCart.length === 1 ? 'item' : 'items'} • {cartTotals.count} units
+              <div className="text-[10px] text-emerald-200">
+                {cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'} ({liveCart.length} lines)
               </div>
-              <div className="font-mono font-black text-sm truncate">
-                {fmtINR(cartTotals.estimatedTotal)}
-              </div>
+              <div className="font-mono font-black text-sm truncate">{fmtINR(cartTotals.estimatedTotal)}</div>
             </div>
             <Button
               size="sm"
               onClick={() => setMobileCartOpen(true)}
-              className="h-8 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3.5 rounded-xl bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#064635] font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
-              View Order Cart
+              View Cart ({cartTotals.count})
             </Button>
           </div>
 
@@ -1506,7 +1787,7 @@ export default function CustomerPortalStorePage() {
                   animate={{ x: 0 }}
                   exit={{ x: '100%' }}
                   transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                  className="relative z-10 w-full max-w-[340px] h-full shadow-2xl overflow-hidden"
+                  className="relative z-10 w-full max-w-[345px] h-full shadow-2xl overflow-hidden"
                 >
                   {renderCartContent(true)}
                 </motion.div>
@@ -1516,15 +1797,110 @@ export default function CustomerPortalStorePage() {
         </div>
       )}
 
-      {/* VIEW 2: MY ORDERS (FULL-WIDTH COMPACT + LIVE 5-STEP TIMELINE) */}
+      {/* VIEW 2: PER-USER WISHLIST (STORED IN POSTGRESQL, ISOLATED PER USER) */}
+      {activeView === 'wishlist' && (
+        <main className="flex-1 w-full px-2.5 sm:px-4 py-3 space-y-3">
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-emerald-50 dark:from-rose-950/35 dark:via-slate-900 dark:to-emerald-950/30 border border-rose-200/80 dark:border-rose-900/60 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                <Heart className="w-4 h-4 fill-white" />
+              </div>
+              <div>
+                <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  My Saved Wishlist ({wishlistItems.length})
+                </h2>
+                <p className="text-[10px] text-slate-600 dark:text-slate-400">
+                  Private to your account (@{account?.username}) — saved securely in the database
+                </p>
+              </div>
+            </div>
+            {wishlistItems.length > 0 && (
+              <Button
+                size="sm"
+                onClick={handleMoveAllWishlistToCart}
+                className="h-8 px-3 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+              >
+                <ShoppingCart className="w-3.5 h-3.5 mr-1" /> Move All to Cart
+              </Button>
+            )}
+          </div>
+
+          {wishlistLoading ? (
+            <div className="p-10 text-center text-slate-400 text-xs">Loading your wishlist...</div>
+          ) : wishlistItems.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-400 flex items-center justify-center mx-auto">
+                <Heart className="w-6 h-6" />
+              </div>
+              <p className="font-bold text-xs text-slate-700 dark:text-slate-200">No favorite items saved yet</p>
+              <p className="text-[10.5px] text-slate-500">Tap the heart icon on any product to save it for quick re-ordering.</p>
+              <Button size="sm" onClick={() => setActiveView('catalog')} className="h-8 text-[11px] rounded-xl bg-[#064635] hover:bg-[#0B5D47] text-white cursor-pointer">
+                Browse Products
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+              {wishlistItems.map((item) => {
+                const stk = getStockPill(item.currentStock);
+                return (
+                  <motion.div
+                    key={item.productId}
+                    layout
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="bg-white dark:bg-slate-900 border border-rose-200/70 dark:border-rose-900/50 rounded-2xl p-3 flex flex-col justify-between gap-2.5 shadow-2xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono text-[9.5px] font-bold text-slate-400">{item.code}</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${stk.cls}`}>{stk.text}</span>
+                      </div>
+                      <h3 className="font-extrabold text-xs text-slate-900 dark:text-white leading-snug line-clamp-2">{item.name}</h3>
+                      <p className="text-[9.5px] text-emerald-700 dark:text-emerald-400 font-medium truncate">
+                        {item.subcategoryName || item.categoryName}
+                      </p>
+                      <div className="pt-1 flex items-baseline gap-1">
+                        <span className="text-sm font-black font-mono text-slate-900 dark:text-white">{fmtCompactINR(item.salePrice)}</span>
+                        <span className="text-[9.5px] text-slate-400">/{item.uomName}</span>
+                        <span className="text-[9px] font-mono text-emerald-700 dark:text-emerald-400 ml-1">+{item.gstRate}% GST</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <motion.button
+                        whileTap={{ scale: 0.93 }}
+                        type="button"
+                        onClick={(e) => handleMoveToCart(item, e)}
+                        className="flex-1 h-8 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" /> Move to Cart
+                      </motion.button>
+                      <button
+                        type="button"
+                        onClick={() => removeWishlistMut.mutate(item.productId)}
+                        className="w-8 h-8 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer"
+                        title="Remove from Wishlist"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* VIEW 3: MY ORDERS */}
       {activeView === 'orders' && (
         <main className="flex-1 w-full px-2.5 sm:px-4 py-3 space-y-2.5">
-          <div className="px-3 py-2 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-indigo-900 dark:text-indigo-200">
+          <div className="px-3 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
             <div className="flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+              <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
               <span>Track live updates from <strong>Order Placed</strong> → <strong>Order Received</strong> → <strong>Waiting Dispatch / On Production</strong> → <strong>Out for Delivery</strong> → <strong>Delivered</strong>.</span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300">
+            <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
               Auto-refreshes every 30s
             </span>
           </div>
@@ -1532,12 +1908,10 @@ export default function CustomerPortalStorePage() {
           {ordersLoading ? (
             <div className="p-10 text-center text-slate-400 text-xs">Loading your orders...</div>
           ) : myOrders.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
               <ShoppingBag className="w-8 h-8 mx-auto text-slate-300" />
               <p className="font-bold text-xs text-slate-600 dark:text-slate-300">No orders placed yet</p>
-              <Button size="sm" onClick={() => setActiveView('catalog')} className="h-7.5 text-[11px] bg-[#2E2CA6] text-white">
-                Order Products
-              </Button>
+              <Button size="sm" onClick={() => setActiveView('catalog')} className="h-7.5 text-[11px] bg-[#064635] text-white">Order Products</Button>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1549,24 +1923,22 @@ export default function CustomerPortalStorePage() {
                 const hasDispatchDetails = Boolean(order.expectedDeliveryDate || order.requestedDeliveryDate || order.deliveryMode || order.transporterName || order.vehicleNo || order.lrNo || order.allocatedLotNo);
 
                 return (
-                  <div key={order.id} className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-3 shadow-2xs space-y-2.5">
+                  <div key={order.id} className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-2xs space-y-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono font-black text-xs text-indigo-700 dark:text-indigo-400">{order.orderNumber}</span>
+                          <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-400">{order.orderNumber}</span>
                           <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
                             {order.orderType === 'QUOTATION' ? 'Quotation Request' : 'B2B Sale Order'}
                           </span>
                           <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-bold border ${st.cls}`}>{st.label}</span>
                           <span className={`px-2 py-0.2 rounded-full text-[9.5px] font-extrabold border ${
-                            isPaid
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                            isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                           }`}>
                             {isPaid ? 'PAID' : `PAYMENT: ${order.paymentStatus}`}
                           </span>
                         </div>
-                        <p className="text-[10px] text-slate-500">
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
                           Placed {new Date(order.createdAt).toLocaleString('en-IN')}
                           {order.paymentChannel ? ` • Paid via ${order.paymentChannel}` : ''}
                           {order.paymentReference ? ` (Ref: ${order.paymentReference})` : ''}
@@ -1584,7 +1956,7 @@ export default function CustomerPortalStorePage() {
                     {hasDispatchDetails && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900 text-[10.5px]">
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-sky-600 flex items-center gap-1"><Calendar className="w-2.5 h-2.5" /> Delivery Date</span>
+                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Calendar className="w-2.5 h-2.5" /> Delivery Date</span>
                           <strong className="font-mono">
                             {order.expectedDeliveryDate
                               ? new Date(order.expectedDeliveryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -1594,18 +1966,18 @@ export default function CustomerPortalStorePage() {
                           </strong>
                         </div>
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-sky-600 flex items-center gap-1"><Truck className="w-2.5 h-2.5" /> Mode</span>
+                          <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1"><Truck className="w-2.5 h-2.5" /> Mode</span>
                           <strong>{order.deliveryMode || 'TBD'}</strong>
                         </div>
                         {(order.transporterName || order.vehicleNo) && (
                           <div>
-                            <span className="text-[9px] font-bold uppercase text-sky-600 block">Transporter / Vehicle</span>
+                            <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">Transporter / Vehicle</span>
                             <strong className="font-mono">{[order.transporterName, order.vehicleNo].filter(Boolean).join(' • ')}</strong>
                           </div>
                         )}
                         {(order.lrNo || order.allocatedLotNo || order.ewayBillNo) && (
                           <div>
-                            <span className="text-[9px] font-bold uppercase text-sky-600 block">LR / Lot / e-Way</span>
+                            <span className="text-[9px] font-bold uppercase text-sky-600 dark:text-sky-400 block">LR / Lot / e-Way</span>
                             <strong className="font-mono">
                               {[order.lrNo ? `LR:${order.lrNo}` : '', order.allocatedLotNo ? `Lot:${order.allocatedLotNo}` : '', order.ewayBillNo ? `EWB:${order.ewayBillNo}` : ''].filter(Boolean).join(' • ')}
                             </strong>
@@ -1624,7 +1996,7 @@ export default function CustomerPortalStorePage() {
                                 <span className="font-bold truncate">{it.productName}</span>
                                 {stk && (
                                   <span className={`px-1.5 py-0.2 rounded-full text-[8.5px] font-bold border ${
-                                    stk.inStock ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-orange-50 text-orange-700 border-orange-200'
+                                    stk.inStock ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300'
                                   }`}>
                                     {stk.inStock ? 'In Stock' : `On Production (Short ${stk.shortfall})`}
                                   </span>
@@ -1646,11 +2018,11 @@ export default function CustomerPortalStorePage() {
                       <div><span className="text-slate-400 block text-[9px] font-sans">Packing</span><strong>{fmtINR(order.packingCharges)}</strong></div>
                       <div><span className="text-slate-400 block text-[9px] font-sans">Delivery</span><strong>{fmtINR(order.deliveryCharges)}</strong></div>
                       <div><span className="text-slate-400 block text-[9px] font-sans">Round Off</span><strong>{Number(order.roundOff || 0)}</strong></div>
-                      <div><span className="text-indigo-600 block text-[9px] font-sans font-bold">Grand Total</span><strong className="text-indigo-600">{fmtINR(order.grandTotal)}</strong></div>
+                      <div><span className="text-emerald-700 dark:text-emerald-400 block text-[9px] font-sans font-bold">Grand Total</span><strong className="text-emerald-700 dark:text-emerald-400">{fmtINR(order.grandTotal)}</strong></div>
                     </div>
 
                     {order.adminQuotationNote && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 text-[10.5px]">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 text-[10.5px]">
                         <strong>Seller Note:</strong> {order.adminQuotationNote}
                       </div>
                     )}
@@ -1674,7 +2046,7 @@ export default function CustomerPortalStorePage() {
                           </>
                         )}
                         {isPaid && (
-                          <span className="text-emerald-600 font-bold inline-flex items-center gap-1">
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Paid ({fmtINR(order.paidAmount)})
                           </span>
                         )}
@@ -1720,8 +2092,7 @@ export default function CustomerPortalStorePage() {
                             onClick={() => openCashfreeCheckout(order)}
                             className="h-7.5 px-3 text-[10.5px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-lg"
                           >
-                            <CreditCard className="w-3.5 h-3.5 mr-1" />
-                            Pay {fmtINR(order.grandTotal)}
+                            <CreditCard className="w-3.5 h-3.5 mr-1" /> Pay {fmtINR(order.grandTotal)}
                           </Button>
                         )}
                       </div>
@@ -1741,37 +2112,65 @@ export default function CustomerPortalStorePage() {
             key={fly.id}
             initial={{ x: fly.startX - 18, y: fly.startY - 10, scale: 1, opacity: 1 }}
             animate={{ x: fly.endX - 18, y: fly.endY - 10, scale: 0.35, opacity: 0.15 }}
-            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             onAnimationComplete={() => setFlyItems((prev) => prev.filter((item) => item.id !== fly.id))}
-            className="fixed top-0 left-0 px-2 py-0.5 rounded-full bg-[#2E2CA6] text-white text-[9.5px] font-mono font-black shadow-lg"
+            className="fixed top-0 left-0 px-2 py-0.5 rounded-full bg-[#064635] text-[#DCFCE7] text-[9.5px] font-mono font-black shadow-lg"
           >
             {fly.label}
           </motion.div>
         ))}
       </div>
 
-      {/* COMPACT ADD-TO-CART TOAST */}
+      {/* LOGOUT CONFIRMATION ALERT MODAL */}
       <AnimatePresence>
-        {addedToast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.94 }}
-            transition={{ duration: 0.18 }}
-            className="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-[110] px-3 py-1.5 rounded-full bg-slate-900/95 text-white text-[11px] font-bold shadow-xl inline-flex items-center gap-1.5 pointer-events-none"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Added {addedToast.name} ({addedToast.code})</span>
-          </motion.div>
+        {logoutConfirmOpen && (
+          <div className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 8 }}
+              transition={{ duration: 0.16 }}
+              className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+            >
+              <div className="p-4 bg-gradient-to-r from-rose-50 to-orange-50 dark:from-rose-950/50 dark:to-slate-900 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <LogOut className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-black text-sm text-slate-900 dark:text-white">Confirm Logout</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                    Are you sure you want to sign out of <strong>{company?.companyName || 'Storefront'}</strong>?
+                    {cartTotals.count > 0 && (
+                      <span className="block mt-1 text-amber-700 dark:text-amber-400 font-semibold">
+                        You have {cartTotals.count} unit(s) in your cart that will be cleared on logout.
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="px-4 py-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setLogoutConfirmOpen(false)} className="h-8 text-xs cursor-pointer">
+                  Stay Signed In
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmLogout}
+                  className="h-8 text-xs bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5 mr-1" /> Yes, Logout
+                </Button>
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
-      {/* CONFIRMATION ALERT MODAL */}
+      {/* ORDER / QUOTATION CONFIRMATION ALERT MODAL */}
       {decisionAlert && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border-2 border-amber-300 dark:border-amber-700 rounded-2xl shadow-2xl w-full max-w-md p-4 space-y-3">
+          <div className="bg-white dark:bg-slate-900 border-2 border-emerald-300 dark:border-emerald-700 rounded-2xl shadow-2xl w-full max-w-md p-4 space-y-3">
             <div className="flex items-start gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4.5 h-4.5" />
               </div>
               <div>
@@ -1787,9 +2186,7 @@ export default function CustomerPortalStorePage() {
                 className={`h-8 text-xs font-bold text-white ${
                   decisionAlert.tone === 'rose'
                     ? 'bg-rose-600 hover:bg-rose-700'
-                    : decisionAlert.tone === 'emerald'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-[#2E2CA6] hover:bg-[#23218B]'
+                    : 'bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600'
                 }`}
               >
                 {decisionAlert.confirmLabel}
@@ -1803,12 +2200,12 @@ export default function CustomerPortalStorePage() {
       {cashfreeModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-3.5 bg-gradient-to-r from-[#1B1954] to-[#4644B8] text-white flex items-center justify-between">
+            <div className="p-3.5 bg-gradient-to-r from-[#064E3B] to-[#0D9488] text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-300" />
+                <ShieldCheck className="w-5 h-5 text-emerald-200" />
                 <div>
                   <h3 className="font-black text-xs">Cashfree Secure Checkout</h3>
-                  <p className="text-[10px] text-indigo-100">
+                  <p className="text-[10px] text-emerald-100">
                     Order {cashfreeModal.order.orderNumber} • {cashfreeModal.session.mode}
                   </p>
                 </div>
@@ -1823,7 +2220,7 @@ export default function CustomerPortalStorePage() {
                 <div className="flex justify-between"><span>Items Taxable:</span><span>{fmtINR(cashfreeModal.order.subtotal)}</span></div>
                 <div className="flex justify-between"><span>GST + Pkg + Delivery:</span><span>{fmtINR(Number(cashfreeModal.order.gstAmount) + Number(cashfreeModal.order.packingCharges) + Number(cashfreeModal.order.deliveryCharges))}</span></div>
                 <div className="flex justify-between"><span>Round Off:</span><span>{Number(cashfreeModal.order.roundOff || 0)}</span></div>
-                <div className="flex justify-between text-xs font-black text-indigo-600 pt-1 border-t">
+                <div className="flex justify-between text-xs font-black text-emerald-700 dark:text-emerald-400 pt-1 border-t">
                   <span>Total Payable:</span>
                   <span>{fmtINR(cashfreeModal.session.payableAmount)}</span>
                 </div>
@@ -1844,7 +2241,7 @@ export default function CustomerPortalStorePage() {
                       type="button"
                       onClick={() => setPayChannel(m.id)}
                       className={`p-2 rounded-lg border text-[10px] font-bold flex flex-col items-center gap-1 cursor-pointer transition-all ${
-                        active ? 'bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-800 text-slate-600'
+                        active ? 'bg-emerald-50 border-emerald-500 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -1855,7 +2252,7 @@ export default function CustomerPortalStorePage() {
               </div>
 
               {payChannel === 'QR' && (
-                <div className="p-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 text-center space-y-1.5">
+                <div className="p-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/20 text-center space-y-1.5">
                   <div className="w-24 h-24 mx-auto bg-white p-1.5 rounded-xl border flex items-center justify-center">
                     <QrCode className="w-18 h-18 text-slate-800" />
                   </div>

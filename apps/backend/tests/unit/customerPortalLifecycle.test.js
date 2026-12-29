@@ -16,6 +16,14 @@ const mockDb = {
     update: jest.fn(),
     updateMany: jest.fn()
   },
+  customerPortalWishlist: {
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    delete: jest.fn(),
+    deleteMany: jest.fn(),
+    count: jest.fn()
+  },
   $queryRawUnsafe: jest.fn(),
   $executeRawUnsafe: jest.fn(),
   $transaction: jest.fn(async (cb) => cb(mockDb))
@@ -321,5 +329,32 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     await controller.initiatePortalPayment({ params: { id: 'ord-2' }, customerPortal: { customerId: 'c1' }, headers: {} }, resOk, jest.fn());
     expect(resOk.statusCode).toBe(200);
     expect(resOk.body.cashfreeOrderId).toBe('CF_TEST_1');
+  });
+
+  test('wishlist handlers isolate strictly by portalAccountId', async () => {
+    mockDb.finishedProduct.findFirst = jest.fn().mockResolvedValue({ id: 'p1' });
+    mockDb.customerPortalWishlist.findUnique.mockResolvedValueOnce(null);
+    mockDb.customerPortalWishlist.create.mockResolvedValue({ id: 'w1' });
+    mockDb.customerPortalWishlist.count.mockResolvedValue(1);
+
+    const resAdd = makeRes();
+    await controller.toggleWishlistItem({
+      params: { productId: 'p1' },
+      customerPortal: { portalAccountId: 'acct-user-A', customerId: 'cust-1' }
+    }, resAdd, jest.fn());
+    expect(resAdd.body).toEqual({ wishlisted: true, productId: 'p1', count: 1 });
+    expect(mockDb.customerPortalWishlist.create).toHaveBeenCalledWith({
+      data: { portalAccountId: 'acct-user-A', customerId: 'cust-1', productId: 'p1' }
+    });
+
+    mockDb.customerPortalWishlist.findMany.mockResolvedValue([]);
+    const resOther = makeRes();
+    await controller.getMyWishlist({
+      customerPortal: { portalAccountId: 'acct-user-B', customerId: 'cust-2' }
+    }, resOther, jest.fn());
+    expect(mockDb.customerPortalWishlist.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { portalAccountId: 'acct-user-B' } })
+    );
+    expect(resOther.body.count).toBe(0);
   });
 });

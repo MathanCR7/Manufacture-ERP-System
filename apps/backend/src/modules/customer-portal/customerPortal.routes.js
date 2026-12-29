@@ -16,6 +16,10 @@ router.get('/auth/me', customerPortalAuth, controller.getPortalProfile);
 router.get('/catalog', customerPortalAuth, controller.getPortalCatalog);
 router.post('/catalog/:productId/rating', customerPortalAuth, controller.ratePortalProduct);
 
+router.get('/wishlist', customerPortalAuth, controller.getMyWishlist);
+router.post('/wishlist/:productId/toggle', customerPortalAuth, controller.toggleWishlistItem);
+router.delete('/wishlist/:productId', customerPortalAuth, controller.removeWishlistItem);
+
 router.post('/orders', customerPortalAuth, controller.createPortalOrder);
 router.get('/orders', customerPortalAuth, controller.listMyPortalOrders);
 router.post('/orders/:id/respond-quotation', customerPortalAuth, controller.respondToQuotation);

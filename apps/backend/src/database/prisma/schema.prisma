@@ -596,6 +596,7 @@ model Customer {
   portalAccount CustomerPortalAccount?
   portalOrders CustomerPortalOrder[]
   productRatings CustomerProductRating[]
+  portalWishlist CustomerPortalWishlist[]
 
   @@index([phone])
   @@index([email])
@@ -1253,6 +1254,7 @@ model FinishedProduct {
   stockAdjustments    ProductStockAdjustment[]
   portalOrderItems    CustomerPortalOrderItem[]
   customerRatings     CustomerProductRating[]
+  portalWishlists     CustomerPortalWishlist[]
 
   @@map("products")
 }
@@ -3406,8 +3408,9 @@ model CustomerPortalAccount {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer     Customer                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
   orders       CustomerPortalOrder[]
+  wishlist     CustomerPortalWishlist[]
 
   @@map("customer_portal_accounts")
 }
@@ -3520,6 +3523,23 @@ model CustomerProductRating {
   @@unique([productId, customerId])
   @@index([productId])
   @@map("customer_product_ratings")
+}
+
+model CustomerPortalWishlist {
+  id              String                @id @default(uuid())
+  portalAccountId String                @map("portal_account_id")
+  customerId      String                @map("customer_id")
+  productId       String                @map("product_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+
+  portalAccount   CustomerPortalAccount @relation(fields: [portalAccountId], references: [id], onDelete: Cascade)
+  customer        Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product         FinishedProduct       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([portalAccountId, productId])
+  @@index([portalAccountId])
+  @@index([productId])
+  @@map("customer_portal_wishlist")
 }
 
 // ─────────────────────── Payment & Receipt Advice Module ───────────────────────
