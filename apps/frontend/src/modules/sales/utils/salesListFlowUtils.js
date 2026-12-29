@@ -57,6 +57,15 @@ export function getActiveSalesListOrders(orders = []) {
   );
 }
 
+export function getCustomerOrderId(order) {
+  if (!order) return '';
+  const direct = String(order.portalOrderNumber || order.portalOrder?.orderNumber || '').trim();
+  if (direct) return direct;
+  const ref = String(order.customerRefNo || '').trim();
+  if (/^CP[A-Z0-9-]{4,}$/i.test(ref)) return ref;
+  return '';
+}
+
 export function computeSalesTabCounts(activeOrders = []) {
   const list = Array.isArray(activeOrders) ? activeOrders : [];
   const all = list.length;
@@ -73,7 +82,8 @@ export function computeSalesTabCounts(activeOrders = []) {
   const sampleOrders = list.filter(
     (o) => o.type === 'Sample Order' || o.orderMode === 'SAMPLE' || Boolean(o.isSample)
   ).length;
-  return { all, pos, invoices, salesOrders, needProduction, quotations, sampleOrders };
+  const portalOrders = list.filter((o) => Boolean(getCustomerOrderId(o))).length;
+  return { all, pos, invoices, salesOrders, needProduction, quotations, sampleOrders, portalOrders };
 }
 
 export function hasConversionHistory(order) {

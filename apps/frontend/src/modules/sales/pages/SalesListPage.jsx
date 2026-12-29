@@ -6,7 +6,7 @@ import {
   Download, ShoppingBag, CheckCircle2, User, CreditCard, Banknote, Layers, Plus,
   MessageSquare, Mail, Play, Building2, Send, Share2,
   ArrowUp, ArrowDown, ArrowUpDown, Filter, Save, Camera, ImageIcon, Paperclip,
-  Package, Truck, Check, ExternalLink, Maximize2, Trash2, Calendar, Phone,
+  Package, Truck, Check, Copy, ExternalLink, Maximize2, Trash2, Calendar, Phone,
   FileCheck, ShieldCheck, MapPin, Edit3, GitFork, History, CheckCheck, Network, Lock, TrendingUp, Factory, Gift
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
   getActiveSalesListOrders,
   computeSalesTabCounts,
+  getCustomerOrderId,
   isSalesOrderConvertedToInvoice,
   hasConversionHistory,
   canDeleteSalesDocument
@@ -63,9 +64,10 @@ export default function SalesListPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
+  const [copiedPortalId, setCopiedPortalId] = useState(null);
   const [typeFilter, setTypeFilter] = useState(() => {
     const t = searchParams.get('type');
-    return t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Sample Order', 'Waiting for Production', 'Quotation'].includes(t) ? t : 'ALL';
+    return t && ['ALL', 'PORTAL', 'Invoice', 'POS', 'Sales Order', 'Sample Order', 'Waiting for Production', 'Quotation'].includes(t) ? t : 'ALL';
   });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState(() => (searchParams.get('paymentStatus') || 'ALL').toUpperCase());
 
@@ -436,6 +438,8 @@ export default function SalesListPage() {
         if (order.status !== 'Waiting for Production' && order.orderMode !== 'NEED_PLANNING') return false;
       } else if (typeFilter === 'Quotation') {
         if (order.type !== 'Quotation') return false;
+      } else if (typeFilter === 'PORTAL') {
+        if (!getCustomerOrderId(order)) return false;
       } else if (typeFilter !== 'ALL') {
         if (order.type !== typeFilter) return false;
       }
@@ -446,10 +450,14 @@ export default function SalesListPage() {
       const chainFields = Array.isArray(order.documentChain)
         ? order.documentChain.flatMap((d) => [d.docNo, d.referenceNo])
         : [];
+      const portalOrderIdStr = getCustomerOrderId(order);
       return fuzzyMatch([
         order.referenceNo,
         order.docNo,
+        portalOrderIdStr,
         order.portalOrderNumber,
+        order.portalOrder?.orderNumber,
+        order.customerRefNo,
         order.customer?.name || order.customerName,
         order.customer?.phone || order.customerPhone,
         order.customer?.gstin || order.taxRegNo,
@@ -468,6 +476,13 @@ export default function SalesListPage() {
       if (sortBy === 'date_asc') return new Date(a.createdAt) - new Date(b.createdAt);
       if (sortBy === 'doc_asc') return (a.docNo || a.referenceNo || '').localeCompare(b.docNo || b.referenceNo || '', undefined, { numeric: true });
       if (sortBy === 'doc_desc') return (b.docNo || b.referenceNo || '').localeCompare(a.docNo || a.referenceNo || '', undefined, { numeric: true });
+      if (sortBy === 'portal_asc' || sortBy === 'portal_desc') {
+        const pa = getCustomerOrderId(a);
+        const pb = getCustomerOrderId(b);
+        if (Boolean(pa) !== Boolean(pb)) return pa ? -1 : 1;
+        const cmp = pa.localeCompare(pb, undefined, { numeric: true });
+        return sortBy === 'portal_asc' ? cmp : -cmp;
+      }
       if (sortBy === 'party_asc') return (a.customerName || a.customer?.name || '').localeCompare(b.customerName || b.customer?.name || '');
       if (sortBy === 'party_desc') return (b.customerName || b.customer?.name || '').localeCompare(a.customerName || a.customer?.name || '');
       if (sortBy === 'amount_desc') return Number(b.grandTotal || b.totalSubtotal || 0) - Number(a.grandTotal || a.totalSubtotal || 0);
@@ -515,11 +530,26 @@ export default function SalesListPage() {
     setSortBy(prev => {
       if (field === 'date') return prev === 'date_desc' ? 'date_asc' : 'date_desc';
       if (field === 'doc') return prev === 'doc_asc' ? 'doc_desc' : 'doc_asc';
+      if (field === 'portal') return prev === 'portal_desc' ? 'portal_asc' : 'portal_desc';
       if (field === 'party') return prev === 'party_asc' ? 'party_desc' : 'party_asc';
       if (field === 'amount') return prev === 'amount_desc' ? 'amount_asc' : 'amount_desc';
       if (field === 'payment') return prev === 'payment_asc' ? 'date_desc' : 'payment_asc';
       return 'date_desc';
     });
+  };
+
+  const handleCopyPortalOrderId = async (e, code, orderKey) => {
+    e.stopPropagation();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // ignore clipboard restrictions on non-HTTPS contexts
+    }
+    setCopiedPortalId(orderKey);
+    setTimeout(() => {
+      setCopiedPortalId((prev) => (prev === orderKey ? null : prev));
+    }, 1800);
   };
 
   const getSortIcon = (field) => {
@@ -1377,7 +1407,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     [visibleOrders]
   );
   const displayPageNumber = (pageSize === 'ALL' || groupByChain) ? 1 : currentPage;
-  const desktopColCount = showTaxCols ? 9 : 7;
+  const desktopColCount = showTaxCols ? 10 : 8;
 
   // ─────────────────────────────────────────────────────────────────────────────
   // ── DETAILED VIEW: COMPLETE SAP ENTERPRISE DOCUMENT STUDIO ON ORDER CLICK ───
@@ -4231,8 +4261,52 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     };
   };
 
+  const renderCustomerOrderBadge = (order, compact = false) => {
+    const code = getCustomerOrderId(order);
+    if (!code) {
+      return compact ? null : (
+        <span className="text-[10px] font-mono text-slate-300 dark:text-slate-600 select-none">—</span>
+      );
+    }
+    const copyKey = `${order.id}-${code}`;
+    const isCopied = copiedPortalId === copyKey;
+    const rawStatus = String(order.portalOrder?.status || '').replace(/_/g, ' ');
+    return (
+      <div className={compact ? 'inline-flex items-center gap-1 flex-wrap' : 'flex flex-col items-start gap-0.5 min-w-0'}>
+        <div className="inline-flex items-center gap-1 max-w-full">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openDocumentFlowModal(order);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 dark:from-emerald-950/70 dark:to-teal-950/60 dark:hover:from-emerald-900/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/90 dark:border-emerald-700 font-mono text-[10px] font-extrabold shadow-2xs cursor-pointer transition-all max-w-full truncate"
+            title={`Customer Order ID ${code} — click to open linked history`}
+          >
+            <ShoppingBag className="w-2.5 h-2.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="truncate">{code}</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => handleCopyPortalOrderId(e, code, copyKey)}
+            className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer shrink-0 transition-colors"
+            title={isCopied ? 'Copied!' : 'Copy Customer Order ID'}
+            aria-label={`Copy Customer Order ID ${code}`}
+          >
+            {isCopied ? <Check className="w-2.5 h-2.5 text-emerald-600" /> : <Copy className="w-2.5 h-2.5" />}
+          </button>
+        </div>
+        {!compact && rawStatus && (
+          <span className="text-[8.5px] font-bold uppercase tracking-wide text-emerald-700/80 dark:text-emerald-400/90 truncate max-w-full">
+            {rawStatus}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   const renderChainBreadcrumbs = (order) => {
-    const hasPortalLink = Boolean(order.portalOrderNumber);
+    const hasPortalLink = Boolean(getCustomerOrderId(order));
     if (!hasConversionHistory(order) && !hasPortalLink) return null;
     const chain = Array.isArray(order.documentChain) && order.documentChain.length > 1
       ? order.documentChain
@@ -4252,23 +4326,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <History className="w-3 h-3 shrink-0" />
           <span>History</span>
         </button>
-        {hasPortalLink && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openDocumentFlowModal(order);
-            }}
-            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono text-[9.5px] font-bold cursor-pointer transition-colors"
-            title={`Customer Portal Order ID ${order.portalOrderNumber} — click to open full linked history`}
-          >
-            <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
-            <span>{order.portalOrderNumber}</span>
-          </button>
-        )}
         {parentStageDocs.map((chainDoc, cIdx) => (
           <span key={chainDoc.id || cIdx} className="inline-flex items-center text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
-            {(cIdx > 0 || hasPortalLink) && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
+            {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
             <button
               type="button"
               onClick={(e) => {
@@ -4572,26 +4632,17 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
         </td>
 
-        {/* Document Ref (clean number + optional linked Customer Order ID badge) */}
+        {/* Document Ref */}
         <td className="px-1.5 py-1.5 align-middle">
           <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
             {meta.displayDocNo}
           </div>
-          {!showChainBreadcrumbs && order.portalOrderNumber && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openDocumentFlowModal(order);
-              }}
-              className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 font-mono text-[9px] font-bold cursor-pointer"
-              title={`Linked Customer Order ID ${order.portalOrderNumber}`}
-            >
-              <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
-              <span>{order.portalOrderNumber}</span>
-            </button>
-          )}
           {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
+        </td>
+
+        {/* Dedicated Customer Order ID (CP...) Column */}
+        <td className="px-1.5 py-1.5 align-middle">
+          {renderCustomerOrderBadge(order, false)}
         </td>
 
         {/* Customer Details */}
@@ -4734,6 +4785,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </div>
         </div>
 
+        {/* Customer Order ID Banner (Mobile & Tablet) */}
+        {getCustomerOrderId(order) && (
+          <div className="px-2 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              Customer Order ID
+            </span>
+            {renderCustomerOrderBadge(order, true)}
+          </div>
+        )}
+
         {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
 
         {/* Party Info + Payment & Fulfillment */}
@@ -4842,7 +4903,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             { id: 'Invoice', label: '💼 Tax Invoices', count: tabCounts.invoices, icon: FileText, color: 'text-indigo-600' },
             { id: 'Sales Order', label: '🛒 Sales Orders', count: tabCounts.salesOrders, icon: CheckCircle2, color: 'text-blue-600' },
             { id: 'Quotation', label: '📄 Quotations', count: tabCounts.quotations, icon: Sparkles, color: 'text-purple-600' },
-            { id: 'Sample Order', label: '🎁 Sample Orders', count: tabCounts.sampleOrders || 0, icon: Gift, color: 'text-teal-600' }
+            { id: 'Sample Order', label: '🎁 Sample Orders', count: tabCounts.sampleOrders || 0, icon: Gift, color: 'text-teal-600' },
+            { id: 'PORTAL', label: 'Portal Orders', count: tabCounts.portalOrders || 0, icon: ShoppingBag, color: 'text-emerald-600' }
           ].map(tab => (
             <button
               key={tab.id}
@@ -4870,7 +4932,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <div className="relative w-full md:flex-1 md:max-w-md min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input 
-              placeholder="Search ref, customer, phone, GSTIN, cashier..." 
+              placeholder="Search doc ref, Customer Order ID (CP...), customer, phone, GSTIN..." 
               className="pl-9 w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -4933,6 +4995,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <option value="date_asc">Date (Oldest First)</option>
                 <option value="doc_asc">Doc Ref (Ascending)</option>
                 <option value="doc_desc">Doc Ref (Descending)</option>
+                <option value="portal_desc">Customer Order ID (CP... First)</option>
+                <option value="portal_asc">Customer Order ID (A → Z)</option>
                 <option value="party_asc">Party Name (A → Z)</option>
                 <option value="amount_desc">Grand Total (Highest)</option>
                 <option value="amount_asc">Grand Total (Lowest)</option>
@@ -5036,6 +5100,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                             <GitFork className="w-2.5 h-2.5" />
                             Linked Flow
                           </span>
+                          {getCustomerOrderId(grp.orders[0]) && renderCustomerOrderBadge(grp.orders[0], true)}
                           <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
                             {grp.chainSummary}
                           </span>
@@ -5070,28 +5135,34 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* Desktop Table (>= lg) */}
         <div className="hidden lg:block w-full overflow-x-auto text-[11px]">
-          <table className={`w-full text-[11px] text-left table-fixed ${showTaxCols ? 'min-w-[980px]' : ''}`}>
+          <table className={`w-full text-[11px] text-left table-fixed ${showTaxCols ? 'min-w-[1080px]' : 'min-w-[940px]'}`}>
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
               <tr>
-                <th className={`px-1.5 py-2 text-left cursor-pointer group ${showTaxCols ? 'w-[8%]' : 'w-[10%]'}`} onClick={() => handleToggleSort('date')}>
+                <th className={`px-1.5 py-2 text-left cursor-pointer group ${showTaxCols ? 'w-[7%]' : 'w-[8%]'}`} onClick={() => handleToggleSort('date')}>
                   <div className="flex items-center gap-1">
                     <span>Date</span>
                     {getSortIcon('date')}
                   </div>
                 </th>
-                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[12%]' : 'w-[14%]'}`} onClick={() => handleToggleSort('doc')}>
+                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[11%]' : 'w-[13%]'}`} onClick={() => handleToggleSort('doc')}>
                   <div className="flex items-center gap-1">
                     <span>Doc Ref</span>
                     {getSortIcon('doc')}
                   </div>
                 </th>
-                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[16%]' : 'w-[19%]'}`} onClick={() => handleToggleSort('party')}>
+                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[13%]' : 'w-[14%]'}`} onClick={() => handleToggleSort('portal')}>
+                  <div className="flex items-center gap-1">
+                    <span className="truncate">Customer Order ID</span>
+                    {getSortIcon('portal')}
+                  </div>
+                </th>
+                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[14%]' : 'w-[16%]'}`} onClick={() => handleToggleSort('party')}>
                   <div className="flex items-center gap-1">
                     <span>Customer Details</span>
                     {getSortIcon('party')}
                   </div>
                 </th>
-                <th className={`px-1.5 py-2 text-center cursor-pointer group ${showTaxCols ? 'w-[9%]' : 'w-[10%]'}`} onClick={() => handleToggleSort('payment')}>
+                <th className={`px-1.5 py-2 text-center cursor-pointer group ${showTaxCols ? 'w-[8%]' : 'w-[9%]'}`} onClick={() => handleToggleSort('payment')}>
                   <div className="flex items-center justify-center gap-1">
                     <span>Payment</span>
                     {getSortIcon('payment')}
@@ -5099,18 +5170,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </th>
                 {showTaxCols && (
                   <>
-                    <th className="px-1.5 py-2 text-right w-[9%]">Without GST</th>
-                    <th className="px-1.5 py-2 text-right w-[8%]">GST Amt</th>
+                    <th className="px-1.5 py-2 text-right w-[8%]">Without GST</th>
+                    <th className="px-1.5 py-2 text-right w-[7%]">GST Amt</th>
                   </>
                 )}
-                <th className={`px-2 py-2 text-right cursor-pointer group ${showTaxCols ? 'w-[10%]' : 'w-[12%]'}`} onClick={() => handleToggleSort('amount')}>
+                <th className={`px-2 py-2 text-right cursor-pointer group ${showTaxCols ? 'w-[9%]' : 'w-[10%]'}`} onClick={() => handleToggleSort('amount')}>
                   <div className="flex items-center justify-end gap-1">
                     <span>Total Amount</span>
                     {getSortIcon('amount')}
                   </div>
                 </th>
-                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[9%]' : 'w-[11%]'}`}>Fulfillment</th>
-                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[19%]' : 'w-[24%]'}`}>Actions</th>
+                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[8%]' : 'w-[10%]'}`}>Fulfillment</th>
+                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[15%]' : 'w-[20%]'}`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -5155,6 +5226,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                                   <GitFork className="w-2.5 h-2.5" />
                                   Linked Flow
                                 </span>
+                                {getCustomerOrderId(grp.orders[0]) && renderCustomerOrderBadge(grp.orders[0], true)}
                                 <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
                                   {grp.chainSummary}
                                 </span>
@@ -5192,7 +5264,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             {!loading && !fetchError && visibleOrders.length > 0 && (
               <tfoot className="bg-slate-50/90 dark:bg-slate-950/60 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
                 <tr>
-                  <td colSpan={3} className="py-2 px-2 text-slate-700 dark:text-slate-200">
+                  <td colSpan={4} className="py-2 px-2 text-slate-700 dark:text-slate-200">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
                         Page {displayPageNumber} Total ({pageTotals.count} {pageTotals.count === 1 ? 'Doc' : 'Docs'})

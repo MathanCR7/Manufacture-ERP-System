@@ -5,6 +5,7 @@ import {
   isSalesOrderConvertedToInvoice,
   getActiveSalesListOrders,
   computeSalesTabCounts,
+  getCustomerOrderId,
   hasConversionHistory,
   canDeleteSalesDocument,
 } from '../salesListFlowUtils.js';
@@ -119,7 +120,23 @@ test('converted Quotations and invoiced Sales Orders are suppressed so only the 
     needProduction: 2,
     quotations: 1,
     sampleOrders: 1,
+    portalOrders: 0,
   });
+});
+
+test('getCustomerOrderId extracts linked portal order IDs from portalOrderNumber, nested portalOrder, or CP customerRefNo', () => {
+  assert.equal(getCustomerOrderId({ portalOrderNumber: 'CPGK2627120002' }), 'CPGK2627120002');
+  assert.equal(getCustomerOrderId({ portalOrder: { orderNumber: 'CPGU2627120001' } }), 'CPGU2627120001');
+  assert.equal(getCustomerOrderId({ customerRefNo: 'CPGK2627120009' }), 'CPGK2627120009');
+  assert.equal(getCustomerOrderId({ customerRefNo: 'PO-12345' }), '');
+  assert.equal(getCustomerOrderId(null), '');
+
+  const counts = computeSalesTabCounts([
+    { id: '1', type: 'Sales Order', portalOrderNumber: 'CPGK2627120002' },
+    { id: '2', type: 'Invoice', portalOrder: { orderNumber: 'CPGU2627120001' } },
+    { id: '3', type: 'POS' },
+  ]);
+  assert.equal(counts.portalOrders, 2);
 });
 
 test('hasConversionHistory flags converted Sales Orders and Invoices while keeping standalone docs false', () => {
