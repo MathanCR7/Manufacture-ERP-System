@@ -144,15 +144,18 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
   const handleOpenDoc = (docOrId, docType) => {
     const id = typeof docOrId === 'object' ? docOrId.id : docOrId;
     const type = typeof docOrId === 'object' ? docOrId.type : docType;
+    const isDerived = typeof docOrId === 'object' && Boolean(docOrId.isDerivedPortalOrder);
     if (!id) return;
     onClose();
+    if (type === 'Customer Order' && !isDerived) {
+      navigate('/customer-portal-admin');
+      return;
+    }
     if (onNavigateOrder) {
       onNavigateOrder(id, typeof docOrId === 'object' ? docOrId : { id, type });
       return;
     }
-    if (type === 'Customer Order') {
-      navigate('/customer-portal-admin');
-    } else if (type === 'POS') {
+    if (type === 'POS') {
       navigate(`/sales/billing?edit=${id}`);
     } else {
       navigate(`/sales/order?id=${id}`);
@@ -510,7 +513,7 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleOpenDoc(event.docId, event.type)}
+                          onClick={() => handleOpenDoc({ id: event.docId, type: event.type, isDerivedPortalOrder: event.isDerivedPortalOrder })}
                           className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer shadow-xs transition-colors"
                         >
                           <Eye className="w-3 h-3" />

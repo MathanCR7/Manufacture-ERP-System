@@ -82,7 +82,9 @@ export function computeSalesTabCounts(activeOrders = []) {
   const sampleOrders = list.filter(
     (o) => o.type === 'Sample Order' || o.orderMode === 'SAMPLE' || Boolean(o.isSample)
   ).length;
-  const portalOrders = list.filter((o) => Boolean(getCustomerOrderId(o))).length;
+  const portalOrders = list.filter((o) =>
+    o.portalOrderSource ? o.portalOrderSource === 'PORTAL' : Boolean(getCustomerOrderId(o))
+  ).length;
   return { all, pos, invoices, salesOrders, needProduction, quotations, sampleOrders, portalOrders };
 }
 

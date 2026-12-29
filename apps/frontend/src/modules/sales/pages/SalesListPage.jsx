@@ -446,7 +446,7 @@ export default function SalesListPage() {
       } else if (typeFilter === 'Quotation') {
         if (order.type !== 'Quotation') return false;
       } else if (typeFilter === 'PORTAL') {
-        if (!getCustomerOrderId(order)) return false;
+        if (order.portalOrderSource ? order.portalOrderSource !== 'PORTAL' : !getCustomerOrderId(order)) return false;
       } else if (typeFilter !== 'ALL') {
         if (order.type !== typeFilter) return false;
       }
@@ -4286,7 +4286,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     }
     const copyKey = `${order.id}-${code}`;
     const isCopied = copiedPortalId === copyKey;
-    const rawStatus = String(order.portalOrder?.status || '').replace(/_/g, ' ');
+    const statusMap = {
+      DELIVERED_INVOICED: 'Delivered & Invoiced',
+      ORDER_PLACED: 'Order Placed',
+      ORDER_RECEIVED: 'Order Received',
+      WAITING_FOR_DISPATCH: 'Waiting Dispatch',
+      ON_PRODUCTION: 'On Production',
+      OUT_FOR_DELIVERY: 'Out for Delivery',
+      DELIVERED: 'Delivered'
+    };
+    const rawKey = String(order.portalOrder?.status || '').toUpperCase();
+    const rawStatus = statusMap[rawKey] || rawKey.replace(/_/g, ' ');
+    const isNativePortal = order.portalOrderSource === 'PORTAL' || order.portalOrder?.source === 'PORTAL';
     return (
       <div className={compact ? 'inline-flex items-center gap-1 flex-wrap' : 'flex flex-col items-start gap-0.5 min-w-0'}>
         <div className="inline-flex items-center gap-1 max-w-full">
@@ -4297,7 +4308,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               openDocumentFlowModal(order);
             }}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 dark:from-emerald-950/70 dark:to-teal-950/60 dark:hover:from-emerald-900/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300/90 dark:border-emerald-700 font-mono text-[10px] font-extrabold shadow-2xs cursor-pointer transition-all max-w-full truncate"
-            title={`Customer Order ID ${code} — click to open linked history`}
+            title={`Customer Order ID ${code}${isNativePortal ? ' (Customer Portal)' : ' (ERP Order)'} — click to open full timeline & details`}
           >
             <ShoppingBag className="w-2.5 h-2.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className="truncate">{code}</span>
@@ -4312,10 +4323,19 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             {isCopied ? <Check className="w-2.5 h-2.5 text-emerald-600" /> : <Copy className="w-2.5 h-2.5" />}
           </button>
         </div>
-        {!compact && rawStatus && (
-          <span className="text-[8.5px] font-bold uppercase tracking-wide text-emerald-700/80 dark:text-emerald-400/90 truncate max-w-full">
-            {rawStatus}
-          </span>
+        {!compact && (rawStatus || isNativePortal) && (
+          <div className="flex items-center gap-1 flex-wrap max-w-full">
+            {isNativePortal && (
+              <span className="px-1 py-0.2 rounded bg-emerald-600 text-white text-[7.5px] font-black uppercase tracking-wider shrink-0">
+                Store
+              </span>
+            )}
+            {rawStatus && (
+              <span className="text-[8.5px] font-bold uppercase tracking-wide text-emerald-700/80 dark:text-emerald-400/90 truncate">
+                {rawStatus}
+              </span>
+            )}
+          </div>
         )}
       </div>
     );

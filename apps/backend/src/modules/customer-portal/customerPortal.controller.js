@@ -12,6 +12,10 @@ const cashfreeService = require('./cashfree.service');
 const documentSeriesService = require('../../services/documentSeries.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
+const {
+  getCustomerCodePrefix,
+  buildPortalOrderPrefix
+} = require('../../utils/customerOrderIdHelper');
 
 // Non-blocking startup schema check
 ensureCustomerPortalSchema().catch((err) => {
@@ -129,30 +133,6 @@ const signPortalJwt = (account) => {
 
 const PACKING_DELIVERY_RATE = 0.06; // 6% of total product amount (excl. GST)
 const PACKING_GST_RATE = 18; // 18% GST/IGST on packing & delivery charge
-
-const getCustomerCodePrefix = (customerName = 'CU') => {
-  const letters = String(customerName || '').replace(/[^A-Za-z]/g, '').toUpperCase();
-  if (letters.length >= 2) return letters.slice(0, 2);
-  if (letters.length === 1) return `${letters}X`;
-  return 'CU';
-};
-
-const buildPortalOrderPrefix = (customerName = 'CU', dateInput = new Date()) => {
-  const d = dateInput instanceof Date && !Number.isNaN(dateInput.getTime())
-    ? dateInput
-    : new Date(dateInput || Date.now());
-  // Convert to IST (+05:30) so financial year & month align with Indian business calendar
-  const ist = new Date(d.getTime() + 330 * 60 * 1000);
-  const year = ist.getUTCFullYear();
-  const month = ist.getUTCMonth() + 1;
-  const yy = year % 100;
-  const fyStart = month >= 4 ? yy : (yy + 99) % 100;
-  const fyEnd = (fyStart + 1) % 100;
-  const fyCode = `${String(fyStart).padStart(2, '0')}${String(fyEnd).padStart(2, '0')}`;
-  const mmCode = String(month).padStart(2, '0');
-  const cc = getCustomerCodePrefix(customerName);
-  return `CP${cc}${fyCode}${mmCode}`;
-};
 
 const generatePortalOrderNumber = async (tx, customerName = 'CU', dateInput = new Date()) => {
   const prefix = buildPortalOrderPrefix(customerName, dateInput);
@@ -1257,7 +1237,11 @@ async function listMyPortalOrders(req, res, next) {
 
     const unlinkedErp = (erpOrders || [])
       .filter((o) => !linkedErpIds.has(o.id) && !convertedParentIds.has(o.id))
-      .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+      .sort((a, b) => {
+        const tDiff = new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+        if (tDiff !== 0) return tDiff;
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      });
 
     const mappedErpOrders = unlinkedErp.map((o) => {
       const prefix = buildPortalOrderPrefix(customerName, o.createdAt || new Date());
