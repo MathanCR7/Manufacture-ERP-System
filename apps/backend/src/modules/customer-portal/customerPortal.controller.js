@@ -437,7 +437,8 @@ async function getPortalCatalog(req, res, next) {
         cgst,
         sgst,
         igst,
-        currentStock: Number(p.currentStock || 0),
+        // Confidential: do NOT expose currentStock to B2B customers; expose MOQ instead
+        minOrderQty: Math.max(1, Number(p.minOrderQty || 1)),
         imageUrl: p.imageUrl,
         brand: p.brand,
         description: p.description,
@@ -485,8 +486,6 @@ async function getPortalCatalog(req, res, next) {
       enriched = enriched.sort((a, b) => (b.avgRating - a.avgRating) || (b.ratingCount - a.ratingCount));
     } else if (filter === 'low_cost') {
       enriched = enriched.sort((a, b) => a.salePrice - b.salePrice);
-    } else if (filter === 'in_stock') {
-      enriched = enriched.filter((p) => p.currentStock > 0);
     }
 
     if (sortBy === 'price_asc') enriched.sort((a, b) => a.salePrice - b.salePrice);
@@ -576,7 +575,8 @@ async function getMyWishlist(req, res, next) {
           uomName: p.unit?.abbreviation || p.unit?.name || 'pcs',
           salePrice: Number(p.salePrice || 0),
           gstRate,
-          currentStock: Number(p.currentStock || 0),
+          // Confidential: do NOT expose currentStock to B2B customers; expose MOQ instead
+          minOrderQty: Math.max(1, Number(p.minOrderQty || 1)),
           imageUrl: p.imageUrl || null
         };
       });
@@ -683,30 +683,41 @@ async function createPortalOrder(req, res, next) {
     });
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
-    const resolvedItems = items.map((it) => {
+    const resolvedItems = [];
+    for (const it of items) {
       const prod = prodMap.get(it.productId);
       if (!prod) {
-        throw new Error(`Product ${it.productId} not found.`);
+        return res.status(400).json({ error: `Product ${it.productId} not found.` });
       }
       const cgst = Number(prod.cgst || 0);
       const sgst = Number(prod.sgst || 0);
       const igst = Number(prod.igst || 0);
-      const gstRate = igst > 0 ? igst : (cgst + sgst > 0 ? cgst + sgst : 18);
+      const gstRate = igst > 0 ? igst : (cgst + sgst > 0 ? cgst + sgst : 5);
+      const uomName = prod.unit?.abbreviation || prod.unit?.name || 'PCS';
+      const minOrderQty = Math.max(1, Number(prod.minOrderQty || 1));
+      const qty = Math.max(0, Number(it.quantity || 0));
 
-      return {
+      if (qty < minOrderQty) {
+        return res.status(400).json({
+          error: `${prod.productName || prod.name} requires a minimum order quantity of ${minOrderQty} ${uomName}.`
+        });
+      }
+
+      resolvedItems.push({
         productId: prod.id,
         productCode: prod.code,
         productName: prod.productName || prod.name,
         sku: prod.sku || null,
         hsnCode: null,
-        uomName: prod.unit?.abbreviation || prod.unit?.name || 'PCS',
+        uomName,
         imageUrl: prod.imageUrl || null,
-        quantity: Math.max(1, Number(it.quantity || 1)),
+        quantity: qty,
+        minOrderQty,
         unitPrice: Number(prod.salePrice || 0),
         discountPercent: 0,
         gstRate
-      };
-    });
+      });
+    }
 
     const financials = computePortalFinancials({
       items: resolvedItems,
@@ -787,7 +798,22 @@ async function createPortalOrder(req, res, next) {
       metadata: { orderNumber: created.orderNumber, orderNo: created.orderNumber, orderType: created.orderType, customerId: created.customerId, grandTotal: created.grandTotal },
     });
 
-    res.status(201).json(created);
+    const sanitizeOrderForCustomer = (ord) => {
+      if (!ord) return ord;
+      const meta = ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
+        ? {
+            allInStock: Boolean(ord.stockCheckMeta.allInStock),
+            nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
+            items: (ord.stockCheckMeta.items || []).map((it) => ({
+              productId: it.productId,
+              inStock: Boolean(it.inStock)
+            }))
+          }
+        : null;
+      return { ...ord, stockCheckMeta: meta };
+    };
+
+    res.status(201).json(sanitizeOrderForCustomer(created));
   } catch (err) {
     next(err);
   }
@@ -804,7 +830,20 @@ async function listMyPortalOrders(req, res, next) {
       },
       orderBy: { createdAt: 'desc' }
     });
-    res.json(orders);
+    const sanitized = orders.map((ord) => ({
+      ...ord,
+      stockCheckMeta: ord.stockCheckMeta && typeof ord.stockCheckMeta === 'object'
+        ? {
+            allInStock: Boolean(ord.stockCheckMeta.allInStock),
+            nextSuggestedStatus: ord.stockCheckMeta.nextSuggestedStatus,
+            items: (ord.stockCheckMeta.items || []).map((it) => ({
+              productId: it.productId,
+              inStock: Boolean(it.inStock)
+            }))
+          }
+        : null
+    }));
+    res.json(sanitized);
   } catch (err) {
     next(err);
   }

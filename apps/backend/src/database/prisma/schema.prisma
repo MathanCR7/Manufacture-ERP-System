@@ -1192,6 +1192,7 @@ model FinishedProduct {
   openingStock          Decimal                     @default(0) @map("opening_stock")
   currentStock          Decimal                     @default(0) @map("current_stock")
   alertLevel            Decimal                     @default(0) @map("alert_level")
+  minOrderQty           Decimal                     @default(1) @map("minimum_order_qty")
   expectedOutput        Decimal?                    @map("expected_output")
   sopSteps              Json?                       @map("sop_steps")
   isSopLocked           Boolean                     @default(false) @map("is_sop_locked")

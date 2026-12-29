@@ -208,7 +208,10 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
       CONSTRAINT "customer_portal_wishlist_product_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE
     );`,
     `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_account_idx" ON "customer_portal_wishlist"("portal_account_id");`,
-    `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_product_idx" ON "customer_portal_wishlist"("product_id");`
+    `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_product_idx" ON "customer_portal_wishlist"("product_id");`,
+
+    // 7. Product Minimum Order Quantity (MOQ) for B2B Customer Storefront
+    `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "minimum_order_qty" DECIMAL(65,30) NOT NULL DEFAULT 1;`
   ];
 
   let applied = 0;

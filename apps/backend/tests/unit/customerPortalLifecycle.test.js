@@ -357,4 +357,34 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     );
     expect(resOther.body.count).toBe(0);
   });
+
+  test('createPortalOrder enforces minOrderQty and sanitizes confidential stock counts', async () => {
+    mockDb.finishedProduct.findMany.mockResolvedValue([
+      { id: 'p1', code: 'K101', productName: 'Desi Malai', salePrice: 20, cgst: 2.5, sgst: 2.5, currentStock: 854, minOrderQty: 24, unit: { abbreviation: 'pcs' } }
+    ]);
+
+    const resLow = makeRes();
+    await controller.createPortalOrder({
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: { items: [{ productId: 'p1', quantity: 10 }] }
+    }, resLow, jest.fn());
+    expect(resLow.statusCode).toBe(400);
+    expect(resLow.body.error).toContain('minimum order quantity of 24 pcs');
+
+    mockDb.customerPortalOrder.create.mockImplementation(async ({ data }) => ({
+      id: 'ord-moq',
+      ...data,
+      customer: { name: 'Royal Foods' },
+      items: data.items.create
+    }));
+    const resOk = makeRes();
+    await controller.createPortalOrder({
+      customerPortal: { customerId: 'c1', portalAccountId: 'a1', customer: { address: 'Chennai' } },
+      body: { items: [{ productId: 'p1', quantity: 24 }] }
+    }, resOk, jest.fn());
+    expect(resOk.statusCode).toBe(201);
+    expect(resOk.body.stockCheckMeta.items[0]).toEqual({ productId: 'p1', inStock: true });
+    expect(resOk.body.stockCheckMeta.items[0].availableQty).toBeUndefined();
+    expect(resOk.body.stockCheckMeta.items[0].shortfall).toBeUndefined();
+  });
 });

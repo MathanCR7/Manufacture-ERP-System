@@ -581,6 +581,7 @@ function ProductForm({ editId, onBack }) {
   const [stockMethod, setStockMethod] = useState('FIFO');
   const [openingStock, setOpeningStock] = useState(0);
   const [alertLevel, setAlertLevel] = useState(0);
+  const [minOrderQty, setMinOrderQty] = useState(1);
   const [hsnCode, setHsnCode] = useState('');
   const [salePrice, setSalePrice] = useState(0);
   const [priceHistoryModalOpen, setPriceHistoryModalOpen] = useState(false);
@@ -807,6 +808,7 @@ function ProductForm({ editId, onBack }) {
           setStockMethod(prod.stockMethod || 'FIFO');
           setOpeningStock(Number(prod.openingStock || 0));
           setAlertLevel(Number(prod.alertLevel || 0));
+          setMinOrderQty(Math.max(1, Number(prod.minOrderQty || 1)));
           setHsnCode(prod.hsnCode || prod.specifications?.hsnCode || '');
           setProfitMargin(Number(prod.profitMargin || 0));
 
@@ -1382,6 +1384,7 @@ function ProductForm({ editId, onBack }) {
       stockMethod: stockMethod || 'FIFO',
       openingStock: Math.max(0, Number(openingStock || 0)),
       alertLevel: Math.max(0, Number(alertLevel || 0)),
+      minOrderQty: Math.max(1, Number(minOrderQty || 1)),
       hsnCode: hsnCode || '',
       profitMargin: Math.max(0, Number(profitMargin || 0)),
       salePrice: Math.max(0, Number(salePrice || 0)),
@@ -1852,6 +1855,21 @@ function ProductForm({ editId, onBack }) {
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Min Level Threshold</label>
                     <Input type="number" min="0" value={alertLevel} onChange={(e) => setAlertLevel(Number(e.target.value) || 0)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-850 dark:text-slate-100 rounded-xl focus:ring-indigo-500 focus:border-indigo-500" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-2xs font-bold text-emerald-700 dark:text-emerald-400 uppercase block">Minimum Order Qty (MOQ) *</label>
+                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Customer Store</span>
+                    </div>
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={minOrderQty}
+                      onChange={(e) => setMinOrderQty(Math.max(1, Number(e.target.value) || 1))}
+                      placeholder="e.g. 24"
+                      className="bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-slate-850 dark:text-slate-100 rounded-xl focus:ring-emerald-500 focus:border-emerald-500 font-bold font-mono"
+                    />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
