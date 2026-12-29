@@ -10,6 +10,7 @@ import { CustomerPortalContext } from './customerPortalContext';
 import {
   PORTAL_ROUTES,
   VIEW_MODE_KEY,
+  SIDEBAR_COLLAPSED_KEY,
   PAGE_META_BY_PATH,
   fmtINR,
   getInitials,
@@ -64,9 +65,28 @@ export default function CustomerPortalProvider({ children }) {
   const [maxPrice, setMaxPrice] = useState('');
   const [highlightedOrderId, setHighlightedOrderId] = useState(null);
 
-  // Navigation drawer / collapsible cart panel state
+  // Navigation drawer / collapsible desktop sidebar / collapsible cart panel state
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [cartCollapsed, setCartCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+    } catch {
+      // ignore storage failures
+    }
+  }, [sidebarCollapsed]);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => !prev);
+  }, []);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [showBillTo, setShowBillTo] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -863,6 +883,9 @@ export default function CustomerPortalProvider({ children }) {
     // Sidebar
     mobileSidebarOpen,
     setMobileSidebarOpen,
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    toggleSidebar,
     navBadges,
     // Notifications
     pendingActionCount,

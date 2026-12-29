@@ -5,18 +5,18 @@ import CustomerPortalHeader from '../components/CustomerPortalHeader';
 import CustomerPortalModals from '../components/CustomerPortalModals';
 
 /**
- * Nested layout shell for ALL authenticated pages under /customer-portal/*.
- * Provides the shared state context, fixed blue icon rail sidebar,
- * rounded gradient hero header with Universal Search ONLY, and shared modals.
+ * Fixed-chrome layout shell for ALL authenticated pages under /customer-portal/*.
+ * Both the collapsible sidebar and the compact top header stay fixed at all times
+ * while only the main content pane scrolls smoothly beneath them.
  */
 export default function CustomerPortalLayout() {
   return (
     <CustomerPortalProvider>
-      <div className="min-h-screen w-full bg-[#EEF2F7] dark:bg-[#07111F] text-slate-900 dark:text-slate-100 flex transition-colors">
+      <div className="flex h-screen overflow-hidden bg-[#F4F6FA] dark:bg-[#07111F] text-slate-900 dark:text-slate-100 transition-colors">
         <CustomerPortalSidebar />
-        <div className="flex-1 min-w-0 flex flex-col p-2.5 sm:p-3.5 lg:p-4 gap-3.5 pb-20 lg:pb-6">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <CustomerPortalHeader />
-          <main className="flex-1 min-w-0 flex flex-col">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 pb-20 lg:pb-6 flex flex-col">
             <Outlet />
           </main>
         </div>

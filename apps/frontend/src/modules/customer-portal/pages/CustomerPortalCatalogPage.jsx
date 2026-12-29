@@ -871,7 +871,7 @@ export default function CustomerPortalCatalogPage() {
             animate={{ width: 344, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: 'easeInOut' }}
-            className="hidden lg:flex flex-col shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm sticky top-[4.5rem] max-h-[calc(100vh-5.5rem)] overflow-hidden"
+            className="hidden lg:flex flex-col shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm sticky top-0 max-h-[calc(100vh-5.5rem)] overflow-hidden"
           >
             <div className="w-[344px] flex flex-col min-h-0 max-h-[calc(100vh-5.5rem)]">
               <CustomerPortalCartPanel
