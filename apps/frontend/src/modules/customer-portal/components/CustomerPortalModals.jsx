@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import CustomerPortalBillingBreakdown from './CustomerPortalBillingBreakdown';
+import CustomerPortalNotificationPopup from './CustomerPortalNotificationPopup';
 import { PORTAL_BRAND_NAME, fmtINR, getOrderBillingBreakdown } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
@@ -46,6 +47,9 @@ export default function CustomerPortalModals() {
 
   return (
     <>
+      {/* Cookie-backed Notification Popup Alert */}
+      <CustomerPortalNotificationPopup />
+
       {/* Flying Add-to-Cart Animation Layer */}
       <div className="pointer-events-none fixed inset-0 z-[120] overflow-hidden">
         {flyItems.map((fly) => (

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
@@ -6,34 +6,39 @@ import useAuthStore from '@/app/store/authStore';
 import {
   ShoppingBag, X, Send, ArrowRight, ChevronLeft, ChevronRight,
   MapPin, Phone, Mail, FileText, Truck, Calendar, AlertTriangle,
-  CheckCircle2, Clock, Package, Sparkles, ExternalLink
+  CheckCircle2, Clock, Package, Sparkles, ExternalLink, BellRing
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  FOUR_HOURS_MS,
+  buildAlertCookieName,
+  readCookieState,
+  resolvePendingNotificationAlert,
+  markAlertShown,
+  markAlertsSeen
+} from '@/utils/notificationAlertCookie';
 
 const ALLOWED_ROLES = ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF'];
-const SESSION_DISMISS_KEY = 'erp_dismissed_portal_alerts_v1';
+const AUTO_CLOSE_MS = 3000;
+const TICK_INTERVAL_MS = 60000;
 
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const readDismissed = () => {
-  try {
-    const raw = sessionStorage.getItem(SESSION_DISMISS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const writeDismissed = (ids) => {
-  try {
-    sessionStorage.setItem(SESSION_DISMISS_KEY, JSON.stringify([...new Set(ids)]));
-  } catch {
-    // ignore storage quota failures
-  }
-};
-
-function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, onRemindLater, onNavigate }) {
+function OrderDetailsPopup({
+  order,
+  totalCount,
+  currentIndex,
+  isReminder,
+  isPaused,
+  progressKey,
+  onPrev,
+  onNext,
+  onSnooze4h,
+  onDismissSeen,
+  onNavigate,
+  onMouseEnter,
+  onMouseLeave
+}) {
   const stockMeta = useMemo(
     () => order.stockCheckMeta || { allInStock: false, shortageCount: 0, items: [] },
     [order.stockCheckMeta]
@@ -51,18 +56,28 @@ function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, on
   const targetUrl = `/sales/order?portalOrderId=${order.id}&mode=${targetMode}&from=/customer-portal-admin`;
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+    >
       {/* Header */}
       <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 text-white flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
-            <ShoppingBag className="w-4.5 h-4.5 text-white" />
+            <ShoppingBag className="w-5 h-5 text-white" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 inline-flex items-center gap-1">
-                <Sparkles className="w-3 h-3" />
-                {isQuoteReq ? 'New Quotation Request' : 'New Customer Sale Order'}
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                isReminder ? 'bg-orange-300 text-slate-900' : 'bg-amber-400 text-slate-900'
+              }`}>
+                {isReminder ? <BellRing className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
+                {isReminder
+                  ? '4h Unseen Reminder'
+                  : isQuoteReq
+                    ? 'New Quotation Request'
+                    : 'New Customer Sale Order'}
               </span>
               <span className="font-mono text-sm font-black">{order.orderNumber}</span>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -71,6 +86,9 @@ function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, on
                   : 'bg-amber-400/25 border-amber-200/70 text-amber-50'
               }`}>
                 {stockMeta.allInStock ? '✓ All In Stock → Waiting for Dispatch' : `⚠ ${stockMeta.shortageCount} Short → On Production`}
+              </span>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-indigo-50">
+                {isPaused ? 'Timer paused' : 'Auto-closes in 3s'}
               </span>
             </div>
             <p className="text-[11px] text-indigo-100 truncate mt-0.5">
@@ -93,14 +111,31 @@ function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, on
           )}
           <button
             type="button"
-            onClick={onRemindLater}
+            onClick={onDismissSeen}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
-            title="Remind Later"
+            title="Mark seen & close"
+            aria-label="Mark seen and close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </div>
+
+      {/* 3-second shrinking auto-close progress bar */}
+      <div className="h-1 w-full bg-indigo-100 dark:bg-indigo-950 shrink-0 overflow-hidden">
+        {isPaused ? (
+          <div className="h-full w-full bg-amber-400/80" />
+        ) : (
+          <div
+            key={progressKey}
+            className="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-indigo-500 origin-left"
+            style={{
+              animation: `portalAlertCountdown ${AUTO_CLOSE_MS}ms linear forwards`
+            }}
+          />
+        )}
+      </div>
+      <style>{`@keyframes portalAlertCountdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }`}</style>
 
       {/* Scrollable Body */}
       <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs flex-1">
@@ -228,9 +263,9 @@ function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, on
 
       {/* Footer Actions — Strictly matches orderType and routes through /sales/order */}
       <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={onRemindLater} className="h-8 text-xs">
-            Remind Later
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={onSnooze4h} className="h-8 text-xs">
+            Remind in 4h
           </Button>
           <Button
             variant="outline"
@@ -245,7 +280,7 @@ function OrderDetailsPopup({ order, totalCount, currentIndex, onPrev, onNext, on
         <Button
           size="sm"
           onClick={() => onNavigate(targetUrl)}
-          className={`h-8.5 px-4 text-xs font-bold text-white ${
+          className={`h-9 px-4 text-xs font-bold text-white ${
             isQuoteReq ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'
           }`}
         >
@@ -268,10 +303,23 @@ export default function IncomingPortalOrderModal() {
   const queryClient = useQueryClient();
   const { user, token } = useAuthStore();
   const canView = Boolean(token && user && ALLOWED_ROLES.includes(user.role));
+  const cookieName = useMemo(
+    () => buildAlertCookieName('erp_portal_order_alert', user?.id),
+    [user?.id]
+  );
 
-  const [dismissedIds, setDismissedIds] = useState(readDismissed);
-  const [forceOpen, setForceOpen] = useState(false);
+  // Scoped state entry avoids synchronous setState inside useEffect when switching users
+  const [cookieEntry, setCookieEntry] = useState(() => ({
+    name: cookieName,
+    state: readCookieState(cookieName)
+  }));
+  const [tickNow, setTickNow] = useState(() => Date.now());
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [pausedByBrowse, setPausedByBrowse] = useState(false);
+
+  const cookieState =
+    cookieEntry.name === cookieName ? cookieEntry.state : readCookieState(cookieName);
 
   const { data } = useQuery({
     queryKey: ['cp-pending-alerts'],
@@ -289,62 +337,110 @@ export default function IncomingPortalOrderModal() {
     return () => window.removeEventListener('refresh-portal-alerts', handler);
   }, [canView, queryClient]);
 
-  const pendingOrders = useMemo(() => data?.orders || [], [data]);
-  const visibleOrders = useMemo(
-    () => (forceOpen ? pendingOrders : pendingOrders.filter((o) => !dismissedIds.includes(o.id))),
-    [pendingOrders, dismissedIds, forceOpen]
+  // Re-evaluate 4-hour unseen reminder even if the tab stays open without refresh
+  useEffect(() => {
+    if (!canView) return undefined;
+    const id = setInterval(() => setTickNow(Date.now()), TICK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [canView]);
+
+  const pendingOrders = useMemo(() => {
+    const raw = Array.isArray(data?.orders) ? data.orders : [];
+    return [...raw].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  }, [data]);
+
+  const alertDecision = useMemo(
+    () =>
+      resolvePendingNotificationAlert({
+        items: pendingOrders,
+        state: cookieState,
+        now: tickNow,
+        reminderMs: FOUR_HOURS_MS
+      }),
+    [pendingOrders, cookieState, tickNow]
   );
 
-  if (!canView || pendingOrders.length === 0) return null;
+  const latestOrderId = alertDecision.latestItem?.id || '';
+  const shouldShowModal = canView && pendingOrders.length > 0 && alertDecision.shouldShow;
+  const isPaused = isHovered || pausedByBrowse;
 
-  if (visibleOrders.length === 0) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setActiveIndex(0);
-          setForceOpen(true);
-        }}
-        className="fixed bottom-4 left-4 z-[90] px-3 py-2 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg hover:shadow-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-transform hover:scale-105"
-      >
-        <ShoppingBag className="w-4 h-4" />
-        <span>Store Orders ({pendingOrders.length})</span>
-      </button>
-    );
-  }
-
-  const safeIndex = activeIndex % visibleOrders.length;
-  const activeOrder = visibleOrders[safeIndex];
-
-  const handleRemindLater = () => {
-    const next = [...new Set([...dismissedIds, activeOrder.id])];
-    setDismissedIds(next);
-    writeDismissed(next);
-    if (forceOpen && next.length >= pendingOrders.length) {
-      setForceOpen(false);
-    }
+  const handleAutoCloseSnooze = useCallback(() => {
+    if (!latestOrderId) return;
+    const nextState = markAlertShown(cookieName, latestOrderId, Date.now());
+    setCookieEntry({ name: cookieName, state: nextState });
+    setTickNow(Date.now());
     setActiveIndex(0);
-  };
+    setPausedByBrowse(false);
+    setIsHovered(false);
+  }, [cookieName, latestOrderId]);
 
-  const handleNavigate = (path) => {
-    const next = [...new Set([...dismissedIds, activeOrder.id])];
-    setDismissedIds(next);
-    writeDismissed(next);
-    setForceOpen(false);
-    navigate(path);
-  };
+  const handleDismissSeen = useCallback(() => {
+    const allIds = pendingOrders.map((o) => o.id);
+    const nextState = markAlertsSeen(cookieName, allIds, Date.now());
+    setCookieEntry({ name: cookieName, state: nextState });
+    setTickNow(Date.now());
+    setActiveIndex(0);
+    setPausedByBrowse(false);
+    setIsHovered(false);
+  }, [cookieName, pendingOrders]);
+
+  const handleNavigate = useCallback(
+    (path) => {
+      const allIds = pendingOrders.map((o) => o.id);
+      const nextState = markAlertsSeen(cookieName, allIds, Date.now());
+      setCookieEntry({ name: cookieName, state: nextState });
+      setTickNow(Date.now());
+      setActiveIndex(0);
+      setPausedByBrowse(false);
+      setIsHovered(false);
+      navigate(path);
+    },
+    [cookieName, pendingOrders, navigate]
+  );
+
+  // Auto-close ERP customer-order caution modal after 3 seconds unless hovered or browsing
+  useEffect(() => {
+    if (!shouldShowModal || isPaused || !latestOrderId) return undefined;
+    const timer = setTimeout(handleAutoCloseSnooze, AUTO_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [shouldShowModal, isPaused, latestOrderId, handleAutoCloseSnooze]);
+
+  // No floating bottom-left "Store Orders" pill; render nothing when dismissed or caught up
+  if (!shouldShowModal) return null;
+
+  const safeIndex = activeIndex % pendingOrders.length;
+  const activeOrder = pendingOrders[safeIndex];
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div
+      className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleAutoCloseSnooze();
+      }}
+    >
       <OrderDetailsPopup
         key={activeOrder.id}
         order={activeOrder}
-        totalCount={visibleOrders.length}
+        totalCount={pendingOrders.length}
         currentIndex={safeIndex}
-        onPrev={() => setActiveIndex((prev) => (prev - 1 + visibleOrders.length) % visibleOrders.length)}
-        onNext={() => setActiveIndex((prev) => (prev + 1) % visibleOrders.length)}
-        onRemindLater={handleRemindLater}
+        isReminder={alertDecision.isReminder}
+        isPaused={isPaused}
+        progressKey={`${latestOrderId}-${isPaused ? 'paused' : 'run'}`}
+        onPrev={() => {
+          setPausedByBrowse(true);
+          setActiveIndex((prev) => (prev - 1 + pendingOrders.length) % pendingOrders.length);
+        }}
+        onNext={() => {
+          setPausedByBrowse(true);
+          setActiveIndex((prev) => (prev + 1) % pendingOrders.length);
+        }}
+        onSnooze4h={handleAutoCloseSnooze}
+        onDismissSeen={handleDismissSeen}
         onNavigate={handleNavigate}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
       />
     </div>
   );

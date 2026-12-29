@@ -5,6 +5,14 @@ import Swal from 'sweetalert2';
 import { customerApi } from '@/lib/customerApi';
 import useCustomerPortalStore from '@/app/store/customerPortalStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import {
+  FOUR_HOURS_MS,
+  buildAlertCookieName,
+  readCookieState,
+  resolvePendingNotificationAlert,
+  markAlertShown,
+  markAlertsSeen
+} from '@/utils/notificationAlertCookie';
 import usePortalTheme from '../hooks/usePortalTheme';
 import { CustomerPortalContext } from './customerPortalContext';
 import {
@@ -652,6 +660,66 @@ export default function CustomerPortalProvider({ children }) {
     return items;
   }, [myOrders]);
 
+  // Cookie-backed notification popup state (once seen = suppressed; new = latest alert; unseen 4h = reminder)
+  const notifCookieName = useMemo(
+    () => buildAlertCookieName('horeca_cp_notif', accountId),
+    [accountId]
+  );
+  const [notifStateEntry, setNotifStateEntry] = useState(() => ({
+    name: notifCookieName,
+    state: readCookieState(notifCookieName)
+  }));
+  const [notifTickNow, setNotifTickNow] = useState(() => Date.now());
+
+  const activeNotifState =
+    notifStateEntry.name === notifCookieName
+      ? notifStateEntry.state
+      : readCookieState(notifCookieName);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    const id = setInterval(() => setNotifTickNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, [token]);
+
+  const notificationAlert = useMemo(
+    () =>
+      resolvePendingNotificationAlert({
+        items: customerNotifications,
+        state: activeNotifState,
+        now: notifTickNow,
+        reminderMs: FOUR_HOURS_MS
+      }),
+    [customerNotifications, activeNotifState, notifTickNow]
+  );
+
+  const unseenNotificationCount = notificationAlert.unseenCount;
+  const seenNotifIdSet = useMemo(() => new Set(activeNotifState.s || []), [activeNotifState.s]);
+
+  const markNotificationAlertShown = useCallback(
+    (latestId) => {
+      const targetId = latestId || customerNotifications[0]?.id;
+      if (!targetId) return;
+      const now = Date.now();
+      const next = markAlertShown(notifCookieName, targetId, now);
+      setNotifStateEntry({ name: notifCookieName, state: next });
+      setNotifTickNow(now);
+    },
+    [notifCookieName, customerNotifications]
+  );
+
+  const markAllNotificationsSeen = useCallback(() => {
+    if (customerNotifications.length === 0) return;
+    const now = Date.now();
+    const next = markAlertsSeen(
+      notifCookieName,
+      customerNotifications.map((n) => n.id),
+      now
+    );
+    setNotifStateEntry({ name: notifCookieName, state: next });
+    setNotifTickNow(now);
+  }, [notifCookieName, customerNotifications]);
+
   const universalResults = useMemo(() => {
     const q = searchTerm.trim();
     if (!q) return { products: [], orders: [], wishlist: [] };
@@ -866,6 +934,11 @@ export default function CustomerPortalProvider({ children }) {
     // Notifications
     pendingActionCount,
     customerNotifications,
+    notificationAlert,
+    unseenNotificationCount,
+    seenNotifIdSet,
+    markNotificationAlertShown,
+    markAllNotificationsSeen,
     // Mutations & actions
     toggleWishlistMut,
     removeWishlistMut,
