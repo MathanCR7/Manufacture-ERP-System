@@ -687,11 +687,11 @@ function ProductForm({ editId, onBack }) {
     );
   }, [allSelectableItems]);
 
-  // Totals & Taxes
+  // Totals & Taxes (default 5% GST = CGST 2.5% + SGST 2.5% / IGST 5%)
   const [profitMargin, setProfitMargin] = useState(0);
-  const [cgst, setCgst] = useState(0);
-  const [sgst, setSgst] = useState(0);
-  const [igst, setIgst] = useState(0);
+  const [cgst, setCgst] = useState(2.5);
+  const [sgst, setSgst] = useState(2.5);
+  const [igst, setIgst] = useState(5);
 
   // Production Stages
   const [stages, setStages] = useState([]);
@@ -1671,7 +1671,31 @@ function ProductForm({ editId, onBack }) {
                     />
                   </div>
 
-                  {/* 2. System Code SECOND - user can enter or auto-generate */}
+                  {/* 2. Subcategory SECOND with Fuzzy SearchSelect */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Subcategory</label>
+                      {activeSubTemplate ? (
+                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 uppercase">
+                          <Sparkles className="w-2.5 h-2.5" /> Template Active
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Searchable</span>
+                      )}
+                    </div>
+                    <SearchSelect
+                      value={subcategoryId}
+                      onChange={(val) => setSubcategoryId(val || '')}
+                      options={subcategoryOptions}
+                      placeholder="SELECT SUBCATEGORY (OPTIONAL)..."
+                      searchPlaceholder="Fuzzy search subcategory..."
+                      showSearch={true}
+                      required={false}
+                      triggerClassName="h-10 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+
+                  {/* 3. System Code THIRD - user can enter or auto-generate */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">System Code *</label>
@@ -1694,8 +1718,8 @@ function ProductForm({ editId, onBack }) {
                     />
                   </div>
 
-                  {/* 3. Product Name THIRD */}
-                  <div className="space-y-1 relative sm:col-span-2">
+                  {/* 4. Product Name FOURTH */}
+                  <div className="space-y-1 relative">
                     <div className="flex items-center justify-between">
                       <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Product Name *</label>
                       <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Capital only</span>
@@ -1740,31 +1764,13 @@ function ProductForm({ editId, onBack }) {
                     )}
                   </div>
 
-                  {/* Subcategory Selector with Fuzzy SearchSelect */}
+                  {/* 5. Unit of Sale FIFTH */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Subcategory</label>
-                      {activeSubTemplate ? (
-                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 uppercase">
-                          <Sparkles className="w-2.5 h-2.5" /> Template Active
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Searchable</span>
-                      )}
-                    </div>
-                    <SearchSelect
-                      value={subcategoryId}
-                      onChange={(val) => setSubcategoryId(val || '')}
-                      options={subcategoryOptions}
-                      placeholder="SELECT SUBCATEGORY (OPTIONAL)..."
-                      searchPlaceholder="Fuzzy search subcategory..."
-                      showSearch={true}
-                      required={false}
-                      triggerClassName="h-10 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                    />
+                    <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Unit of Sale *</label>
+                    <UomSelect value={unitId} onChange={setUnitId} />
                   </div>
 
-                  {/* Smart SKU & Barcode Inputs */}
+                  {/* Remaining fields unchanged */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Smart SKU</label>
@@ -1802,10 +1808,6 @@ function ProductForm({ editId, onBack }) {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Unit of Sale *</label>
-                    <UomSelect value={unitId} onChange={setUnitId} />
-                  </div>
-                  <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Stock Queue Method</label>
                     <SearchableSelect
                       value={stockMethod}
@@ -1827,7 +1829,7 @@ function ProductForm({ editId, onBack }) {
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">GST Rate (%)</label>
                     <SearchableSelect
-                      value={igst || 5}
+                      value={igst ?? 5}
                       onChange={(e) => {
                         const r = Number(e.target.value) || 0;
                         setIgst(r);
