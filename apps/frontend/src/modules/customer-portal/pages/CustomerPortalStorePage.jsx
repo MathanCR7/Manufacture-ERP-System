@@ -269,7 +269,7 @@ export default function CustomerPortalStorePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryId, setCategoryId] = useState('ALL');
   const [subcategoryId, setSubcategoryId] = useState('ALL');
-  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'top_selling' | 'top_rated' | 'low_cost' | 'in_stock'
+  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'top_selling' | 'top_rated' | 'low_cost'
   const [sortBy, setSortBy] = useState('popular');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -279,6 +279,9 @@ export default function CustomerPortalStorePage() {
   const [cartCollapsed, setCartCollapsed] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [showBillTo, setShowBillTo] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
+
+  const isCartOpenOnScreen = (activeView === 'catalog' && isDesktop && !cartCollapsed) || mobileCartOpen;
 
   // Order metadata fields
   const [deliveryAddress, setDeliveryAddress] = useState(customer?.address || '');
@@ -319,10 +322,30 @@ export default function CustomerPortalStorePage() {
     }
   }, [viewMode]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onResize = () => {
+      const desktopNow = window.innerWidth >= 1024;
+      setIsDesktop(desktopNow);
+      if (desktopNow && !cartCollapsed && activeView === 'catalog') {
+        setCartPopupVisible(false);
+        if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [cartCollapsed, activeView]);
+
   useEffect(() => () => {
     if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    if (isCartOpenOnScreen && popupTimerRef.current) {
+      clearTimeout(popupTimerRef.current);
+    }
+  }, [isCartOpenOnScreen]);
 
   const { data: profileRes } = useQuery({
     queryKey: ['cp-profile'],
@@ -520,13 +543,19 @@ export default function CustomerPortalStorePage() {
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     flashTimerRef.current = setTimeout(() => setRecentAddedFlashId(null), 650);
 
-    setPopupSeq((s) => s + 1);
-    setCartPopupVisible(true);
-    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
-    popupTimerRef.current = setTimeout(() => {
+    // Only show the floating "Added to Cart" popup when the Cart panel/drawer is collapsed or closed
+    if (!isCartOpenOnScreen) {
+      setPopupSeq((s) => s + 1);
+      setCartPopupVisible(true);
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = setTimeout(() => {
+        setCartPopupVisible(false);
+      }, 3000);
+    } else {
       setCartPopupVisible(false);
-    }, 3000);
-  }, []);
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    }
+  }, [isCartOpenOnScreen]);
 
   const handleQuickAdd = useCallback((prod, event, qtyOverride = null) => {
     const normalized = {
@@ -603,10 +632,12 @@ export default function CustomerPortalStorePage() {
     });
     const first = wishlistItems[0];
     setRecentAddedIds(wishlistItems.map((it) => it.productId || it.id).slice(0, 4));
-    setPopupSeq((s) => s + 1);
-    setCartPopupVisible(true);
-    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
-    popupTimerRef.current = setTimeout(() => setCartPopupVisible(false), 3000);
+    if (!isCartOpenOnScreen) {
+      setPopupSeq((s) => s + 1);
+      setCartPopupVisible(true);
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = setTimeout(() => setCartPopupVisible(false), 3000);
+    }
     if (first) setRecentAddedFlashId(first.productId || first.id);
   };
 
@@ -779,75 +810,74 @@ export default function CustomerPortalStorePage() {
 
   // Shared Cart Body
   const renderCartContent = (isDrawer = false) => (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900">
-      <div className="px-3 py-2 border-b border-emerald-100 dark:border-slate-800 bg-emerald-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-[#064635] text-[#DCFCE7] flex items-center justify-center shrink-0">
-            <ShoppingCart className="w-3.5 h-3.5" />
-          </div>
-          <h3 className="font-extrabold text-[11.5px] text-slate-900 dark:text-white truncate">
-            Your Cart ({cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'})
-          </h3>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+    <div className={`flex flex-col bg-white dark:bg-slate-900 ${isDrawer ? 'h-full' : 'max-h-[calc(100vh-5.5rem)]'}`}>
+      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+        <h3 className="font-extrabold text-[14px] tracking-tight text-slate-900 dark:text-white truncate">
+          Your Cart ({cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'})
+        </h3>
+        <div className="flex items-center gap-2 shrink-0">
           {liveCart.length > 0 && (
             <button
               type="button"
               onClick={clearCart}
-              className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+              className="text-[11.5px] font-bold text-[#DC2626] dark:text-rose-400 hover:underline cursor-pointer"
             >
               Clear
             </button>
           )}
           <button
             type="button"
-            onClick={() => (isDrawer ? setMobileCartOpen(false) : setCartCollapsed(true))}
-            className="p-1 rounded-md text-slate-500 hover:bg-emerald-100/70 dark:hover:bg-slate-800 cursor-pointer"
+            onClick={() => {
+              setCartPopupVisible(false);
+              if (isDrawer) setMobileCartOpen(false);
+              else setCartCollapsed(true);
+            }}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
             title={isDrawer ? 'Close cart' : 'Collapse cart'}
           >
-            {isDrawer ? <X className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
+            {isDrawer ? <X className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+      <div className="flex-1 overflow-y-auto px-4 py-1 min-h-0">
         {liveCart.length === 0 ? (
-          <div className="py-10 text-center text-slate-400">
-            <div className="w-11 h-11 mx-auto mb-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center">
+          <div className="py-12 text-center text-slate-400">
+            <div className="w-12 h-12 mx-auto mb-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center">
               <ShoppingBag className="w-5 h-5 text-emerald-500" />
             </div>
-            <p className="font-bold text-[11px] text-slate-600 dark:text-slate-300">Your cart is empty</p>
-            <p className="text-[10px] mt-0.5">Add products from Grid, List, or Wishlist</p>
+            <p className="font-bold text-[12px] text-slate-700 dark:text-slate-300">Your cart is empty</p>
+            <p className="text-[10.5px] mt-0.5">Add products from Grid, List, or Wishlist</p>
           </div>
         ) : (
           <AnimatePresence initial={false}>
-            <div className="space-y-1.5">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {liveCart.map((item) => {
                 const lineAmt = Number(item.quantity || 0) * Number(item.salePrice || 0);
                 return (
                   <motion.div
                     key={item.productId}
                     layout
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, x: 18, scale: 0.95 }}
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: 18 }}
                     transition={{ duration: 0.16 }}
-                    className="p-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between gap-2"
+                    className="py-2.5 flex items-center justify-between gap-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate leading-tight">
+                      <div className="font-bold text-[12.5px] text-slate-900 dark:text-white truncate leading-snug">
                         {item.name}
                       </div>
-                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
-                        {fmtCompactINR(item.salePrice)} × {item.quantity} (+{item.gstRate}% GST) • <strong className="text-emerald-700 dark:text-emerald-400">{fmtCompactINR(lineAmt)}</strong>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono leading-snug mt-0.5">
+                        {fmtCompactINR(item.salePrice)} × {item.quantity} (+{item.gstRate}% GST) • <strong className="text-slate-700 dark:text-slate-200">{fmtCompactINR(lineAmt)}</strong>
                       </div>
                       {getMinOrderQty(item) > 1 && (
-                        <div className="text-[8.5px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        <div className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
                           Min. {getMinOrderQty(item)} {item.uomName || 'pcs'}
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <EmeraldPillStepper
                         size="sm"
                         value={item.quantity}
@@ -859,10 +889,10 @@ export default function CustomerPortalStorePage() {
                       <button
                         type="button"
                         onClick={() => removeFromCart(item.productId)}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded-md cursor-pointer transition-colors"
                         title="Remove"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </motion.div>
@@ -873,19 +903,19 @@ export default function CustomerPortalStorePage() {
         )}
 
         {liveCart.length > 0 && (
-          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="space-y-3 pt-3.5 pb-3 border-t border-slate-100 dark:border-slate-800">
             <div>
-              <Label className="text-[9.5px] font-bold uppercase text-slate-500">Delivery Address</Label>
+              <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Delivery Address</Label>
               <Input
                 value={deliveryAddress}
                 onChange={(e) => setDeliveryAddress(e.target.value)}
                 placeholder="Ship-to destination address"
-                className="h-7.5 text-[11px] mt-0.5 rounded-lg"
+                className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
               <button
                 type="button"
                 onClick={() => setShowBillTo((prev) => !prev)}
-                className="text-[9.5px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline mt-0.5 cursor-pointer"
+                className="text-[10.5px] font-bold text-[#064635] dark:text-emerald-400 hover:underline mt-1.5 cursor-pointer"
               >
                 {showBillTo ? '− Hide Bill-To address' : '+ Different Bill-To address?'}
               </button>
@@ -894,27 +924,27 @@ export default function CustomerPortalStorePage() {
                   value={billToAddress}
                   onChange={(e) => setBillToAddress(e.target.value)}
                   placeholder="Billing address"
-                  className="h-7.5 text-[11px] mt-1 rounded-lg"
+                  className="h-9 text-[11.5px] mt-1.5 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
                 />
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <Label className="text-[9.5px] font-bold uppercase text-slate-500">Delivery Date</Label>
+                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Delivery Date</Label>
                 <Input
                   type="date"
                   value={requestedDeliveryDate}
                   onChange={(e) => setRequestedDeliveryDate(e.target.value)}
-                  className="h-7.5 text-[10.5px] font-mono mt-0.5 rounded-lg px-2"
+                  className="h-9 text-[11px] font-mono mt-1 rounded-xl px-2.5 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
                 />
               </div>
               <div>
-                <Label className="text-[9.5px] font-bold uppercase text-slate-500">Mode of Delivery</Label>
+                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode of Delivery</Label>
                 <SearchableSelect
                   value={deliveryMode}
                   onChange={(e) => setDeliveryMode(e.target.value)}
-                  className="w-full h-7.5 px-1.5 text-[10.5px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 mt-0.5"
+                  className="w-full h-9 px-2 text-[11px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 mt-1"
                 >
                   {DELIVERY_MODES.map((m) => (
                     <option key={m} value={m}>{m}</option>
@@ -924,12 +954,12 @@ export default function CustomerPortalStorePage() {
             </div>
 
             <div>
-              <Label className="text-[9.5px] font-bold uppercase text-slate-500">Order / Packing Notes</Label>
+              <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Order / Packing Notes</Label>
               <Input
                 value={customerNote}
                 onChange={(e) => setCustomerNote(e.target.value)}
                 placeholder="Packing or unloading instructions..."
-                className="h-7.5 text-[11px] mt-0.5 rounded-lg"
+                className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
           </div>
@@ -937,15 +967,15 @@ export default function CustomerPortalStorePage() {
       </div>
 
       {liveCart.length > 0 && (
-        <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-emerald-50/40 dark:bg-slate-950/70 space-y-2 shrink-0">
-          <div className="space-y-0.5 text-[10.5px]">
+        <div className="px-4 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/70 space-y-3 shrink-0">
+          <div className="space-y-1 text-[11.5px]">
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
               <span>Items Taxable ({liveCart.length} lines • {cartTotals.count}u)</span>
-              <span className="font-mono font-semibold">{fmtINR(cartTotals.subtotal)}</span>
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">{fmtINR(cartTotals.subtotal)}</span>
             </div>
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
               <span>Estimated GST</span>
-              <span className="font-mono font-semibold">{fmtINR(cartTotals.gst)}</span>
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">{fmtINR(cartTotals.gst)}</span>
             </div>
             <div className="flex justify-between text-amber-700 dark:text-amber-400">
               <span>Packing &amp; Delivery</span>
@@ -955,25 +985,25 @@ export default function CustomerPortalStorePage() {
               <span>Round Off</span>
               <span className="font-mono">{cartTotals.roundOff >= 0 ? `+${cartTotals.roundOff}` : cartTotals.roundOff}</span>
             </div>
-            <div className="flex justify-between items-baseline pt-1.5 border-t border-slate-200 dark:border-slate-800">
-              <span className="text-[11.5px] font-extrabold text-slate-900 dark:text-white">Est. Total</span>
+            <div className="flex justify-between items-baseline pt-2 border-t border-slate-200/90 dark:border-slate-800">
+              <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">Est. Total</span>
               <motion.span
                 key={cartTotals.estimatedTotal}
-                initial={{ scale: 1.08 }}
+                initial={{ scale: 1.06 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 0.18 }}
-                className="text-base font-black font-mono text-[#064635] dark:text-emerald-400"
+                className="text-[20px] font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight"
               >
                 {fmtINR(cartTotals.estimatedTotal)}
               </motion.span>
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Button
               disabled={submitCartMut.isPending}
               onClick={() => openOrderConfirm('ORDER')}
-              className="w-full h-8.5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[11.5px] shadow-xs cursor-pointer"
+              className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer"
             >
               Place Sales Order
             </Button>
@@ -981,12 +1011,12 @@ export default function CustomerPortalStorePage() {
               variant="outline"
               disabled={submitCartMut.isPending}
               onClick={() => openOrderConfirm('QUOTATION')}
-              className="w-full h-8 rounded-xl border-emerald-400 dark:border-emerald-700 text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[11px] cursor-pointer"
+              className="w-full h-9.5 rounded-full border-[#064635]/50 dark:border-emerald-700 bg-white dark:bg-transparent text-[#064635] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-[12px] cursor-pointer"
             >
               Request Quotation
             </Button>
           </div>
-          <p className="text-[9px] text-slate-500 leading-snug text-center">
+          <p className="text-[9.5px] text-slate-500 leading-snug text-center">
             Online payment (QR, UPI, Card) unlocks once your Sales Order is raised.
           </p>
         </div>
@@ -995,32 +1025,35 @@ export default function CustomerPortalStorePage() {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F7F6] dark:bg-[#07110F] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
+    <div className="min-h-screen w-full bg-[#F2F6F4] dark:bg-[#07110F] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       {/* FULL-WIDTH SLEEK FOREST-EMERALD HEADER */}
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#063A2E] via-[#064E3B] to-[#0B5D47] dark:from-[#04241C] dark:via-[#06382B] dark:to-[#074234] text-white border-b border-emerald-400/20 shadow-md w-full">
-        <div className="w-full px-2.5 sm:px-4 h-12.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#064635] flex items-center justify-center shrink-0 shadow-xs">
-              <ShoppingBag className="w-4 h-4" />
+      <header className="sticky top-0 z-30 bg-[#064635] dark:bg-[#04241C] text-white border-b border-emerald-300/15 shadow-sm w-full">
+        <div className="w-full px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#DCFCE7] text-[#064635] flex items-center justify-center shrink-0 shadow-xs">
+              <ShoppingBag className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0 leading-tight">
-              <div className="font-black text-xs sm:text-[13px] tracking-tight uppercase truncate">
+              <div className="font-extrabold text-[13px] sm:text-[14.5px] tracking-tight uppercase truncate">
                 {company?.companyName || 'B2B Storefront'}
               </div>
-              <div className="text-[9.5px] text-emerald-100/90 truncate">
+              <div className="text-[10px] sm:text-[10.5px] text-emerald-100/85 truncate mt-0.5">
                 {customer?.name} {account?.username ? `(@${account.username})` : ''}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setActiveView('catalog')}
-              className={`px-2 sm:px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer ${
+              onClick={() => {
+                setCartPopupVisible(false);
+                setActiveView('catalog');
+              }}
+              className={`h-9 px-3 sm:px-4 rounded-lg text-[11.5px] sm:text-[12px] font-bold transition-all cursor-pointer ${
                 activeView === 'catalog'
                   ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
-                  : 'text-emerald-50 hover:bg-white/10'
+                  : 'text-white/95 hover:bg-white/10'
               }`}
             >
               Products
@@ -1030,17 +1063,17 @@ export default function CustomerPortalStorePage() {
             <button
               type="button"
               onClick={() => setActiveView('wishlist')}
-              className={`relative px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+              className={`relative h-9 px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 activeView === 'wishlist'
                   ? 'bg-rose-500 text-white shadow-xs'
-                  : 'text-emerald-50 hover:bg-white/10'
+                  : 'text-white/95 hover:bg-white/10'
               }`}
               title="My Wishlist"
             >
               <Heart className={`w-3.5 h-3.5 ${activeView === 'wishlist' ? 'fill-white' : (wishlistIdSet.size > 0 ? 'fill-rose-400 text-rose-300' : '')}`} />
               <span className="hidden sm:inline">Wishlist</span>
               {wishlistIdSet.size > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-500 text-white border border-white/30">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[9.5px] font-extrabold bg-rose-500 text-white border border-white/30 inline-flex items-center justify-center">
                   {wishlistIdSet.size}
                 </span>
               )}
@@ -1049,16 +1082,16 @@ export default function CustomerPortalStorePage() {
             <button
               type="button"
               onClick={() => setActiveView('orders')}
-              className={`relative px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+              className={`relative h-9 px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                 activeView === 'orders'
                   ? 'bg-[#DCFCE7] text-[#064635] shadow-xs'
-                  : 'text-emerald-50 hover:bg-white/10'
+                  : 'text-white/95 hover:bg-white/10'
               }`}
             >
               <span className="hidden sm:inline">My Orders</span>
               <span className="sm:hidden">Orders</span>
               {pendingActionCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-amber-400 text-slate-900">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[9.5px] font-extrabold bg-amber-400 text-slate-900 inline-flex items-center justify-center">
                   {pendingActionCount}
                 </span>
               )}
@@ -1069,14 +1102,14 @@ export default function CustomerPortalStorePage() {
               whileTap={{ scale: 0.9 }}
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-emerald-100" />}
             </motion.button>
 
-            {/* Cart Button with TOTAL UNITS badge (e.g. 8 + 3 = 11) + 3-sec Popover */}
+            {/* Cart Button with TOTAL UNITS badge (e.g. 8 + 3 = 11) + 3-sec Popover (ONLY when cart is collapsed/closed) */}
             <div className="relative">
               <motion.button
                 ref={headerCartRef}
@@ -1091,27 +1124,27 @@ export default function CustomerPortalStorePage() {
                   }
                 }}
                 key={`hdr-cart-${cartTotals.count}`}
-                animate={cartTotals.count > 0 ? { scale: [1, 1.08, 1] } : {}}
+                animate={cartTotals.count > 0 ? { scale: [1, 1.06, 1] } : {}}
                 transition={{ duration: 0.25 }}
-                className="relative h-8 px-2.5 rounded-xl bg-white text-[#064635] hover:bg-[#DCFCE7] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                className="relative h-9 px-3 sm:px-3.5 rounded-lg bg-white text-[#064635] hover:bg-[#DCFCE7] text-[12px] font-bold inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
                 title="Open / Toggle Order Cart"
               >
-                <ShoppingCart className="w-3.5 h-3.5" />
+                <ShoppingCart className="w-4 h-4" />
                 <span className="hidden md:inline">Cart</span>
                 <motion.span
                   key={`badge-${cartTotals.count}`}
-                  initial={{ scale: 1.5 }}
+                  initial={{ scale: 1.4 }}
                   animate={{ scale: 1 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 16 }}
-                  className="min-w-[18px] h-4.5 px-1 rounded-full bg-violet-600 text-white font-mono font-black text-[10px] inline-flex items-center justify-center shadow-xs"
+                  className="min-w-[24px] h-[21px] px-1.5 rounded-full bg-[#7C3AED] text-white font-mono font-extrabold text-[10.5px] inline-flex items-center justify-center"
                 >
                   {cartTotals.count}
                 </motion.span>
               </motion.button>
 
-              {/* 3-SECOND "ADDED TO CART" ZEPTO-STYLE POPUP CARD */}
+              {/* 3-SECOND "ADDED TO CART" POPUP — ONLY displayed when Cart panel/drawer is collapsed or closed */}
               <AnimatePresence>
-                {cartPopupVisible && popupCartItems.length > 0 && (
+                {cartPopupVisible && popupCartItems.length > 0 && !isCartOpenOnScreen && (
                   <motion.div
                     key={`popup-${popupSeq}`}
                     initial={{ opacity: 0, y: -8, scale: 0.96 }}
@@ -1195,7 +1228,7 @@ export default function CustomerPortalStorePage() {
               whileTap={{ scale: 0.94 }}
               type="button"
               onClick={() => setLogoutConfirmOpen(true)}
-              className="h-8 px-2.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white border border-rose-300/30 inline-flex items-center gap-1 text-[10.5px] font-bold cursor-pointer shadow-xs transition-colors"
+              className="h-9 px-3.5 rounded-lg bg-[#D92D5A] hover:bg-[#BE123C] text-white inline-flex items-center gap-1.5 text-[12px] font-bold cursor-pointer shadow-xs transition-colors"
               title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1205,12 +1238,12 @@ export default function CustomerPortalStorePage() {
         </div>
       </header>
 
-      {/* VIEW 1: FULL-SCREEN CATALOG (GRID + WHOLESALE ORDER SHEET) + COLLAPSIBLE CART */}
+      {/* VIEW 1: FULL-SCREEN CATALOG (GRID + WHOLESALE ORDER SHEET) + FLOATING COLLAPSIBLE CART */}
       {activeView === 'catalog' && (
-        <div className="flex-1 flex w-full min-h-0 relative">
-          <div className="flex-1 min-w-0 flex flex-col px-2.5 sm:px-4 py-2.5 pb-20 lg:pb-4 space-y-2.5">
+        <div className="flex-1 flex w-full min-h-0 relative lg:p-4 lg:gap-4 items-start">
+          <div className="flex-1 min-w-0 flex flex-col p-2.5 sm:p-4 lg:p-0 pb-20 lg:pb-0 space-y-3">
             {/* Compact Filter, Wrapped Categories & View Switcher Panel */}
-            <div className="bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 rounded-2xl p-2.5 shadow-2xs space-y-2">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <div className="relative flex-1 min-w-[175px]">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1281,7 +1314,10 @@ export default function CustomerPortalStorePage() {
                 {cartCollapsed && (
                   <button
                     type="button"
-                    onClick={() => setCartCollapsed(false)}
+                    onClick={() => {
+                      setCartPopupVisible(false);
+                      setCartCollapsed(false);
+                    }}
                     className="hidden lg:inline-flex h-8 px-2.5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] text-white text-[11px] font-bold items-center gap-1 cursor-pointer shadow-xs"
                   >
                     <PanelRightOpen className="w-3.5 h-3.5" />
@@ -1803,18 +1839,18 @@ export default function CustomerPortalStorePage() {
             )}
           </div>
 
-          {/* RIGHT: COLLAPSIBLE DESKTOP CART PANEL */}
+          {/* RIGHT: FLOATING COLLAPSIBLE DESKTOP CART CARD */}
           <AnimatePresence initial={false}>
             {!cartCollapsed && (
               <motion.aside
                 key="desktop-cart"
                 initial={{ width: 0, opacity: 0 }}
-                animate={{ width: 325, opacity: 1 }}
+                animate={{ width: 344, opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
                 transition={{ duration: 0.2, ease: 'easeInOut' }}
-                className="hidden lg:block shrink-0 border-l border-emerald-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-12.5 h-[calc(100vh-3.125rem)] overflow-hidden"
+                className="hidden lg:flex flex-col shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm sticky top-[4.5rem] max-h-[calc(100vh-5.5rem)] overflow-hidden"
               >
-                <div className="w-[325px] h-full">
+                <div className="w-[344px] flex flex-col min-h-0 max-h-[calc(100vh-5.5rem)]">
                   {renderCartContent(false)}
                 </div>
               </motion.aside>
@@ -1822,7 +1858,7 @@ export default function CustomerPortalStorePage() {
           </AnimatePresence>
 
           {/* MOBILE / TABLET STICKY BOTTOM BAR */}
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#063A2E] dark:bg-[#04241C] text-white px-3 py-2 border-t border-emerald-400/20 shadow-xl flex items-center justify-between gap-3">
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#064635] dark:bg-[#04241C] text-white px-3.5 py-2.5 border-t border-emerald-400/20 shadow-xl flex items-center justify-between gap-3">
             <div className="leading-tight min-w-0">
               <div className="text-[10px] text-emerald-200">
                 {cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'} ({liveCart.length} lines)
@@ -1831,8 +1867,11 @@ export default function CustomerPortalStorePage() {
             </div>
             <Button
               size="sm"
-              onClick={() => setMobileCartOpen(true)}
-              className="h-8 px-3.5 rounded-xl bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#064635] font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                setCartPopupVisible(false);
+                setMobileCartOpen(true);
+              }}
+              className="h-8.5 px-3.5 rounded-full bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#064635] font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               View Cart ({cartTotals.count})
