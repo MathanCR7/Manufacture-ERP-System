@@ -1179,13 +1179,9 @@ const getFinanceDashboard = async (req, res, next) => {
       ORDER BY total DESC;
     `);
 
-    // 11. Bank & Cash Liquidity Balances
-    const bankRows = await prisma.$queryRawUnsafe(`
-      SELECT id::text as id, name, type, current_balance::numeric(14,2) as current_balance, account_number, ifsc_code
-      FROM bank_accounts
-      WHERE is_active = true
-      ORDER BY type ASC, name ASC;
-    `);
+    // 11. Live Bank & Cash Liquidity Balances (populated strictly from bank_statement_accounts + bank_txn — never demo bank_accounts seeds)
+    let bankRows = [];
+    let totalLiquidCash = 0;
 
     // 12. Recent Realized Transactions
     const recentPayments = await prisma.$queryRawUnsafe(`
@@ -1226,12 +1222,7 @@ const getFinanceDashboard = async (req, res, next) => {
       ORDER BY month ASC;
     `);
 
-    let totalLiquidCash = 0;
-    bankRows.forEach(b => {
-      totalLiquidCash += Number(b.current_balance || 0);
-    });
-
-    // 15. Bank Statement Ledger Accounts, Transactions & GST Compliance Summary
+    // 15. Bank Statement Ledger Accounts, Transactions & GST Compliance Summary (Single Live Source of Truth)
     let bankLedgerSummary = {
       accountCount: 0,
       txnCount: 0,
@@ -1281,28 +1272,57 @@ const getFinanceDashboard = async (req, res, next) => {
           COALESCE(a.opening_balance, 0)::numeric(14,2) as opening_balance,
           COUNT(t.id)::int as txn_count,
           COALESCE(SUM(t.credit), 0)::numeric(14,2) as total_inward,
-          COALESCE(SUM(t.debit), 0)::numeric(14,2) as total_outward
+          COALESCE(SUM(t.debit), 0)::numeric(14,2) as total_outward,
+          (
+            SELECT bt.balance::numeric(14,2)
+            FROM bank_txn bt
+            WHERE bt.company_id = a.company_id
+              AND bt.bank_account_id = a.id
+              AND bt.is_deleted = false
+              AND bt.balance IS NOT NULL
+            ORDER BY bt.txn_date DESC, bt.sort_order DESC, bt.created_at DESC
+            LIMIT 1
+          ) as latest_balance
         FROM bank_statement_accounts a
         LEFT JOIN bank_txn t
           ON t.bank_account_id = a.id AND t.company_id = $1 AND t.is_deleted = false${stmtDateCond}
-        WHERE a.company_id = $1 AND a.is_active = true
+        WHERE a.company_id = $1
+          AND COALESCE(a.is_deleted, false) = false
+          AND a.is_active = true
         GROUP BY a.id
         ORDER BY a.is_default DESC, a.sort_order ASC, a.id ASC;
       `, ...stmtParams);
 
-      bankStatementAccounts = acctRows.map((a) => {
+      bankStatementAccounts = (acctRows || []).map((a) => {
         const opening = Number(a.opening_balance || 0);
         const inward = Number(a.total_inward || 0);
         const outward = Number(a.total_outward || 0);
-        const currentBalance = Number((opening + inward - outward).toFixed(2));
+        const hasLatestBalance = a.latest_balance !== null && a.latest_balance !== undefined && a.latest_balance !== '';
+        const currentBalance = hasLatestBalance
+          ? Number(Number(a.latest_balance).toFixed(2))
+          : Number((opening + inward - outward).toFixed(2));
         return {
           ...a,
           opening_balance: opening,
           total_inward: inward,
           total_outward: outward,
+          latest_balance: hasLatestBalance ? currentBalance : null,
           current_balance: currentBalance
         };
       });
+
+      // Mirror live bank_statement_accounts directly into Treasury & Liquid Cash Balances (zero demo rows)
+      bankRows = bankStatementAccounts.map((a) => ({
+        id: String(a.id),
+        name: a.account_name,
+        type: String(a.account_type || 'BANK').toUpperCase(),
+        current_balance: a.current_balance,
+        account_number: a.account_number || '',
+        ifsc_code: a.ifsc_code || '',
+        bank_name: a.bank_name || '',
+        txn_count: Number(a.txn_count || 0)
+      }));
+      totalLiquidCash = Number(bankRows.reduce((s, b) => s + Number(b.current_balance || 0), 0).toFixed(2));
 
       const bankAggRows = await prisma.$queryRawUnsafe(`
         SELECT

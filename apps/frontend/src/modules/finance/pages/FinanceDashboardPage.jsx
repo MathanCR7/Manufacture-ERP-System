@@ -904,46 +904,52 @@ export default function FinanceDashboardPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-            {bankBalances.map((acc) => {
-              const typeIcon = {
-                BANK: Landmark,
-                CASH: Banknote,
-                UPI: CreditCard,
-                WALLET: Wallet
-              }[acc.type] || Landmark;
-              const AccIcon = typeIcon;
+            {bankBalances.length === 0 ? (
+              <div className="col-span-full p-6 text-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs">
+                No live bank or cash accounts added yet. Add your account in Bank Master or upload a bank statement.
+              </div>
+            ) : (
+              bankBalances.map((acc) => {
+                const typeIcon = {
+                  BANK: Landmark,
+                  CASH: Banknote,
+                  UPI: CreditCard,
+                  WALLET: Wallet
+                }[acc.type] || Landmark;
+                const AccIcon = typeIcon;
 
-              return (
-                <div 
-                  key={acc.id}
-                  onClick={() => navigate(`/finance/bank-statement?search=${encodeURIComponent(acc.name || '')}`)}
-                  className="p-3 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:border-emerald-400 dark:hover:border-emerald-500 transition-colors cursor-pointer space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs">
-                      <AccIcon className="w-4 h-4 text-emerald-600" />
-                    </span>
-                    <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                      {acc.type}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-slate-900 dark:text-white truncate" title={acc.name}>
-                      {acc.name}
+                return (
+                  <div
+                    key={acc.id}
+                    onClick={() => navigate(`/finance/bank-statement?accountId=${encodeURIComponent(acc.id)}`)}
+                    className="p-3 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:border-emerald-400 dark:hover:border-emerald-500 transition-colors cursor-pointer space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="p-1 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs">
+                        <AccIcon className="w-4 h-4 text-emerald-600" />
+                      </span>
+                      <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                        {acc.type}
+                      </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 font-mono truncate">
-                      {acc.account_number || acc.ifsc_code || 'Direct Ledger'}
+                    <div>
+                      <div className="font-bold text-xs text-slate-900 dark:text-white truncate" title={acc.name}>
+                        {acc.name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono truncate">
+                        {acc.account_number || acc.ifsc_code || 'Direct Ledger'}
+                      </div>
+                    </div>
+                    <div className="pt-1 border-t border-slate-200 dark:border-slate-700/60 flex items-baseline justify-between">
+                      <span className="text-[10px] text-slate-400">Balance:</span>
+                      <span className="font-black font-mono text-slate-900 dark:text-white text-xs">
+                        {formatINR(acc.current_balance)}
+                      </span>
                     </div>
                   </div>
-                  <div className="pt-1 border-t border-slate-200 dark:border-slate-700/60 flex items-baseline justify-between">
-                    <span className="text-[10px] text-slate-400">Balance:</span>
-                    <span className="font-black font-mono text-slate-900 dark:text-white text-xs">
-                      {formatINR(acc.current_balance)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs pt-2">
