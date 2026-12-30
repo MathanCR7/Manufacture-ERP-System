@@ -69,7 +69,7 @@ async function fetchMastersFromNetwork() {
     api.get('/product-subcategories').catch(() => ({ data: [] })),
     api.get('/item-setup/raw-material').catch(() => ({ data: [] })),
     api.get('/uom').catch(() => ({ data: [] })),
-    api.get('/sales/list').catch(() => api.get('/orders')).catch(() => ({ data: [] })),
+    api.get('/orders').catch(() => ({ data: [] })),
     api.get('/products/low-stock').catch(() => ({ data: [] }))
   ]);
 

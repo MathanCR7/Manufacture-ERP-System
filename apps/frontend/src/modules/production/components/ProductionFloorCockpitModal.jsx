@@ -1525,10 +1525,11 @@ export default function ProductionFloorCockpitModal({
         });
       }
 
-      // If initialRows is still empty, seamless fallback from standard template lines
-      if (initialRows.length === 0 && (b.template_id || b.templateId)) {
+      // If initialRows is still empty, seamless fallback from standard template lines (skip synthetic default-tpl-* IDs)
+      const fallbackTemplateId = b.template_id || b.templateId;
+      if (initialRows.length === 0 && fallbackTemplateId && !String(fallbackTemplateId).startsWith('default-tpl-')) {
         try {
-          const tId = b.template_id || b.templateId;
+          const tId = fallbackTemplateId;
           const tRes = await api.get(`/production/standard/templates/${tId}`).catch(() => api.get(`/production/templates/${tId}`));
           const tLines = tRes.data?.lines || tRes.data?.template?.lines || tRes.data?.data?.lines || [];
           if (Array.isArray(tLines) && tLines.length > 0) {
