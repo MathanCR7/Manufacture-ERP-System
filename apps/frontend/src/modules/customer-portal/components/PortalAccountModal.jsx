@@ -409,16 +409,33 @@ function PortalAccountModalInner({
             </div>
 
             <div>
-              <Label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                Portal Password{' '}
-                {isEditingCreatedAccount ? (
-                  <span className="font-normal text-slate-400">
-                    ({savedPasswordExists ? 'current shown' : 'enter to set'})
-                  </span>
-                ) : (
-                  '*'
-                )}
-              </Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  Portal Password{' '}
+                  {isEditingCreatedAccount ? (
+                    <span className="font-normal text-slate-400">
+                      ({savedPasswordExists ? 'saved — shown below' : 'enter to set'})
+                    </span>
+                  ) : (
+                    '*'
+                  )}
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rand = Math.floor(1000 + Math.random() * 9000);
+                    const prefix = String(accountForm.username || 'Vitta')
+                      .replace(/[^a-zA-Z0-9]/g, '')
+                      .slice(0, 5) || 'Vitta';
+                    const capPrefix = prefix.charAt(0).toUpperCase() + prefix.slice(1).toLowerCase();
+                    setAccountForm((prev) => ({ ...prev, password: `${capPrefix}@${rand}` }));
+                    setShowPassword(true);
+                  }}
+                  className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  Generate
+                </button>
+              </div>
               <div className="relative mt-1">
                 <Input
                   type={showPassword ? 'text' : 'password'}
@@ -646,7 +663,7 @@ export default function PortalAccountModal({
 }) {
   if (!open) return null;
   const modalKey = existingAccountRow?.customerId
-    ? `${existingAccountRow.customerId}-${existingAccountRow.portalAccount?.id || 'create'}`
+    ? `${existingAccountRow.customerId}-${existingAccountRow.portalAccount?.id || 'create'}-${existingAccountRow.portalAccount?.hasSavedPassword ? 'enc' : 'noenc'}-${existingAccountRow.portalAccount?.password ? '1' : '0'}`
     : 'new-customer-portal-account';
   return (
     <PortalAccountModalInner

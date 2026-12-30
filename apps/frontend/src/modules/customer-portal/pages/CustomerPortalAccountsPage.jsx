@@ -192,11 +192,38 @@ export default function CustomerPortalAccountsPage() {
   const saveAccountMut = useMutation({
     mutationFn: (payload) => api.post('/customer-portal/admin/accounts', payload),
     onSuccess: (res) => {
+      const data = res.data;
+      // Immediately patch React Query cache so re-opening Edit shows the saved password with 0ms delay
+      queryClient.setQueryData(['cp-admin-accounts'], (prev) => {
+        if (!prev || !Array.isArray(prev.accounts)) return prev;
+        const exists = prev.accounts.some((a) => a.customerId === data.customerId);
+        if (!exists) return prev;
+        return {
+          ...prev,
+          accounts: prev.accounts.map((a) =>
+            a.customerId === data.customerId
+              ? {
+                  ...a,
+                  portalAccount: {
+                    ...(a.portalAccount || {}),
+                    id: data.id,
+                    username: data.username,
+                    password: data.password ?? a.portalAccount?.password ?? null,
+                    hasSavedPassword: Boolean(data.hasSavedPassword ?? a.portalAccount?.hasSavedPassword),
+                    allowedPaymentModes: data.allowedPaymentModes || a.portalAccount?.allowedPaymentModes || [],
+                    portalToken: data.portalToken,
+                    loginUrl: data.loginUrl,
+                    isActive: data.isActive
+                  }
+                }
+              : a
+          )
+        };
+      });
       invalidateAll();
       setAccountModalOpen(false);
       setEditingAccountRow(null);
       setModalCreateOnly(false);
-      const data = res.data;
       const modeBadges = (data.allowedPaymentModes || [])
         .map((m) => MODE_SHORT_LABEL[m] || m)
         .join(', ');
@@ -206,6 +233,7 @@ export default function CustomerPortalAccountsPage() {
         html: `<div style="text-align:left;font-size:12px;line-height:1.55">
           <p><strong>Customer:</strong> ${data.customerName}</p>
           <p><strong>Username:</strong> <code>${data.username}</code></p>
+          ${data.hasSavedPassword ? '<p><strong>Password Vault:</strong> Saved securely (visible instantly in Edit)</p>' : ''}
           <p><strong>Allowed Payments:</strong> ${modeBadges || 'All'}</p>
           <p><strong>Auto-Login Link:</strong><br/><a href="${data.loginUrl}" target="_blank" style="color:#4f46e5;word-break:break-all">${data.loginUrl}</a></p>
         </div>`

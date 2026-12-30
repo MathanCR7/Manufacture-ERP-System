@@ -65,10 +65,16 @@ function normalizeAllowedPaymentModes(raw, { fallbackToAll = true } = {}) {
   return filtered;
 }
 
+let cachedEncSecret = null;
+let cachedEncKey = null;
+
 function getPortalPasswordEncKey() {
   const secret = String(env.PORTAL_PASSWORD_ENC_KEY || env.JWT_SECRET || '').trim();
   if (!secret) return null;
-  return crypto.scryptSync(secret, 'vitta-portal-pw-vault-v1', 32);
+  if (cachedEncSecret === secret && cachedEncKey) return cachedEncKey;
+  cachedEncSecret = secret;
+  cachedEncKey = crypto.scryptSync(secret, 'vitta-portal-pw-vault-v1', 32);
+  return cachedEncKey;
 }
 
 function encryptAdminPassword(plain) {
