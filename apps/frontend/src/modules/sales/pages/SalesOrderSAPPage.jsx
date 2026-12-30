@@ -4973,12 +4973,12 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
         </div>
       </div>
 
-      {/* COMMERCIAL SALES ORDER MODE SELECTOR (Compact Single-Line Bar) */}
-      <div className="w-full bg-slate-900 border-b border-slate-700 px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto whitespace-nowrap shadow-inner select-none">
+      {/* COMMERCIAL SALES ORDER MODE SELECTOR (Compact Single-Line Bar, Never Squashed) */}
+      <div className="w-full shrink-0 min-h-[40px] bg-slate-900 border-b border-slate-700 px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap shadow-inner select-none">
         {/* Left: Mode Title + Portal & Locked Payment Pills */}
-        <div className="flex items-center gap-1.5 shrink-0 flex-nowrap min-w-0">
+        <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <span
-            className="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-400 inline-flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-sm border border-amber-500/25 shrink-0"
+            className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 inline-flex items-center gap-1 bg-amber-500/10 px-2 py-1 rounded-sm border border-amber-500/25 shrink-0 leading-none"
             title="Commercial Order Mode"
           >
             <SlidersHorizontal className="w-3 h-3 text-amber-400 shrink-0" />
@@ -4987,7 +4987,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           {portalOrderInfo && (
             <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
               <span
-                className="text-[9.5px] font-bold text-indigo-100 bg-indigo-900/75 px-2 py-0.5 rounded-sm border border-indigo-500/50 truncate max-w-[310px]"
+                className="text-[10px] font-bold text-indigo-100 bg-indigo-900/75 px-2 py-1 rounded-sm border border-indigo-500/50 truncate max-w-[300px] leading-none"
                 title={`Portal Order: ${portalOrderInfo.orderNumber} • ${portalOrderInfo.customer?.name || ''}${portalOrderInfo.deliveryMode ? ` • ${portalOrderInfo.deliveryMode}` : ''}${portalOrderInfo.status ? ` • ${portalOrderInfo.status.replace(/_/g, ' ')}` : ''}`}
               >
                 {portalOrderInfo.orderNumber} • {portalOrderInfo.customer?.name}
@@ -4995,7 +4995,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               </span>
               {isPortalPaymentLocked && (
                 <span
-                  className="inline-flex items-center gap-1 text-[9.5px] font-black text-emerald-100 bg-emerald-700/85 px-2 py-0.5 rounded-sm border border-emerald-400/60 shrink-0"
+                  className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-100 bg-emerald-700/85 px-2 py-1 rounded-sm border border-emerald-400/60 shrink-0 leading-none"
                   title={`PAID ₹${Number(portalOrderInfo.paidAmount || portalOrderInfo.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} • LOCKED${(portalOrderInfo.latestPayment?.cfPaymentId || portalOrderInfo.paymentReference) ? ` • Ref: ${portalOrderInfo.latestPayment?.bankReference || portalOrderInfo.latestPayment?.cfPaymentId || portalOrderInfo.paymentReference}` : ''}`}
                 >
                   <Lock className="w-2.5 h-2.5 shrink-0" />
@@ -5009,8 +5009,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           )}
         </div>
 
-        {/* Right: 4 Mode Buttons on a Single Line */}
-        <div className="flex items-center flex-nowrap gap-1 shrink-0">
+        {/* Right: 4 Mode Buttons (Previous Pill Look, Slightly Smaller) */}
+        <div className="flex items-center flex-nowrap gap-1.5 shrink-0">
           {/* Mode 1: Quotation (Price Quote) */}
           <button
             type="button"
@@ -5024,18 +5024,18 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🟣 Quotation Mode: Commercial price quotation without inventory reservation or stock deduction.'
               });
             }}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all shrink-0 whitespace-nowrap ${
+            className={`h-7 px-2.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap leading-none ${
               editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
             } ${
               orderMode === 'QUOTATION'
-                ? 'bg-purple-500 text-white shadow-md ring-1 ring-purple-300'
+                ? 'bg-purple-500 text-white shadow-md ring-2 ring-purple-300/80'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
             title={editOrderId ? 'Document type is locked in edit mode — use Convert to Standard Order to preserve tracking' : 'Quotation: Commercial price offer for customer approval. No Stock Effect.'}
           >
             <Sparkles className={`w-3 h-3 shrink-0 ${orderMode === 'QUOTATION' ? 'text-white font-black' : 'text-purple-400'}`} />
             <span>Quotation</span>
-            <span className={`text-[8.5px] px-1 py-0.2 rounded font-extrabold hidden xl:inline-block ${
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold hidden xl:inline-block leading-none ${
               orderMode === 'QUOTATION'
                 ? 'bg-white/20 text-white'
                 : 'bg-purple-950/60 text-purple-300 border border-purple-800'
@@ -5057,18 +5057,18 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🟢 Standard Order Mode: Customer commitment accepted. Reserves available free stock; shortages route to Production.'
               });
             }}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all shrink-0 whitespace-nowrap ${
+            className={`h-7 px-2.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap leading-none ${
               editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
             } ${
               orderMode === 'STANDARD'
-                ? 'bg-emerald-500 text-slate-950 shadow-md ring-1 ring-emerald-300'
+                ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/80'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
             title={editOrderId ? 'Document type is locked in edit mode — use Convert to Standard Order / Convert to Tax Invoice to preserve tracking' : 'Standard Order: Reserves Stock, Shortage Allowed.'}
           >
             <CheckCircle2 className={`w-3 h-3 shrink-0 ${orderMode === 'STANDARD' ? 'text-slate-950 font-black' : 'text-emerald-400'}`} />
             <span>Standard Order</span>
-            <span className={`text-[8.5px] px-1 py-0.2 rounded font-extrabold hidden xl:inline-block ${
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold hidden xl:inline-block leading-none ${
               orderMode === 'STANDARD'
                 ? 'bg-slate-950/20 text-slate-950'
                 : 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
@@ -5090,18 +5090,18 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🔵 Tax Invoice Mode: Physical billing & dispatch. Deducts warehouse stock. Blocked if items are short.'
               });
             }}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all shrink-0 whitespace-nowrap ${
+            className={`h-7 px-2.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap leading-none ${
               editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
             } ${
               orderMode === 'INVOICE'
-                ? 'bg-blue-600 text-white shadow-md ring-1 ring-blue-300'
+                ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300/80'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
             title={editOrderId ? 'Document type is locked in edit mode — use Convert to Tax Invoice to preserve tracking' : 'Invoice: Deducts Stock, Must Be In Stock.'}
           >
             <FileText className={`w-3 h-3 shrink-0 ${orderMode === 'INVOICE' ? 'text-white font-black' : 'text-blue-400'}`} />
             <span>Invoice</span>
-            <span className={`text-[8.5px] px-1 py-0.2 rounded font-extrabold hidden xl:inline-block ${
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold hidden xl:inline-block leading-none ${
               orderMode === 'INVOICE'
                 ? 'bg-white/20 text-white'
                 : 'bg-blue-950/60 text-blue-300 border border-blue-800'
@@ -5126,18 +5126,18 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🎁 Sample Order Mode: Free goods issue without pricing, GST, or accounting. Reduces warehouse stock upon posting.'
               });
             }}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all shrink-0 whitespace-nowrap ${
+            className={`h-7 px-2.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-all shrink-0 whitespace-nowrap leading-none ${
               editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
             } ${
               orderMode === 'SAMPLE'
-                ? 'bg-teal-600 text-white shadow-md ring-1 ring-teal-300'
+                ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-300/80'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
             title={editOrderId ? 'Document type is locked in edit mode' : 'Sample Order: Free Sample • Deducts Stock.'}
           >
             <Gift className={`w-3 h-3 shrink-0 ${orderMode === 'SAMPLE' ? 'text-white font-black' : 'text-teal-400'}`} />
             <span>Sample Order</span>
-            <span className={`text-[8.5px] px-1 py-0.2 rounded font-extrabold hidden xl:inline-block ${
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold hidden xl:inline-block leading-none ${
               orderMode === 'SAMPLE'
                 ? 'bg-white/20 text-white'
                 : 'bg-teal-950/60 text-teal-300 border border-teal-800'
