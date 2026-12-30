@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Lock, CreditCard, Save, Loader2, ShieldCheck, AlertCircle } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
@@ -34,48 +34,45 @@ const fmtINR = (v) =>
     maximumFractionDigits: 2
   })}`;
 
-/**
- * Payment-Status-Only Edit Modal for Delivered & Invoiced documents on /sales/list.
- * All invoice lines, prices, taxes, customer details, dates & totals remain permanently fixed.
- * Once a document is PAID / SUCCESS, even payment fields become permanently locked read-only.
- */
-export default function PaymentStatusEditModal({ isOpen, onClose, order, customerOrderId, onSaved }) {
+function buildInitialForm(order) {
+  const grandTotal = Number(order?.grandTotal || order?.totalSubtotal || 0);
+  const st = String(order?.paymentStatus || 'PENDING').trim().toUpperCase();
+  const mappedSt =
+    st === 'SUCCESS'
+      ? 'PAID'
+      : st === 'PARTIALLY_PAID'
+        ? 'PARTIAL'
+        : ['PAID', 'PARTIAL', 'PENDING', 'UNPAID'].includes(st)
+          ? st
+          : 'PENDING';
+  return {
+    paymentStatus: mappedSt,
+    paymentMode: order?.paymentMode || order?.paymentMethod || 'Bank Transfer / NEFT',
+    paymentTerms: order?.paymentTerms || (mappedSt === 'PAID' ? 'Immediate / PAID' : 'Net 30'),
+    amountPaid: String(mappedSt === 'PAID' ? (Number(order?.amountPaid || 0) || grandTotal) : Number(order?.amountPaid || 0))
+  };
+}
+
+function PaymentStatusEditModalContent({ onClose, order, customerOrderId, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({
-    paymentStatus: 'PENDING',
-    paymentMode: 'Bank Transfer / NEFT',
-    paymentTerms: 'Net 30',
-    amountPaid: '0'
-  });
+  const [form, setForm] = useState(() => buildInitialForm(order));
 
   const currentStatusUpper = String(order?.paymentStatus || 'PENDING').trim().toUpperCase();
   const isAlreadyPaid = ['PAID', 'SUCCESS'].includes(currentStatusUpper);
   const grandTotal = Number(order?.grandTotal || order?.totalSubtotal || 0);
-
-  useEffect(() => {
-    if (!isOpen || !order) return;
-    setError('');
-    const st = String(order.paymentStatus || 'PENDING').trim().toUpperCase();
-    const mappedSt = st === 'SUCCESS' ? 'PAID' : (['PAID', 'PARTIAL', 'PARTIALLY_PAID', 'PENDING', 'UNPAID'].includes(st) ? (st === 'PARTIALLY_PAID' ? 'PARTIAL' : st) : 'PENDING');
-    setForm({
-      paymentStatus: mappedSt,
-      paymentMode: order.paymentMode || order.paymentMethod || 'Bank Transfer / NEFT',
-      paymentTerms: order.paymentTerms || (mappedSt === 'PAID' ? 'Immediate / PAID' : 'Net 30'),
-      amountPaid: String(mappedSt === 'PAID' ? (Number(order.amountPaid || 0) || grandTotal) : Number(order.amountPaid || 0))
-    });
-  }, [isOpen, order, grandTotal]);
-
-  if (!isOpen || !order) return null;
 
   const handleStatusChange = (nextStatus) => {
     setForm((prev) => ({
       ...prev,
       paymentStatus: nextStatus,
       paymentTerms: nextStatus === 'PAID' ? 'Immediate / PAID' : prev.paymentTerms,
-      amountPaid: nextStatus === 'PAID'
-        ? String(grandTotal)
-        : (nextStatus === 'UNPAID' || nextStatus === 'PENDING' ? '0' : prev.amountPaid)
+      amountPaid:
+        nextStatus === 'PAID'
+          ? String(grandTotal)
+          : nextStatus === 'UNPAID' || nextStatus === 'PENDING'
+            ? '0'
+            : prev.amountPaid
     }));
     if (error) setError('');
   };
@@ -278,5 +275,22 @@ export default function PaymentStatusEditModal({ isOpen, onClose, order, custome
         </form>
       </div>
     </div>
+  );
+}
+
+/**
+ * Payment-Status-Only Edit Modal for Delivered & Invoiced documents on /sales/list.
+ * Remounts cleanly per order via `key` so no effect-driven setState is needed.
+ */
+export default function PaymentStatusEditModal({ isOpen, onClose, order, customerOrderId, onSaved }) {
+  if (!isOpen || !order) return null;
+  return (
+    <PaymentStatusEditModalContent
+      key={order.id}
+      onClose={onClose}
+      order={order}
+      customerOrderId={customerOrderId}
+      onSaved={onSaved}
+    />
   );
 }
