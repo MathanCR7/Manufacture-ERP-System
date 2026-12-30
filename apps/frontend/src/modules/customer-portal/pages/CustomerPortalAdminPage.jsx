@@ -6,7 +6,7 @@ import {
   ShoppingBag, Users, Plus, Search, Copy, Check, RefreshCw, Send,
   CheckCircle2, Truck, CreditCard, Key, Link as LinkIcon,
   AlertTriangle, ExternalLink, Eye,
-  X, UserPlus, Receipt
+  X, UserPlus, Receipt, Lock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
