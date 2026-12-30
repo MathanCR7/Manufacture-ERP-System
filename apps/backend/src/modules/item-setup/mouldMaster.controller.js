@@ -53,54 +53,93 @@ function serializeMouldRow(row) {
   };
 }
 
+const REQUIRED_MOULD_COLUMNS = [
+  { name: 'total_sets_in_plant', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "total_sets_in_plant" INT DEFAULT 10` },
+  { name: 'notes', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "notes" TEXT` },
+  { name: 'linked_raw_materials', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb` },
+  { name: 'dimension_text', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_text" VARCHAR(255)` },
+  { name: 'cavity_length_mm', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_length_mm" NUMERIC(10, 2)` },
+  { name: 'cavity_width_mm', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_width_mm" NUMERIC(10, 2)` },
+  { name: 'cavity_depth_mm', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_depth_mm" NUMERIC(10, 2)` },
+  { name: 'dimension_source', ddl: `ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(150) DEFAULT 'Custom'` }
+];
+
 let tableEnsured = false;
 async function ensureMouldTable() {
   if (tableEnsured) return;
   try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "production_moulds" (
-        "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        "mould_code" VARCHAR(50) UNIQUE NOT NULL,
-        "mould_name" VARCHAR(150) NOT NULL,
-        "mould_category" VARCHAR(50) NOT NULL DEFAULT '2000 Series',
-        "model_number" VARCHAR(50),
-        "capacity_ml" NUMERIC(12, 2) NOT NULL DEFAULT 50,
-        "cavity_count" INT NOT NULL DEFAULT 42,
-        "total_nominal_capacity_ml" NUMERIC(12, 2),
-        "tray_length_mm" NUMERIC(10, 2),
-        "tray_width_mm" NUMERIC(10, 2),
-        "tray_height_mm" NUMERIC(10, 2),
-        "cavity_length_mm" NUMERIC(10, 2),
-        "cavity_width_mm" NUMERIC(10, 2),
-        "cavity_depth_mm" NUMERIC(10, 2),
-        "dimension_text" VARCHAR(255),
-        "material" VARCHAR(100) DEFAULT 'SS 304 Food Grade',
-        "machine_type" VARCHAR(100) DEFAULT 'Brine Tank Line 1',
-        "dimension_source" VARCHAR(150) DEFAULT 'Custom',
-        "specification_status" VARCHAR(50) NOT NULL DEFAULT 'VERIFIED',
-        "supplier_id" VARCHAR(50),
-        "supplier_name" VARCHAR(150) DEFAULT 'Satnam Group',
-        "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-        "total_sets_in_plant" INT DEFAULT 10,
-        "notes" TEXT,
-        "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
-        "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "total_sets_in_plant" INT DEFAULT 10`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "notes" TEXT`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_text" VARCHAR(255)`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_length_mm" NUMERIC(10, 2)`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_width_mm" NUMERIC(10, 2)`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_depth_mm" NUMERIC(10, 2)`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(150) DEFAULT 'Custom'`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE IF EXISTS "ice_cream_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`).catch(() => {});
+    // Check information_schema first so non-owner DB roles (e.g. leonex_web_user)
+    // never trigger PostgreSQL 42501 ("must be owner of table") on already-migrated tables.
+    const existingCols = await prisma.$queryRawUnsafe(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'production_moulds'
+    `).catch(() => []);
+
+    const colSet = new Set(Array.isArray(existingCols) ? existingCols.map((c) => c.column_name) : []);
+    if (colSet.size > 0 && REQUIRED_MOULD_COLUMNS.every((col) => colSet.has(col.name))) {
+      tableEnsured = true;
+      return;
+    }
+
+    if (colSet.size === 0) {
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "production_moulds" (
+          "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          "mould_code" VARCHAR(50) UNIQUE NOT NULL,
+          "mould_name" VARCHAR(150) NOT NULL,
+          "mould_category" VARCHAR(50) NOT NULL DEFAULT '2000 Series',
+          "model_number" VARCHAR(50),
+          "capacity_ml" NUMERIC(12, 2) NOT NULL DEFAULT 50,
+          "cavity_count" INT NOT NULL DEFAULT 42,
+          "total_nominal_capacity_ml" NUMERIC(12, 2),
+          "tray_length_mm" NUMERIC(10, 2),
+          "tray_width_mm" NUMERIC(10, 2),
+          "tray_height_mm" NUMERIC(10, 2),
+          "cavity_length_mm" NUMERIC(10, 2),
+          "cavity_width_mm" NUMERIC(10, 2),
+          "cavity_depth_mm" NUMERIC(10, 2),
+          "dimension_text" VARCHAR(255),
+          "material" VARCHAR(100) DEFAULT 'SS 304 Food Grade',
+          "machine_type" VARCHAR(100) DEFAULT 'Brine Tank Line 1',
+          "dimension_source" VARCHAR(150) DEFAULT 'Custom',
+          "specification_status" VARCHAR(50) NOT NULL DEFAULT 'VERIFIED',
+          "supplier_id" VARCHAR(50),
+          "supplier_name" VARCHAR(150) DEFAULT 'Satnam Group',
+          "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+          "total_sets_in_plant" INT DEFAULT 10,
+          "notes" TEXT,
+          "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
+          "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+    } else {
+      for (const col of REQUIRED_MOULD_COLUMNS) {
+        if (!colSet.has(col.name)) {
+          await prisma.$executeRawUnsafe(col.ddl);
+        }
+      }
+    }
+
+    const legacyCols = await prisma.$queryRawUnsafe(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'ice_cream_moulds' AND column_name = 'linked_raw_materials'
+    `).catch(() => []);
+    if (Array.isArray(legacyCols) && legacyCols.length === 0) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE IF EXISTS "ice_cream_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`).catch(() => {});
+    }
 
     tableEnsured = true;
   } catch (err) {
-    console.error('[MouldMasterController] ensureMouldTable error:', err?.message || err);
+    const code = err?.code || err?.meta?.code || '';
+    const msg = String(err?.message || err || '');
+    if (code === '42501' || msg.includes('42501') || msg.toLowerCase().includes('must be owner')) {
+      tableEnsured = true;
+      return;
+    }
+    console.error('[MouldMasterController] ensureMouldTable error:', msg);
   }
 }
 

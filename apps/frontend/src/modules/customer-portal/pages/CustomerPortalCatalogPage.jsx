@@ -606,9 +606,9 @@ export default function CustomerPortalCatalogPage() {
               <table className="w-full text-[11px] border-collapse">
                 <thead className="bg-emerald-50/70 dark:bg-slate-950/80 text-[10px] font-bold uppercase text-emerald-900 dark:text-emerald-300 border-b border-emerald-100 dark:border-slate-800">
                   <tr>
-                    <th className="py-2.5 px-3 text-left">Product</th>
-                    <th className="py-2.5 px-2 text-left">Code</th>
+                    <th className="py-2.5 px-3 text-left">SKU Code</th>
                     <th className="py-2.5 px-2 text-left">Category</th>
+                    <th className="py-2.5 px-2 text-left">Product</th>
                     <th className="py-2.5 px-2 text-center">Min Order</th>
                     <th className="py-2.5 px-2 text-right">Rate</th>
                     <th className="py-2.5 px-2 text-center">Wishlist</th>
@@ -635,7 +635,13 @@ export default function CustomerPortalCatalogPage() {
                             : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/30'
                         }`}
                       >
-                        <td className="py-2 px-3 min-w-[175px]">
+                        <td className="py-2 px-3 font-mono text-[10.5px] font-extrabold text-[#064635] dark:text-emerald-300 whitespace-nowrap">
+                          {prod.code}
+                        </td>
+                        <td className="py-2 px-2 text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {prod.categoryName}
+                        </td>
+                        <td className="py-2 px-2 min-w-[175px]">
                           <div className="flex items-center gap-2.5">
                             <span className={`w-1.5 h-7 rounded-full shrink-0 ${catTheme.bar}`} />
                             <div className="min-w-0 leading-tight">
@@ -649,12 +655,6 @@ export default function CustomerPortalCatalogPage() {
                               )}
                             </div>
                           </div>
-                        </td>
-                        <td className="py-2 px-2 font-mono text-[10.5px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {prod.code}
-                        </td>
-                        <td className="py-2 px-2 text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {prod.categoryName}
                         </td>
                         <td className="py-2 px-2 text-center whitespace-nowrap">
                           <span className={`text-[9.5px] font-bold px-2.5 py-0.5 rounded-full border ${moqPill.cls}`}>

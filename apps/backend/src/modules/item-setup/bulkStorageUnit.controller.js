@@ -60,33 +60,58 @@ function serializeBulkUnit(row) {
   };
 }
 
+const REQUIRED_BULK_COLUMNS = ['linked_raw_materials'];
+
 let bulkTableEnsured = false;
 async function ensureBulkTable() {
   if (bulkTableEnsured) return;
   try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "bulk_storage_units" (
-        "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        "unit_code" VARCHAR(50) UNIQUE NOT NULL,
-        "unit_name" VARCHAR(150) NOT NULL,
-        "unit_type" VARCHAR(50) NOT NULL DEFAULT 'Gallon',
-        "capacity_ml" NUMERIC(12, 2) NOT NULL DEFAULT 2000,
-        "nominal_volume_ltr" NUMERIC(10, 3) NOT NULL DEFAULT 2.000,
-        "tare_weight_kg" NUMERIC(10, 3) DEFAULT 0.08,
-        "material" VARCHAR(100) DEFAULT 'Food Grade Polypropylene',
-        "standard_waste_percent" NUMERIC(5, 2) DEFAULT 0.5,
-        "description" TEXT,
-        "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-        "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
-        "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "bulk_storage_units" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
+    // Check information_schema first so non-owner DB roles (e.g. leonex_web_user)
+    // never trigger PostgreSQL 42501 ("must be owner of table") on already-migrated tables.
+    const existingCols = await prisma.$queryRawUnsafe(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'bulk_storage_units'
+    `).catch(() => []);
+
+    const colSet = new Set(Array.isArray(existingCols) ? existingCols.map((c) => c.column_name) : []);
+    if (colSet.size > 0 && REQUIRED_BULK_COLUMNS.every((col) => colSet.has(col))) {
+      bulkTableEnsured = true;
+      return;
+    }
+
+    if (colSet.size === 0) {
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "bulk_storage_units" (
+          "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          "unit_code" VARCHAR(50) UNIQUE NOT NULL,
+          "unit_name" VARCHAR(150) NOT NULL,
+          "unit_type" VARCHAR(50) NOT NULL DEFAULT 'Gallon',
+          "capacity_ml" NUMERIC(12, 2) NOT NULL DEFAULT 2000,
+          "nominal_volume_ltr" NUMERIC(10, 3) NOT NULL DEFAULT 2.000,
+          "tare_weight_kg" NUMERIC(10, 3) DEFAULT 0.08,
+          "material" VARCHAR(100) DEFAULT 'Food Grade Polypropylene',
+          "standard_waste_percent" NUMERIC(5, 2) DEFAULT 0.5,
+          "description" TEXT,
+          "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+          "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
+          "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+    } else if (!colSet.has('linked_raw_materials')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "bulk_storage_units" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
+    }
 
     bulkTableEnsured = true;
   } catch (err) {
-    console.error('[BulkStorageUnitController] ensureBulkTable error:', err?.message || err);
+    const code = err?.code || err?.meta?.code || '';
+    const msg = String(err?.message || err || '');
+    if (code === '42501' || msg.includes('42501') || msg.toLowerCase().includes('must be owner')) {
+      bulkTableEnsured = true;
+      return;
+    }
+    console.error('[BulkStorageUnitController] ensureBulkTable error:', msg);
   }
 }
 
