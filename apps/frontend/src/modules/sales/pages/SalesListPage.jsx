@@ -22,6 +22,7 @@ import { generateA4TaxInvoice, generateThermalReceipt, getSalesDocumentPdfFilena
 import { numberToWordsINR, getIndianStates, computeOrderGstSlabs, formatChargeGstLabel, getOrderAncillaryTaxCodes, getTaxRateFromCode } from '@/utils/gstEngine';
 import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
 import ShipmentTrackingModal from '@/modules/sales/components/ShipmentTrackingModal';
+import PaymentStatusEditModal from '@/modules/sales/components/PaymentStatusEditModal';
 import ProductPriceHistoryModal from '@/modules/item-setup/components/ProductPriceHistoryModal';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
@@ -112,9 +113,38 @@ export default function SalesListPage() {
   const [showTaxCols, setShowTaxCols] = useState(false); // Optional Without GST & GST Amount columns toggle
   const openDocumentFlowModal = (order) => setFlowModalState({ isOpen: true, orderId: order?.id, docNo: order?.docNo || order?.referenceNo, order });
   const [trackingModalOrder, setTrackingModalOrder] = useState(null);
-  const handleTrackingSaved = (orderId, savedTracking) => {
+  const [paymentEditOrder, setPaymentEditOrder] = useState(null);
+  const handleTrackingSaved = (orderId, savedTracking, _portalUpdated, syncedLogistics) => {
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, shipmentTracking: savedTracking, transporterName: savedTracking?.courierCompany || o.transporterName, lrNo: savedTracking?.awbNumber || o.lrNo } : o))
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              shipmentTracking: savedTracking,
+              transporterName: syncedLogistics?.transporterName || savedTracking?.courierCompany || o.transporterName,
+              lrNo: syncedLogistics?.lrNo || savedTracking?.awbNumber || o.lrNo,
+              shippingMethod: syncedLogistics?.shippingMethod || o.shippingMethod,
+              vehicleNo: syncedLogistics?.vehicleNo !== undefined ? syncedLogistics.vehicleNo : o.vehicleNo,
+              ewayBillNo: syncedLogistics?.ewayBillNo !== undefined ? syncedLogistics.ewayBillNo : o.ewayBillNo,
+              deliveryDate: syncedLogistics?.expectedDeliveryDate || o.deliveryDate
+            }
+          : o
+      )
+    );
+  };
+  const handlePaymentEditSaved = (orderId, updatedData) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              paymentStatus: updatedData?.paymentStatus || o.paymentStatus,
+              paymentMode: updatedData?.paymentMode || o.paymentMode,
+              paymentTerms: updatedData?.paymentTerms || o.paymentTerms,
+              amountPaid: updatedData?.amountPaid !== undefined ? Number(updatedData.amountPaid) : o.amountPaid
+            }
+          : o
+      )
     );
   };
   
@@ -1703,11 +1733,21 @@ Support: ${supportPhone}`;
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <div
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-400 text-xs font-bold shadow-xs"
-                    title={isConvertedQuote ? "Quotation converted to Sales Order cannot be changed, edited, or deleted" : "Invoiced / Delivered document cannot be edited. Only courier & tracking details can be updated."}
+                    title={isConvertedQuote ? "Quotation converted to Sales Order cannot be changed, edited, or deleted" : "Invoiced / Delivered document details are fixed. Only payment status and courier details can be updated."}
                   >
                     <Lock className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{isConvertedQuote ? 'Document Locked (Immutable)' : 'Locked • Courier Only'}</span>
+                    <span>{isConvertedQuote ? 'Document Locked (Immutable)' : 'Locked • Payment & Courier Only'}</span>
                   </div>
+                  {isInvoicedOrDeliveredSelected && !isReadOnly && (
+                    <Button
+                      type="button"
+                      onClick={() => setPaymentEditOrder(selectedOrder)}
+                      className="bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs h-8 px-3 rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                      title="Edit Payment Status Only (other invoice details are locked)"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" /> Edit Payment
+                    </Button>
+                  )}
                   {(isInvoice || isSO) && !isReadOnly && (
                     <button
                       type="button"
@@ -4243,6 +4283,13 @@ Support: ${supportPhone}`;
           order={trackingModalOrder}
           onSaved={handleTrackingSaved}
         />
+        <PaymentStatusEditModal
+          isOpen={Boolean(paymentEditOrder)}
+          onClose={() => setPaymentEditOrder(null)}
+          order={paymentEditOrder}
+          customerOrderId={paymentEditOrder ? getCustomerOrderId(paymentEditOrder) : ''}
+          onSaved={handlePaymentEditSaved}
+        />
 
         {/* Product Price Management & History Intelligence Modal */}
         <ProductPriceHistoryModal
@@ -4571,7 +4618,19 @@ Support: ${supportPhone}`;
           </button>
         )}
 
-        {isInvoicedOrDeliveredDoc ? null : isDocLocked ? (
+        {isInvoicedOrDeliveredDoc ? (
+          !isReadOnly && (
+            <button
+              type="button"
+              onClick={() => setPaymentEditOrder(order)}
+              className={`${iconBtnSize} rounded-md flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer`}
+              title="Edit Payment Status Only (Invoice & item details are fixed)"
+              aria-label="Edit payment status only"
+            >
+              <CreditCard className={iconCls} />
+            </button>
+          )
+        ) : isDocLocked ? (
           <button
             type="button"
             disabled
@@ -5489,6 +5548,13 @@ Support: ${supportPhone}`;
         onClose={() => setTrackingModalOrder(null)}
         order={trackingModalOrder}
         onSaved={handleTrackingSaved}
+      />
+      <PaymentStatusEditModal
+        isOpen={Boolean(paymentEditOrder)}
+        onClose={() => setPaymentEditOrder(null)}
+        order={paymentEditOrder}
+        customerOrderId={paymentEditOrder ? getCustomerOrderId(paymentEditOrder) : ''}
+        onSaved={handlePaymentEditSaved}
       />
 
       {/* Product Price Management & History Intelligence Modal */}

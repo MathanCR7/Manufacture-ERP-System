@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import {
   X, Truck, ExternalLink, Save, Loader2, CheckCircle2, Globe,
-  Hash, Calendar, MapPin, Phone, FileText, Package, AlertCircle
+  Hash, Calendar, MapPin, Phone, FileText, Package, AlertCircle, Link2
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DEFAULT_PRESETS = [
   { name: 'DTDC', trackingUrl: 'https://www.dtdc.in/tracking.asp' },
@@ -20,6 +21,14 @@ const DEFAULT_PRESETS = [
   { name: 'VRL Logistics', trackingUrl: 'https://www.vrlgroup.in/track_consignment.aspx' },
   { name: 'TCI Express', trackingUrl: 'https://www.tciexpress.in/trackingdocket.aspx' },
   { name: 'Porter', trackingUrl: 'https://porter.in/' }
+];
+
+const SHIPPING_METHODS = [
+  'Road Transport',
+  'Rail Cargo',
+  'Air Cargo',
+  'Express Courier',
+  'Customer Self-Pickup'
 ];
 
 function todayIso() {
@@ -41,13 +50,18 @@ function isSafeHttpUrl(raw) {
 
 export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved }) {
   const orderId = order?.id || null;
-  const docLabel = order?.docNo || order?.referenceNo || 'Invoice';
+  const initialCustomerOrderNo =
+    order?.portalOrderNumber ||
+    order?.customerOrderNo ||
+    order?.customerOrderNumber ||
+    '';
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [presets, setPresets] = useState(DEFAULT_PRESETS);
   const [portalOrder, setPortalOrder] = useState(null);
+  const [customerOrderNumber, setCustomerOrderNumber] = useState(initialCustomerOrderNo);
   const [markOutForDelivery, setMarkOutForDelivery] = useState(true);
   const [form, setForm] = useState({
     courierCompany: '',
@@ -55,6 +69,9 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
     awbNumber: '',
     consignmentId: '',
     referenceDocNo: '',
+    shippingMethod: 'Road Transport',
+    vehicleNo: '',
+    ewayBillNo: '',
     dispatchDate: todayIso(),
     destinationPincode: '',
     customerMobile: '',
@@ -73,18 +90,23 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
         if (!active) return;
         const t = res.data?.shipmentTracking || null;
         const defaults = res.data?.defaults || {};
+        const cpNo = res.data?.customerOrderNumber || res.data?.portalOrder?.orderNumber || initialCustomerOrderNo || '';
         setPresets(Array.isArray(res.data?.presets) && res.data.presets.length ? res.data.presets : DEFAULT_PRESETS);
         setPortalOrder(res.data?.portalOrder || null);
+        setCustomerOrderNumber(cpNo);
         setForm({
           courierCompany: t?.courierCompany || defaults.courierCompany || '',
           trackingUrl: t?.trackingUrl || '',
           awbNumber: t?.awbNumber || defaults.awbNumber || '',
           consignmentId: t?.consignmentId || '',
-          referenceDocNo: t?.referenceDocNo || defaults.referenceDocNo || docLabel,
+          referenceDocNo: cpNo || t?.referenceDocNo || defaults.referenceDocNo || '',
+          shippingMethod: defaults.shippingMethod || 'Road Transport',
+          vehicleNo: defaults.vehicleNo || '',
+          ewayBillNo: defaults.ewayBillNo || '',
           dispatchDate: t?.dispatchDate || todayIso(),
           destinationPincode: t?.destinationPincode || '',
           customerMobile: t?.customerMobile || defaults.customerMobile || '',
-          expectedDeliveryDate: t?.expectedDeliveryDate || '',
+          expectedDeliveryDate: t?.expectedDeliveryDate || defaults.expectedDeliveryDate || '',
           notes: t?.notes || ''
         });
         const poStatus = res.data?.portalOrder?.status || '';
@@ -99,7 +121,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
     return () => {
       active = false;
     };
-  }, [isOpen, orderId, docLabel]);
+  }, [isOpen, orderId, initialCustomerOrderNo]);
 
   if (!isOpen || !order) return null;
 
@@ -120,7 +142,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.courierCompany.trim()) {
-      setError('Courier Company is required.');
+      setError('Courier / Transporter Company is required.');
       return;
     }
     if (!isSafeHttpUrl(form.trackingUrl)) {
@@ -128,7 +150,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
       return;
     }
     if (!form.awbNumber.trim()) {
-      setError('AWB / Tracking Number is required.');
+      setError('AWB / Docket / LR Number is required.');
       return;
     }
     const cleanPin = form.destinationPincode.replace(/\s+/g, '');
@@ -142,17 +164,37 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
     try {
       const res = await api.put(`/orders/${orderId}/shipment-tracking`, {
         ...form,
+        referenceDocNo: customerOrderNumber || form.referenceDocNo,
         destinationPincode: cleanPin,
         markOutForDelivery: Boolean(portalOrder && markOutForDelivery)
       });
-      if (onSaved) onSaved(orderId, res.data?.shipmentTracking || null, res.data?.portalUpdated);
+      if (onSaved) {
+        onSaved(
+          orderId,
+          res.data?.shipmentTracking || null,
+          res.data?.portalUpdated,
+          res.data?.syncedLogistics || {
+            transporterName: form.courierCompany.trim(),
+            lrNo: form.awbNumber.trim(),
+            shippingMethod: form.shippingMethod,
+            vehicleNo: form.vehicleNo.trim(),
+            ewayBillNo: form.ewayBillNo.trim(),
+            expectedDeliveryDate: form.expectedDeliveryDate
+          }
+        );
+      }
+      const displayRef = res.data?.customerOrderNumber || customerOrderNumber || 'Customer Order';
+      const stageMsg =
+        res.data?.portalStatus === 'COURIER_SCHEDULED'
+          ? ' Scheduled for Delivery until expected delivery date.'
+          : res.data?.portalStatus === 'OUT_FOR_DELIVERY'
+            ? ' Marked Out for Delivery.'
+            : '';
       Swal.fire({
         icon: 'success',
-        title: 'Tracking Updated!',
-        text: res.data?.portalUpdated
-          ? `${form.courierCompany} (${form.awbNumber}) saved and synced to Customer Portal.`
-          : `${form.courierCompany} (${form.awbNumber}) saved for ${docLabel}.`,
-        timer: 2400,
+        title: 'Courier & Logistics Synced!',
+        text: `${form.courierCompany} (${form.awbNumber}) saved for ${displayRef}.${stageMsg}`,
+        timer: 2600,
         showConfirmButton: false
       });
       onClose();
@@ -167,6 +209,8 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
     ? (/^https?:\/\//i.test(form.trackingUrl.trim()) ? form.trackingUrl.trim() : `https://${form.trackingUrl.trim()}`)
     : null;
 
+  const customerName = order.customer?.name || order.customerName || '';
+
   return (
     <div
       className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
@@ -175,7 +219,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
       }}
     >
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Header */}
+        {/* Header — Shows Customer Order ID ONLY (Never internal SO / INV numbers) */}
         <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 text-white flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
@@ -185,10 +229,9 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
               <h3 className="text-sm sm:text-base font-black truncate">
                 Courier &amp; Shipment Tracking
               </h3>
-              <p className="text-[11px] text-sky-100 truncate">
-                {docLabel}
-                {order.portalOrderNumber ? ` • Customer Order ${order.portalOrderNumber}` : ''}
-                {order.customer?.name || order.customerName ? ` • ${order.customer?.name || order.customerName}` : ''}
+              <p className="text-[11px] text-sky-100 truncate font-mono">
+                {customerOrderNumber ? `Customer Order: ${customerOrderNumber}` : 'Customer Order Tracking'}
+                {customerName ? ` • ${customerName}` : ''}
               </p>
             </div>
           </div>
@@ -207,7 +250,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
           {loading ? (
             <div className="py-12 flex items-center justify-center gap-2 text-slate-400">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading tracking details...
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading courier &amp; logistics details...
             </div>
           ) : (
             <>
@@ -217,6 +260,14 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                   <span>{error}</span>
                 </div>
               )}
+
+              {/* Interlink Notice */}
+              <div className="px-3 py-2 rounded-xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-[10.5px] text-sky-800 dark:text-sky-200 flex items-center gap-2">
+                <Link2 className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span>
+                  <strong>Interlinked with Transport &amp; Dispatch Logistics.</strong> Changes here automatically update Transporter, LR/AWB, Vehicle, e-Way Bill, Shipping Method, and Delivery Date.
+                </span>
+              </div>
 
               {/* Quick Courier Presets */}
               <div className="space-y-1.5">
@@ -249,13 +300,13 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold flex items-center gap-1">
                     <Truck className="w-3 h-3 text-sky-600" />
-                    Courier Company <span className="text-rose-500">*</span>
+                    Courier / Transporter Name <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     required
                     value={form.courierCompany}
                     onChange={(e) => updateField('courierCompany', e.target.value)}
-                    placeholder="e.g. DTDC"
+                    placeholder="e.g. DTDC or SK BALU TRANSPORT"
                     className="h-9 text-xs"
                   />
                 </div>
@@ -263,13 +314,13 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold flex items-center gap-1">
                     <Hash className="w-3 h-3 text-sky-600" />
-                    AWB / Tracking Number <span className="text-rose-500">*</span>
+                    AWB / Docket / LR Number <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     required
                     value={form.awbNumber}
                     onChange={(e) => updateField('awbNumber', e.target.value)}
-                    placeholder="e.g. D123456789"
+                    placeholder="e.g. D123456789 / LR-000000"
                     className="h-9 text-xs font-mono font-bold"
                   />
                 </div>
@@ -302,13 +353,41 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold flex items-center gap-1">
-                    <Package className="w-3 h-3 text-slate-400" />
-                    Shipment / Consignment ID <span className="text-slate-400 font-normal">(If available)</span>
+                    <Truck className="w-3 h-3 text-slate-400" />
+                    Shipping Method
+                  </Label>
+                  <SearchableSelect
+                    value={form.shippingMethod}
+                    onChange={(e) => updateField('shippingMethod', e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                  >
+                    {SHIPPING_METHODS.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold flex items-center gap-1">
+                    <FileText className="w-3 h-3 text-slate-400" />
+                    Customer Order ID <span className="text-emerald-600 font-semibold">(Customer-safe)</span>
                   </Label>
                   <Input
-                    value={form.consignmentId}
-                    onChange={(e) => updateField('consignmentId', e.target.value)}
-                    placeholder="e.g. CN123456"
+                    readOnly
+                    value={customerOrderNumber || 'Assigned automatically'}
+                    className="h-9 text-xs font-mono font-bold bg-slate-50 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-300 cursor-default"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold flex items-center gap-1">
+                    <Truck className="w-3 h-3 text-slate-400" />
+                    Vehicle No
+                  </Label>
+                  <Input
+                    value={form.vehicleNo}
+                    onChange={(e) => updateField('vehicleNo', e.target.value.toUpperCase())}
+                    placeholder="e.g. TN-01-AB-1234"
                     className="h-9 text-xs font-mono"
                   />
                 </div>
@@ -316,12 +395,25 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold flex items-center gap-1">
                     <FileText className="w-3 h-3 text-slate-400" />
-                    Order / Invoice Number <span className="text-slate-400 font-normal">(Recommended)</span>
+                    e-Way Bill No.
                   </Label>
                   <Input
-                    value={form.referenceDocNo}
-                    onChange={(e) => updateField('referenceDocNo', e.target.value)}
-                    placeholder="e.g. INV000123"
+                    value={form.ewayBillNo}
+                    onChange={(e) => updateField('ewayBillNo', e.target.value)}
+                    placeholder="12-digit e-way bill number"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold flex items-center gap-1">
+                    <Package className="w-3 h-3 text-slate-400" />
+                    Shipment / Consignment ID <span className="text-slate-400 font-normal">(If available)</span>
+                  </Label>
+                  <Input
+                    value={form.consignmentId}
+                    onChange={(e) => updateField('consignmentId', e.target.value)}
+                    placeholder="e.g. CN123456"
                     className="h-9 text-xs font-mono"
                   />
                 </div>
@@ -370,7 +462,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold flex items-center gap-1">
                     <Calendar className="w-3 h-3 text-slate-400" />
-                    Expected Delivery Date <span className="text-slate-400 font-normal">(Optional)</span>
+                    Expected Delivery Date <span className="text-slate-400 font-normal">(Auto-triggers Out for Delivery)</span>
                   </Label>
                   <Input
                     type="date"
@@ -385,7 +477,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                   <Input
                     value={form.notes}
                     onChange={(e) => updateField('notes', e.target.value)}
-                    placeholder="Any packing or courier delivery note (avoid internal doc numbers)"
+                    placeholder="Any packing or courier delivery note (never enter internal doc numbers)"
                     className="h-9 text-xs"
                   />
                 </div>
@@ -402,10 +494,10 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                   <div className="text-[11px] leading-snug">
                     <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Sync to Customer Portal ({portalOrder.orderNumber}) &amp; mark &ldquo;Out for Delivery&rdquo;
+                      Sync to Customer Portal ({portalOrder.orderNumber})
                     </div>
                     <div className="text-emerald-700/80 dark:text-emerald-400/80 text-[10px] mt-0.5">
-                      Internal ERP invoice numbers remain hidden on the customer&rsquo;s tracking screen.
+                      Shows &ldquo;Courier Assigned • Scheduled for Delivery&rdquo; until the expected delivery date arrives, then automatically flips to &ldquo;Out for Delivery&rdquo;. Internal ERP invoice numbers stay hidden.
                     </div>
                   </div>
                 </label>
@@ -430,7 +522,7 @@ export default function ShipmentTrackingModal({ isOpen, onClose, order, onSaved 
                 </>
               ) : (
                 <>
-                  <Save className="w-3.5 h-3.5 mr-1.5" /> Save Tracking Details
+                  <Save className="w-3.5 h-3.5 mr-1.5" /> Save Tracking &amp; Sync Logistics
                 </>
               )}
             </Button>

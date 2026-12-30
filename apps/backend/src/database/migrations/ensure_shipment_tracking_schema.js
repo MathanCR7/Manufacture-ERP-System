@@ -54,6 +54,9 @@ function validateShipmentTrackingInput(body = {}) {
   const customerMobile = String(body.customerMobile ?? '').trim() || null;
   const expectedDeliveryDate = String(body.expectedDeliveryDate ?? '').trim() || null;
   const notes = String(body.notes ?? '').trim() || null;
+  const shippingMethod = body.shippingMethod !== undefined ? (String(body.shippingMethod || '').trim() || null) : undefined;
+  const vehicleNo = body.vehicleNo !== undefined ? (String(body.vehicleNo || '').trim() || null) : undefined;
+  const ewayBillNo = body.ewayBillNo !== undefined ? (String(body.ewayBillNo || '').trim() || null) : undefined;
 
   if (!courierCompany) errors.push('Courier Company is required.');
   if (!rawUrl || !trackingUrl) errors.push('Valid Tracking Website URL (http/https) is required.');
@@ -78,7 +81,10 @@ function validateShipmentTrackingInput(body = {}) {
       destinationPincode,
       customerMobile,
       expectedDeliveryDate,
-      notes
+      notes,
+      ...(shippingMethod !== undefined ? { shippingMethod } : {}),
+      ...(vehicleNo !== undefined ? { vehicleNo } : {}),
+      ...(ewayBillNo !== undefined ? { ewayBillNo } : {})
     }
   };
 }

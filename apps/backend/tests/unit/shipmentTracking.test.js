@@ -83,4 +83,21 @@ describe('shipment tracking validation & customer sanitization', () => {
       expect(normalizeSafeTrackingUrl(preset.trackingUrl)).toBeTruthy();
     }
   });
+
+  test('passes through interlinked logistics fields (shippingMethod, vehicleNo, ewayBillNo)', () => {
+    const res = validateShipmentTrackingInput({
+      courierCompany: 'SK BALU TRANSPORT',
+      trackingUrl: 'https://www.dtdc.in/tracking.asp',
+      awbNumber: 'LR-000123',
+      shippingMethod: 'Road Transport',
+      vehicleNo: 'TN-01-AB-1234',
+      ewayBillNo: '123456789012',
+      referenceDocNo: 'CPBL2627120001'
+    });
+    expect(res.valid).toBe(true);
+    expect(res.data.shippingMethod).toBe('Road Transport');
+    expect(res.data.vehicleNo).toBe('TN-01-AB-1234');
+    expect(res.data.ewayBillNo).toBe('123456789012');
+    expect(res.data.referenceDocNo).toBe('CPBL2627120001');
+  });
 });
