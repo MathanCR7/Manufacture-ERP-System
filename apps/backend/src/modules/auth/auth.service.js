@@ -30,7 +30,7 @@ class AuthService {
       };
     }
 
-    const billing = await checkUserBillingStatus(user.id);
+    const billing = await checkUserBillingStatus(user.id, { allowStale: false });
     if (!billing.allowed) {
       throw {
         status: 403,

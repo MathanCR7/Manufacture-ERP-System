@@ -972,9 +972,7 @@ exports.updatePO = async (req, res, next) => {
       return res.status(404).json({ error: 'Purchase Order not found' });
     }
 
-    if (req.user.role === 'PURCHASE_ACCOUNTANT' && existing.createdBy !== req.user.id) {
-      return res.status(403).json({ error: 'You can only edit your own purchase orders.' });
-    }
+    // PURCHASE_ACCOUNTANT and MAIN_MASTER are permitted to edit RM Purchase Orders (enforced by route roleMiddleware).
 
     // Clean up any residual GRNs, batches, or lab tests if PO was previously received or has ghost records
     await cleanupPOReceiptsAndBatches({ poId: id, tx: prisma });
