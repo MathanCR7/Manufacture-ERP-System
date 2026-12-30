@@ -16,6 +16,17 @@ const {
   getClientMeta,
   recordPaymentEvent
 } = require('./paymentLock.helper');
+const {
+  resolveEffectiveOrderStatus,
+  hasCourierDetails,
+  extractYmdIST
+} = require('./trackingStage.helper');
+const {
+  ensurePaymentInvoicePdf,
+  buildPaymentInvoiceAttachmentObject,
+  attachPaymentInvoiceToErpOrders,
+  resolveSafePaymentInvoicePath
+} = require('./paymentInvoicePdf.service');
 const documentSeriesService = require('../../services/documentSeries.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
@@ -259,7 +270,101 @@ async function markPortalOrderPaidAtomic({
     }).catch(() => {});
   }
 
-  return { order: updated, alreadyPaid };
+  // Generate & archive locked Payment Invoice PDF + attach to linked ERP Sales Order / Invoice
+  const fullOrderForPdf = await generateAndAttachPaymentInvoice(updated, paymentRecord, [order.erpSalesOrderId, order.erpInvoiceId]);
+
+  return { order: fullOrderForPdf || updated, alreadyPaid };
+}
+
+/**
+ * Generates (or reuses existing non-overwritten) Payment Invoice PDF for a PAID portal order,
+ * stores metadata in payment_meta.paymentInvoice, and attaches a locked copy onto linked ERP orders.
+ */
+async function generateAndAttachPaymentInvoice(orderOrId, paymentRecord = null, extraErpIds = []) {
+  try {
+    const orderId = typeof orderOrId === 'string' ? orderOrId : orderOrId?.id;
+    if (!orderId) return null;
+    const order = (typeof orderOrId === 'object' && orderOrId?.customer && Array.isArray(orderOrId?.items))
+      ? orderOrId
+      : await prisma.customerPortalOrder.findUnique({
+          where: { id: orderId },
+          include: { items: true, customer: true }
+        });
+    if (!order || !isPaidPaymentStatus(order.paymentStatus)) return order || null;
+
+    const payRow = paymentRecord || (prisma.customerPortalPayment?.findFirst
+      ? await prisma.customerPortalPayment.findFirst({
+          where: { portalOrderId: order.id, status: { in: ['PAID', 'SUCCESS'] } },
+          orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }]
+        }).catch(() => null)
+      : null);
+
+    const breakdown = buildBillingBreakdown(order, order.items);
+    const pdfMeta = await ensurePaymentInvoicePdf({
+      db: prisma,
+      order,
+      payment: payRow,
+      breakdown,
+      isSandbox: String(cashfreeService.getCashfreeEnv() || '').toUpperCase() === 'SANDBOX'
+    });
+
+    const cleanMeta = {
+      id: pdfMeta.id,
+      invoiceNo: pdfMeta.invoiceNo,
+      filename: pdfMeta.filename,
+      url: pdfMeta.url,
+      sizeBytes: pdfMeta.sizeBytes,
+      fileSize: pdfMeta.fileSize,
+      mimeType: pdfMeta.mimeType,
+      sha256: pdfMeta.sha256,
+      generatedAt: pdfMeta.generatedAt,
+      locked: true,
+      source: pdfMeta.source,
+      orderNumber: pdfMeta.orderNumber
+    };
+
+    const existingPayMeta = (typeof order.paymentMeta === 'object' && order.paymentMeta) ? order.paymentMeta : {};
+    if (existingPayMeta.paymentInvoice?.url !== cleanMeta.url || existingPayMeta.paymentInvoice?.sha256 !== cleanMeta.sha256) {
+      await prisma.customerPortalOrder.update({
+        where: { id: order.id },
+        data: {
+          paymentMeta: {
+            ...existingPayMeta,
+            paymentInvoice: cleanMeta
+          }
+        }
+      }).catch(() => {});
+      order.paymentMeta = { ...existingPayMeta, paymentInvoice: cleanMeta };
+    }
+
+    const erpTargets = [order.erpSalesOrderId, order.erpInvoiceId, ...(extraErpIds || [])].filter(Boolean);
+    if (erpTargets.length > 0) {
+      const attObj = buildPaymentInvoiceAttachmentObject(cleanMeta, order.orderNumber);
+      await attachPaymentInvoiceToErpOrders(prisma, erpTargets, attObj);
+    }
+
+    return order;
+  } catch (err) {
+    console.warn('[CustomerPortal] Payment invoice PDF generation/attach warning:', err.message);
+    return typeof orderOrId === 'object' ? orderOrId : null;
+  }
+}
+
+function buildPublicPaymentInvoiceMeta(order, { isAdmin = false } = {}) {
+  if (!order || !isPaidPaymentStatus(order.paymentStatus)) return null;
+  const invMeta = order.paymentMeta?.paymentInvoice || null;
+  return {
+    available: true,
+    invoiceNo: invMeta?.invoiceNo || `PINV-${order.orderNumber}`,
+    filename: invMeta?.filename || `${order.orderNumber}-payment-invoice.pdf`,
+    fileSize: invMeta?.fileSize || null,
+    generatedAt: invMeta?.generatedAt || order.paidAt || null,
+    sha256: invMeta?.sha256 || null,
+    locked: true,
+    downloadUrl: isAdmin
+      ? `/api/customer-portal/admin/orders/${order.id}/payment-invoice/pdf`
+      : `/api/customer-portal/orders/${order.id}/payment-invoice/pdf`
+  };
 }
 
 const hashPassword = (plain) => {
@@ -489,13 +594,22 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
   const canPay = !isErp && !isPaid && !paymentLocked && !['CANCELLED', 'QUOTATION_REJECTED'].includes(ord.status);
 
   const billingBreakdown = buildBillingBreakdown(ord, ord.items);
+  const effectiveStatus = isErp
+    ? ord.status
+    : resolveEffectiveOrderStatus({
+        status: ord.status,
+        shipmentTracking: ord.shipmentTracking,
+        expectedDeliveryDate: ord.expectedDeliveryDate
+      });
+  const paymentInvoice = isErp ? null : buildPublicPaymentInvoiceMeta(ord, { isAdmin: false });
 
   return {
     id: ord.id,
     orderNumber: ord.orderNumber,
     source: isErp ? 'ERP' : 'PORTAL',
     orderType: 'ORDER',
-    status: ord.status,
+    status: effectiveStatus,
+    baseStatus: ord.status,
     paymentStatus: isPaid ? 'PAID' : ord.paymentStatus,
     paymentLocked,
     paymentModeSelection: ord.paymentModeSelection || null,
@@ -555,6 +669,7 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
     })),
     stockCheckMeta: meta,
     billingBreakdown,
+    paymentInvoice,
     shipmentTracking: sanitizeTrackingForCustomer(ord.shipmentTracking, ord.orderNumber),
     // Internal SO/INV/QT numbers are NEVER exposed to customers
     documentHistory: [],
@@ -1431,16 +1546,30 @@ function buildOrderStatusHistory(record) {
   } else if (record.status === 'WAITING_FOR_DISPATCH') {
     events.push({ label: 'Waiting for Dispatch', at: record.updatedAt || record.createdAt, detail: 'Awaiting dispatch & lot' });
   }
+  if (record.shipmentTracking?.courierCompany && record.shipmentTracking?.awbNumber) {
+    const expYmd = extractYmdIST(record.shipmentTracking.expectedDeliveryDate || record.expectedDeliveryDate);
+    events.push({
+      label: `Courier Assigned • ${record.shipmentTracking.courierCompany}`,
+      at: record.shipmentTracking.dispatchDate || record.shipmentTracking.updatedAt || record.updatedAt,
+      detail: `AWB: ${record.shipmentTracking.awbNumber}${record.shipmentTracking.consignmentId ? ` • Consignment: ${record.shipmentTracking.consignmentId}` : ''}${expYmd ? ` • Expected Delivery: ${expYmd}` : ''}`
+    });
+  }
+  const effectiveSt = resolveEffectiveOrderStatus({
+    status: record.status,
+    shipmentTracking: record.shipmentTracking,
+    expectedDeliveryDate: record.expectedDeliveryDate
+  });
+  if (effectiveSt === 'OUT_FOR_DELIVERY' && !record.outForDeliveryAt && hasCourierDetails(record.shipmentTracking)) {
+    const expYmd = extractYmdIST(record.shipmentTracking.expectedDeliveryDate || record.expectedDeliveryDate);
+    events.push({
+      label: 'Out for Delivery',
+      at: expYmd ? `${expYmd}T09:00:00+05:30` : (record.shipmentTracking.updatedAt || record.updatedAt),
+      detail: `${record.shipmentTracking.courierCompany} • AWB: ${record.shipmentTracking.awbNumber}`
+    });
+  }
   if (record.outForDeliveryAt) events.push({ label: 'Out for Delivery', at: record.outForDeliveryAt, detail: record.deliveryMode || '' });
   if (record.invoicedAt) events.push({ label: 'Billing Completed', at: record.invoicedAt, detail: '' });
   if (record.deliveredAt) events.push({ label: 'Delivered', at: record.deliveredAt, detail: '' });
-  if (record.shipmentTracking?.courierCompany && record.shipmentTracking?.awbNumber) {
-    events.push({
-      label: `Dispatched via ${record.shipmentTracking.courierCompany}`,
-      at: record.shipmentTracking.dispatchDate || record.shipmentTracking.updatedAt || record.outForDeliveryAt || record.updatedAt,
-      detail: `AWB: ${record.shipmentTracking.awbNumber}${record.shipmentTracking.consignmentId ? ` • Consignment: ${record.shipmentTracking.consignmentId}` : ''}`
-    });
-  }
   if (Array.isArray(record.deliveryNotes)) {
     record.deliveryNotes.forEach((dn) => {
       events.push({
@@ -2482,18 +2611,10 @@ async function getPendingPortalOrderAlertsAdmin(req, res, next) {
 async function listPortalOrdersAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureShipmentTrackingSchema(prisma).catch(() => {});
     const { status = 'ALL', paymentStatus = 'ALL', search = '' } = req.query;
 
     const where = {};
-    if (status && status !== 'ALL') {
-      if (status === 'ORDER_PLACED' || status === 'REQUESTED') {
-        where.status = { in: ['ORDER_PLACED', 'REQUESTED'] };
-      } else if (status === 'OUT_FOR_DELIVERY') {
-        where.status = { in: ['OUT_FOR_DELIVERY', 'DISPATCHED'] };
-      } else {
-        where.status = status;
-      }
-    }
     if (paymentStatus && paymentStatus !== 'ALL') {
       if (paymentStatus === 'PAID') {
         where.paymentStatus = { in: ['PAID', 'SUCCESS'] };
@@ -2502,7 +2623,7 @@ async function listPortalOrdersAdmin(req, res, next) {
       }
     }
 
-    const orders = await prisma.customerPortalOrder.findMany({
+    const ordersRaw = await prisma.customerPortalOrder.findMany({
       where,
       include: {
         customer: { select: { id: true, name: true, email: true, phone: true, gstin: true, address: true } },
@@ -2516,6 +2637,55 @@ async function listPortalOrdersAdmin(req, res, next) {
       orderBy: { createdAt: 'desc' }
     });
 
+    const erpIds = [];
+    const portalIds = [];
+    ordersRaw.forEach((o) => {
+      portalIds.push(o.id);
+      if (o.erpInvoiceId) erpIds.push(o.erpInvoiceId);
+      if (o.erpSalesOrderId) erpIds.push(o.erpSalesOrderId);
+      if (o.erpQuotationId) erpIds.push(o.erpQuotationId);
+    });
+    const trackingRows = await fetchTrackingByOrderIds(prisma, erpIds, portalIds).catch(() => []);
+    const trackingByOrderId = new Map();
+    const trackingByPortalId = new Map();
+    trackingRows.forEach((t) => {
+      if (t.orderId && !trackingByOrderId.has(t.orderId)) trackingByOrderId.set(t.orderId, t);
+      if (t.portalOrderId && !trackingByPortalId.has(t.portalOrderId)) trackingByPortalId.set(t.portalOrderId, t);
+    });
+
+    const enriched = ordersRaw.map((o) => {
+      const shipmentTracking =
+        trackingByPortalId.get(o.id) ||
+        (o.erpInvoiceId ? trackingByOrderId.get(o.erpInvoiceId) : null) ||
+        (o.erpSalesOrderId ? trackingByOrderId.get(o.erpSalesOrderId) : null) ||
+        (o.erpQuotationId ? trackingByOrderId.get(o.erpQuotationId) : null) ||
+        null;
+      const effectiveStatus = resolveEffectiveOrderStatus({
+        status: o.status,
+        shipmentTracking,
+        expectedDeliveryDate: o.expectedDeliveryDate
+      });
+      return {
+        ...o,
+        baseStatus: o.status,
+        status: effectiveStatus,
+        shipmentTracking,
+        paymentInvoice: buildPublicPaymentInvoiceMeta(o, { isAdmin: true })
+      };
+    });
+
+    const orders = status && status !== 'ALL'
+      ? enriched.filter((o) => {
+          if (status === 'ORDER_PLACED' || status === 'REQUESTED') {
+            return ['ORDER_PLACED', 'REQUESTED'].includes(o.status);
+          }
+          if (status === 'OUT_FOR_DELIVERY') {
+            return ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status);
+          }
+          return o.status === status;
+        })
+      : enriched;
+
     const term = String(search || '').trim();
     const filtered = term
       ? filterAndRankFuzzy(orders, term, (o) => [
@@ -2527,6 +2697,8 @@ async function listPortalOrdersAdmin(req, res, next) {
           o.vehicleNo,
           o.lrNo,
           o.allocatedLotNo,
+          o.shipmentTracking?.awbNumber,
+          o.shipmentTracking?.courierCompany
         ])
       : orders;
 
@@ -2546,9 +2718,10 @@ async function listPortalOrdersAdmin(req, res, next) {
         if (o.status === 'ORDER_RECEIVED') acc.orderReceivedCount += 1;
         if (o.status === 'WAITING_FOR_DISPATCH') acc.waitingDispatchCount += 1;
         if (o.status === 'ON_PRODUCTION') acc.onProductionCount += 1;
+        if (o.status === 'COURIER_SCHEDULED') acc.courierScheduledCount += 1;
         if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)) acc.outForDeliveryCount += 1;
         if (o.status === 'DELIVERED') acc.deliveredCount += 1;
-        if (PAYMENT_UNLOCKED_STATUSES.includes(o.status)) acc.salesOrderCount += 1;
+        if (PAYMENT_UNLOCKED_STATUSES.includes(o.status) || o.status === 'COURIER_SCHEDULED') acc.salesOrderCount += 1;
         if (['PAID', 'SUCCESS'].includes(o.paymentStatus)) acc.paidOrdersCount += 1;
         return acc;
       },
@@ -2563,6 +2736,7 @@ async function listPortalOrdersAdmin(req, res, next) {
         orderReceivedCount: 0,
         waitingDispatchCount: 0,
         onProductionCount: 0,
+        courierScheduledCount: 0,
         outForDeliveryCount: 0,
         deliveredCount: 0,
         salesOrderCount: 0,
@@ -2938,7 +3112,14 @@ async function convertToSalesOrderAdmin(req, res, next) {
       metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, erpSalesOrderId: updated.erpSalesOrderId, status: updated.status },
     });
 
-    res.status(201).json(updated);
+    const finalUpdated = isPaidPaymentStatus(updated.paymentStatus)
+      ? (await generateAndAttachPaymentInvoice(updated, null, [updated.erpSalesOrderId])) || updated
+      : updated;
+
+    res.status(201).json({
+      ...finalUpdated,
+      paymentInvoice: buildPublicPaymentInvoiceMeta(finalUpdated, { isAdmin: true })
+    });
   } catch (err) {
     next(err);
   }
@@ -3104,7 +3285,14 @@ async function updateManualPaymentAdmin(req, res, next) {
       metadata: { orderNo: updated.orderNumber, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
     });
 
-    res.json(updated);
+    const finalUpdated = isPaid
+      ? (await generateAndAttachPaymentInvoice(updated, null, [updated.erpSalesOrderId, updated.erpInvoiceId])) || updated
+      : updated;
+
+    res.json({
+      ...finalUpdated,
+      paymentInvoice: buildPublicPaymentInvoiceMeta(finalUpdated, { isAdmin: true })
+    });
   } catch (err) {
     next(err);
   }
@@ -3133,6 +3321,7 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
       'WAITING_FOR_DISPATCH',
       'ON_PRODUCTION',
       'SALES_ORDER_RAISED',
+      'COURIER_SCHEDULED',
       'OUT_FOR_DELIVERY',
       'DISPATCHED',
       'DELIVERED',
@@ -3147,7 +3336,7 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
 
     const now = new Date();
     const data = { status };
-    if (['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION'].includes(status) && !portalOrder.orderReceivedAt) {
+    if (['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'COURIER_SCHEDULED'].includes(status) && !portalOrder.orderReceivedAt) {
       data.orderReceivedAt = now;
     }
     if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
@@ -3329,7 +3518,14 @@ async function raiseInvoiceAdmin(req, res, next) {
       metadata: { orderNo: updated.orderNo, erpInvoiceId: updated.erpInvoiceId },
     });
 
-    res.status(201).json(updated);
+    const finalUpdated = isPaid
+      ? (await generateAndAttachPaymentInvoice(updated, null, [updated.erpSalesOrderId, updated.erpInvoiceId])) || updated
+      : updated;
+
+    res.status(201).json({
+      ...finalUpdated,
+      paymentInvoice: buildPublicPaymentInvoiceMeta(finalUpdated, { isAdmin: true })
+    });
   } catch (err) {
     next(err);
   }
@@ -3381,8 +3577,25 @@ async function getPortalOrderAdmin(req, res, next) {
         }).catch(() => null)
       : null;
 
+    await ensureShipmentTrackingSchema(prisma).catch(() => {});
+    const trackingRows = await fetchTrackingByOrderIds(
+      prisma,
+      [order.erpInvoiceId, order.erpSalesOrderId, order.erpQuotationId].filter(Boolean),
+      [id]
+    ).catch(() => []);
+    const shipmentTracking = trackingRows[0] || null;
+    const effectiveStatus = resolveEffectiveOrderStatus({
+      status: order.status,
+      shipmentTracking,
+      expectedDeliveryDate: order.expectedDeliveryDate
+    });
+
     res.json({
       ...order,
+      baseStatus: order.status,
+      status: effectiveStatus,
+      shipmentTracking,
+      paymentInvoice: buildPublicPaymentInvoiceMeta(order, { isAdmin: true }),
       paymentLocked: Boolean(order.paymentLocked || isPaidPaymentStatus(order.paymentStatus)),
       latestPayment
     });
@@ -3580,7 +3793,73 @@ async function syncFromSalesOrderAdmin(req, res, next) {
       metadata: { orderNumber: updated.orderNumber, orderNo: updated.orderNumber, erpOrderId, status: updated.status },
     });
 
-    res.json(updated);
+    const finalUpdated = isPaidPaymentStatus(updated.paymentStatus)
+      ? (await generateAndAttachPaymentInvoice(updated, null, [erpOrderId, updated.erpSalesOrderId, updated.erpInvoiceId])) || updated
+      : updated;
+
+    res.json({
+      ...finalUpdated,
+      paymentInvoice: buildPublicPaymentInvoiceMeta(finalUpdated, { isAdmin: true })
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Streams the archived locked Payment Invoice PDF for a PAID portal order.
+ * Lazily generates & archives the PDF on first download if missing.
+ */
+async function streamPaymentInvoicePdf(req, res, order) {
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+  if (!isPaidPaymentStatus(order.paymentStatus) && !order.paymentLocked) {
+    return res.status(409).json({
+      error: 'Payment Invoice PDF is only available after the order is verified PAID.',
+      code: 'PAYMENT_NOT_PAID'
+    });
+  }
+  const enriched = await generateAndAttachPaymentInvoice(order);
+  const invMeta = enriched?.paymentMeta?.paymentInvoice;
+  if (!invMeta?.url) {
+    return res.status(500).json({ error: 'Unable to generate Payment Invoice PDF right now.' });
+  }
+  const safeAbs = resolveSafePaymentInvoicePath(invMeta.url);
+  if (!safeAbs || !require('fs').existsSync(safeAbs)) {
+    return res.status(404).json({ error: 'Archived Payment Invoice PDF not found on disk.' });
+  }
+  const safeDownloadName = String(invMeta.filename || `${order.orderNumber}-payment-invoice.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  return res.sendFile(safeAbs);
+}
+
+async function downloadMyPaymentInvoicePdf(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const { id } = req.params;
+    const order = await prisma.customerPortalOrder.findFirst({
+      where: { id, customerId: req.customerPortal.customerId },
+      include: { items: true, customer: true }
+    });
+    return await streamPaymentInvoicePdf(req, res, order);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function downloadPaymentInvoicePdfAdmin(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const { id } = req.params;
+    const order = await prisma.customerPortalOrder.findUnique({
+      where: { id },
+      include: { items: true, customer: true }
+    });
+    return await streamPaymentInvoicePdf(req, res, order);
   } catch (err) {
     next(err);
   }
@@ -3600,6 +3879,7 @@ module.exports = {
   respondToQuotation,
   initiatePortalPayment,
   verifyPortalPayment,
+  downloadMyPaymentInvoicePdf,
   getPaymentConfig,
   listMyPortalPayments,
   handleCashfreeWebhook,
@@ -3612,6 +3892,7 @@ module.exports = {
   listPortalOrdersAdmin,
   getPortalOrderAdmin,
   getPortalOrderPaymentsAdmin,
+  downloadPaymentInvoicePdfAdmin,
   syncFromSalesOrderAdmin,
   sendQuotationAdmin,
   convertToSalesOrderAdmin,

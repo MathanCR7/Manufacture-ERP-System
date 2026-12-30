@@ -27,6 +27,12 @@ const { assignCustomerOrderNumbers } = require('../../utils/customerOrderIdHelpe
 const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
 const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
 const { isPaidPaymentStatus, assertPaymentStatusNotDowngraded } = require('../customer-portal/paymentLock.helper');
+const { resolveEffectiveOrderStatus, extractYmdIST } = require('../customer-portal/trackingStage.helper');
+const {
+  ensurePaymentInvoicePdf,
+  buildPaymentInvoiceAttachmentObject,
+  attachPaymentInvoiceToErpOrders
+} = require('../customer-portal/paymentInvoicePdf.service');
 
 const uploadAttachment = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
@@ -1393,8 +1399,11 @@ router.put(
         }
       }).catch(() => {});
 
-      // Sync to linked CustomerPortalOrder (if any) without exposing internal INV/SO numbers
+      // Sync to linked CustomerPortalOrder (if any) without exposing internal INV/SO numbers.
+      // When expectedDeliveryDate is in the future (IST), set intermediate COURIER_SCHEDULED stage
+      // ("Courier Assigned • Scheduled for Delivery") instead of prematurely marking OUT_FOR_DELIVERY.
       let portalUpdated = false;
+      let portalNextStatus = null;
       if (linkedPortal) {
         const portalData = {
           transporterName: validation.data.courierCompany,
@@ -1404,12 +1413,21 @@ router.put(
           const parsedExp = new Date(`${validation.data.expectedDeliveryDate}T00:00:00.000Z`);
           if (!Number.isNaN(parsedExp.getTime())) portalData.expectedDeliveryDate = parsedExp;
         }
-        const canTransitionOut =
-          req.body?.markOutForDelivery !== false &&
+        const canTransition =
           !['DELIVERED', 'INVOICED', 'CANCELLED', 'QUOTATION_REJECTED'].includes(linkedPortal.status);
-        if (canTransitionOut) {
-          portalData.status = 'OUT_FOR_DELIVERY';
-          portalData.outForDeliveryAt = linkedPortal.outForDeliveryAt || new Date();
+        if (canTransition) {
+          const resolvedStage = resolveEffectiveOrderStatus({
+            status: linkedPortal.status,
+            shipmentTracking: saved,
+            expectedDeliveryDate: validation.data.expectedDeliveryDate || linkedPortal.expectedDeliveryDate
+          });
+          if (resolvedStage === 'OUT_FOR_DELIVERY' && req.body?.markOutForDelivery !== false) {
+            portalData.status = 'OUT_FOR_DELIVERY';
+            portalData.outForDeliveryAt = linkedPortal.outForDeliveryAt || new Date();
+          } else {
+            portalData.status = 'COURIER_SCHEDULED';
+          }
+          portalNextStatus = portalData.status;
         }
         await prisma.customerPortalOrder.update({
           where: { id: linkedPortal.id },
@@ -1418,12 +1436,26 @@ router.put(
         portalUpdated = true;
       }
 
-      emitModuleEvent('SALES', { action: 'SHIPMENT_TRACKING_UPDATED', orderId: id, awbNumber: validation.data.awbNumber });
-      if (portalUpdated) {
-        emitModuleEvent('CUSTOMER_PORTAL', { action: 'TRACKING_UPDATED', portalOrderId: linkedPortal.id });
-      }
+      const expLabel = extractYmdIST(validation.data.expectedDeliveryDate);
+      await emitModuleEvent({
+        req,
+        action: 'SHIPMENT_TRACKING_UPDATED',
+        tableName: 'customer_orders',
+        recordId: id,
+        newValue: {
+          courierCompany: validation.data.courierCompany,
+          awbNumber: validation.data.awbNumber,
+          expectedDeliveryDate: expLabel,
+          portalNextStatus
+        },
+        notificationType: 'CUSTOMER_PORTAL_STATUS_UPDATED',
+        referenceType: 'SALES_ORDER',
+        referenceId: id,
+        message: `Courier details updated for ${order.docNo || order.referenceNo}: ${validation.data.courierCompany} • AWB ${validation.data.awbNumber}${expLabel ? ` • Expected ${expLabel}` : ''}${portalNextStatus === 'COURIER_SCHEDULED' ? ' (Scheduled for Delivery)' : portalNextStatus === 'OUT_FOR_DELIVERY' ? ' (Out for Delivery)' : ''}.`,
+        metadata: { orderId: id, awbNumber: validation.data.awbNumber, portalOrderId: linkedPortal?.id || null, status: portalNextStatus }
+      }).catch(() => {});
 
-      res.json({ ok: true, shipmentTracking: saved, portalUpdated });
+      res.json({ ok: true, shipmentTracking: saved, portalUpdated, portalStatus: portalNextStatus });
     } catch (error) {
       next(error);
     }
@@ -2818,6 +2850,26 @@ router.post('/:id/convert-to-invoice', authenticateToken, roleMiddleware(['MAIN_
       defaultStatus: 'Delivered'
     });
 
+    // Attach locked Payment Invoice PDF if linked to a PAID Customer Portal order
+    try {
+      const linkedPortal = await prisma.customerPortalOrder.findFirst({
+        where: { OR: [{ erpSalesOrderId: sourceOrderId }, { erpQuotationId: sourceOrderId }] },
+        include: { items: true, customer: true }
+      });
+      if (linkedPortal && isPaidPaymentStatus(linkedPortal.paymentStatus)) {
+        const pdfMeta = await ensurePaymentInvoicePdf({
+          db: prisma,
+          order: linkedPortal,
+          isSandbox: String(process.env.CASHFREE_ENV || 'SANDBOX').toUpperCase() === 'SANDBOX'
+        });
+        await attachPaymentInvoiceToErpOrders(
+          prisma,
+          [sourceOrderId, newInvoice.id],
+          buildPaymentInvoiceAttachmentObject(pdfMeta, linkedPortal.orderNumber)
+        );
+      }
+    } catch (_) {}
+
     await emitActivityNotification({
       type: 'SALES_ORDER_CONVERTED',
       req,
@@ -2973,6 +3025,26 @@ router.post('/:id/convert-to-order', authenticateToken, roleMiddleware(['MAIN_MA
     }
 
     const { quotation, newOrder } = result;
+
+    // Attach locked Payment Invoice PDF if linked to a PAID Customer Portal order
+    try {
+      const linkedPortal = await prisma.customerPortalOrder.findFirst({
+        where: { OR: [{ erpQuotationId: quotation.id }, { erpSalesOrderId: quotation.id }] },
+        include: { items: true, customer: true }
+      });
+      if (linkedPortal && isPaidPaymentStatus(linkedPortal.paymentStatus)) {
+        const pdfMeta = await ensurePaymentInvoicePdf({
+          db: prisma,
+          order: linkedPortal,
+          isSandbox: String(process.env.CASHFREE_ENV || 'SANDBOX').toUpperCase() === 'SANDBOX'
+        });
+        await attachPaymentInvoiceToErpOrders(
+          prisma,
+          [newOrder.id],
+          buildPaymentInvoiceAttachmentObject(pdfMeta, linkedPortal.orderNumber)
+        );
+      }
+    } catch (_) {}
 
     await emitModuleEvent({
       req,

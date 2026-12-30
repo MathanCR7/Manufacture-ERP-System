@@ -2693,6 +2693,14 @@ export default function SalesOrderPage() {
   // Handle Removing Attachment (Permanently removes from server @[UPLOADS_DIR] and State)
   const handleRemoveAttachment = async (att) => {
     if (!att) return;
+    if (att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE') {
+      Swal.fire({
+        icon: 'info',
+        title: 'Locked Payment Invoice',
+        text: 'This verified Payment Invoice PDF is permanently locked to the Sales Order / Invoice for audit integrity and cannot be removed or overwritten.'
+      });
+      return;
+    }
 
     const result = await Swal.fire({
       title: 'Remove Attachment?',
@@ -2885,7 +2893,7 @@ export default function SalesOrderPage() {
       // Clean remarks & parse attachments, payment details, and terms from internalNote
       let loadedAttachments = [];
       if (ord.internalNote && ord.internalNote.includes('[[ATTACHMENT:')) {
-        const match = ord.internalNote.match(/\[\[ATTACHMENT:(.*?)\]\]/);
+        const match = ord.internalNote.match(/\[\[ATTACHMENT:(\[[\s\S]*?\])\]\]/);
         if (match && match[1]) {
           try {
             const parsed = JSON.parse(match[1]);
@@ -8745,31 +8753,42 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <div className="text-[10px] text-slate-400">
                             {att.fileSize} • {att.uploadedAt}
                           </div>
-                          <span className="inline-block mt-1 px-1.5 py-0.2 rounded-xs text-[9.5px] font-bold bg-emerald-100 text-emerald-800">
-                            Saved in UPLOADS_DIR
+                          <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.2 rounded-xs text-[9.5px] font-bold ${
+                            att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {(att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE') && <Lock className="w-2.5 h-2.5" />}
+                            {att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE'
+                              ? 'LOCKED • PAYMENT INVOICE'
+                              : 'Saved in UPLOADS_DIR'}
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => handleTriggerUpdate(att.id, 'camera')}
-                          className="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
-                          title="Retake camera photo to update and replace this attachment"
-                        >
-                          <Camera className="w-3 h-3 text-amber-700" />
-                          <span>Update Photo</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleTriggerUpdate(att.id, 'gallery')}
-                          className="px-2 py-0.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
-                          title="Replace with an image or PDF from device gallery"
-                        >
-                          <ImageIcon className="w-3 h-3 text-slate-600" />
-                          <span>Update Gallery</span>
-                        </button>
+                        {!(att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE') && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleTriggerUpdate(att.id, 'camera')}
+                              className="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                              title="Retake camera photo to update and replace this attachment"
+                            >
+                              <Camera className="w-3 h-3 text-amber-700" />
+                              <span>Update Photo</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTriggerUpdate(att.id, 'gallery')}
+                              className="px-2 py-0.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                              title="Replace with an image or PDF from device gallery"
+                            >
+                              <ImageIcon className="w-3 h-3 text-slate-600" />
+                              <span>Update Gallery</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -8796,15 +8815,17 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <Download className="w-3 h-3" />
                           <span>Save</span>
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAttachment(att)}
-                          className="px-2 py-0.5 bg-red-100 hover:bg-red-200 text-red-700 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
-                          title="Permanently remove file from server uploads"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Remove</span>
-                        </button>
+                        {!(att.locked || att.source === 'CASHFREE_PAYMENT_INVOICE') && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAttachment(att)}
+                            className="px-2 py-0.5 bg-red-100 hover:bg-red-200 text-red-700 rounded-xs text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                            title="Permanently remove file from server uploads"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Remove</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

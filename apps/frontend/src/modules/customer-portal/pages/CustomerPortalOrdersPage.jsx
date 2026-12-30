@@ -24,7 +24,9 @@ import {
   ExternalLink,
   MapPin,
   Phone,
-  Globe
+  Globe,
+  CalendarClock,
+  Download
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OrderLifecycleTimeline from '../components/OrderLifecycleTimeline';
@@ -58,6 +60,15 @@ function getCardAccent(status) {
       miniBar: 'bg-emerald-500',
       icon: ShieldCheck,
       iconTone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300'
+    };
+  }
+  if (status === 'COURIER_SCHEDULED') {
+    return {
+      border: 'border-l-cyan-500',
+      topBar: 'from-cyan-500 to-sky-400',
+      miniBar: 'bg-cyan-500',
+      icon: CalendarClock,
+      iconTone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300'
     };
   }
   if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
@@ -100,6 +111,9 @@ function getStatusPillTone(status) {
   if (['DELIVERED', 'INVOICED'].includes(status)) {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
   }
+  if (status === 'COURIER_SCHEDULED') {
+    return 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800';
+  }
   if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) {
     return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800';
   }
@@ -127,6 +141,9 @@ function getWaitingMessage(status) {
   }
   if (status === 'ON_PRODUCTION') {
     return 'Currently in production at our facility.';
+  }
+  if (status === 'COURIER_SCHEDULED') {
+    return 'Courier assigned! Package is scheduled and will switch to Out for Delivery on the expected delivery date.';
   }
   if (status === 'OUT_FOR_DELIVERY' || status === 'DISPATCHED') {
     return 'Dispatched & out for delivery!';
@@ -165,9 +182,9 @@ function formatDeliveryDate(dateValue) {
 function MiniProgressDots({ status, miniBarClass }) {
   const rank = getOrderStageRank(status);
   return (
-    <div className="flex items-center gap-1.5" aria-label={`Progress step ${rank} of 5`}>
+    <div className="flex items-center gap-1.5" aria-label={`Progress step ${rank} of 6`}>
       <div className="flex items-center gap-1 flex-1">
-        {[1, 2, 3, 4, 5].map((step) => (
+        {[1, 2, 3, 4, 5, 6].map((step) => (
           <span
             key={step}
             className={`h-1.5 flex-1 rounded-full transition-colors ${
@@ -177,7 +194,7 @@ function MiniProgressDots({ status, miniBarClass }) {
         ))}
       </div>
       <span className="text-[9.5px] font-mono font-bold text-slate-400 shrink-0">
-        {rank}/5
+        {rank}/6
       </span>
     </div>
   );
@@ -195,7 +212,8 @@ function OrderAccordionCard({
   onToggleExpand,
   onToggleHistory,
   onCopy,
-  onPay
+  onPay,
+  onDownloadInvoice
 }) {
   const st = ORDER_STATUS_META[order.status] || {
     label: order.status,
@@ -833,7 +851,18 @@ function OrderAccordionCard({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {paid && order.source !== 'ERP' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onDownloadInvoice && onDownloadInvoice(order)}
+                      className="h-8 px-3 text-[11px] rounded-lg border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 mr-1" /> Payment Invoice (PDF)
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -875,6 +904,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
     setHighlightedOrderId,
     cfProcessing,
     openCashfreeCheckout,
+    downloadPaymentInvoicePdf,
     navigateToView
   } = useCustomerPortal();
 
@@ -915,6 +945,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       PLACED: 0,
       ON_PRODUCTION: 0,
       WAITING: 0,
+      COURIER_SCHEDULED: 0,
       OUT_FOR_DELIVERY: 0,
       DELIVERED: 0
     };
@@ -924,7 +955,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       else if (s === 'ON_PRODUCTION') counts.ON_PRODUCTION += 1;
       else if (['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'SALES_ORDER_RAISED'].includes(s)) {
         counts.WAITING += 1;
-      } else if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) counts.OUT_FOR_DELIVERY += 1;
+      } else if (s === 'COURIER_SCHEDULED') counts.COURIER_SCHEDULED += 1;
+      else if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) counts.OUT_FOR_DELIVERY += 1;
       else if (['DELIVERED', 'INVOICED'].includes(s)) counts.DELIVERED += 1;
     });
     return counts;
@@ -945,6 +977,9 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       return myOrders.filter((o) =>
         ['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'SALES_ORDER_RAISED'].includes(o.status)
       );
+    }
+    if (statusFilter === 'COURIER_SCHEDULED') {
+      return myOrders.filter((o) => o.status === 'COURIER_SCHEDULED');
     }
     if (statusFilter === 'OUT_FOR_DELIVERY') {
       return myOrders.filter((o) => ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status));
@@ -1125,6 +1160,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               { id: 'PLACED', label: 'Order Placed', count: statusFilterCounts.PLACED },
               { id: 'ON_PRODUCTION', label: 'On Production', count: statusFilterCounts.ON_PRODUCTION },
               { id: 'WAITING', label: 'Waiting Dispatch', count: statusFilterCounts.WAITING },
+              { id: 'COURIER_SCHEDULED', label: 'Courier Assigned', count: statusFilterCounts.COURIER_SCHEDULED },
               { id: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', count: statusFilterCounts.OUT_FOR_DELIVERY },
               { id: 'DELIVERED', label: 'Delivered', count: statusFilterCounts.DELIVERED }
             ].map((tab) => {
@@ -1260,6 +1296,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               onToggleHistory={() => toggleHistory(order.id)}
               onCopy={handleCopy}
               onPay={openCashfreeCheckout}
+              onDownloadInvoice={downloadPaymentInvoicePdf}
             />
           ))}
         </div>

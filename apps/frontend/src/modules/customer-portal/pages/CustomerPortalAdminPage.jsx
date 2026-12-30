@@ -6,7 +6,7 @@ import {
   ShoppingBag, Users, Plus, Search, Copy, Check, RefreshCw, Send,
   CheckCircle2, Truck, CreditCard, Key, Link as LinkIcon,
   AlertTriangle, ExternalLink, Eye,
-  X, UserPlus, Receipt, Lock
+  X, UserPlus, Receipt, Lock, Download
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +37,7 @@ const STATUS_BADGE = {
   WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
   ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' },
   SALES_ORDER_RAISED: { label: 'Sales Order Raised', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' },
+  COURIER_SCHEDULED: { label: 'Courier Assigned', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
   OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
   DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
   DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800' },
@@ -237,6 +238,35 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     navigator.clipboard.writeText(text);
     setCopiedId(key);
     setTimeout(() => setCopiedId(''), 1800);
+  };
+
+  const downloadPaymentInvoicePdf = async (order) => {
+    if (!order?.id) return;
+    try {
+      const res = await api.get(`/customer-portal/admin/orders/${order.id}/payment-invoice/pdf`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = order.paymentInvoice?.filename || `${order.orderNumber}-payment-invoice.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err) {
+      let msg = err.response?.data?.error || err.message || 'Unable to download Payment Invoice PDF.';
+      if (err.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await err.response.data.text());
+          if (parsed?.error) msg = parsed.error;
+        } catch {
+          // ignore
+        }
+      }
+      Swal.fire({ icon: 'error', title: 'Download Failed', text: msg });
+    }
   };
 
   const openDeliveryModal = (order, defaultStatus = 'OUT_FOR_DELIVERY') => {
@@ -464,6 +494,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <option value="ORDER_RECEIVED">Order Received</option>
                 <option value="WAITING_FOR_DISPATCH">Waiting for Dispatch (In Stock)</option>
                 <option value="ON_PRODUCTION">Order is on Production</option>
+                <option value="COURIER_SCHEDULED">Courier Assigned (Scheduled)</option>
                 <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
                 <option value="DELIVERED">Marked as Delivered</option>
                 <option value="INVOICED">Invoiced</option>
@@ -590,6 +621,17 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                         <Button size="sm" variant="outline" onClick={() => openManualPaymentModal(order)} className="h-7 px-2 text-[10.5px]">
                           <CreditCard className="w-3 h-3 mr-1" /> Payment
                         </Button>
+                        {['PAID', 'SUCCESS'].includes(order.paymentStatus) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => downloadPaymentInvoicePdf(order)}
+                            className="h-7 px-2 text-[10.5px] border-emerald-300 text-emerald-700 font-bold"
+                            title="Download archived locked Payment Invoice PDF"
+                          >
+                            <Download className="w-3 h-3 mr-1" /> Pay PDF
+                          </Button>
+                        )}
                         {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
                           <Button
                             size="sm"
@@ -705,6 +747,17 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                               <Button size="sm" variant="outline" onClick={() => setViewingOrder(order)} className="h-6.5 px-1.5 text-[10px]">
                                 <Eye className="w-3 h-3" />
                               </Button>
+                              {isPaid && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => downloadPaymentInvoicePdf(order)}
+                                  className="h-6.5 px-1.5 text-[10px] border-emerald-300 text-emerald-700 dark:text-emerald-300"
+                                  title="Download archived locked Payment Invoice PDF"
+                                >
+                                  <Download className="w-3 h-3" />
+                                </Button>
+                              )}
 
                               {['ORDER_PLACED', 'REQUESTED'].includes(order.status) && (
                                 isQuoteReq ? (
@@ -1063,7 +1116,17 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                   )}
                 </div>
               </div>
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-end gap-2 shrink-0">
+                {isLockedPaid && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadPaymentInvoicePdf(paymentOrder)}
+                    className="border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 font-bold"
+                  >
+                    <Download className="w-3.5 h-3.5 mr-1" /> Download Payment Invoice PDF
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setPaymentOrder(null)}>
                   {isLockedPaid ? 'Close' : 'Cancel'}
                 </Button>
@@ -1285,6 +1348,21 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] space-y-1">
                   {viewingOrder.customerNote && <div><strong>Customer Note:</strong> {viewingOrder.customerNote}</div>}
                   {viewingOrder.adminQuotationNote && <div><strong>Quotation Note:</strong> {viewingOrder.adminQuotationNote}</div>}
+                </div>
+              )}
+              {['PAID', 'SUCCESS'].includes(viewingOrder.paymentStatus) && (
+                <div className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-200">
+                    <Lock className="w-3.5 h-3.5" /> Locked Payment Invoice Archived
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => downloadPaymentInvoicePdf(viewingOrder)}
+                    className="h-7 px-2.5 border-emerald-300 text-emerald-700 font-bold text-[10.5px]"
+                  >
+                    <Download className="w-3 h-3 mr-1" /> Download Payment Invoice PDF
+                  </Button>
                 </div>
               )}
             </div>

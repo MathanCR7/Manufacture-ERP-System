@@ -13,7 +13,8 @@ import {
   Check,
   Lock,
   Loader2,
-  Info
+  Info,
+  Download
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import CustomerPortalBillingBreakdown from './CustomerPortalBillingBreakdown';
@@ -50,7 +51,8 @@ export default function CustomerPortalModals() {
     setPaymentReceiptModal,
     deliveryAddress,
     cfProcessing,
-    confirmCashfreePayment
+    confirmCashfreePayment,
+    downloadPaymentInvoicePdf
   } = useCustomerPortal();
 
   const [copiedField, setCopiedField] = useState('');
@@ -544,7 +546,17 @@ export default function CustomerPortalModals() {
                   {paymentReceiptModal.message}
                 </p>
               </div>
-              <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+                {paymentReceiptModal.locked && paymentReceiptModal.orderId && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => downloadPaymentInvoicePdf(paymentReceiptModal.orderId, paymentReceiptModal.orderNumber)}
+                    className="h-8 px-3 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold text-xs cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 mr-1" /> Download Payment Invoice (PDF)
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   onClick={() => setPaymentReceiptModal(null)}

@@ -532,12 +532,13 @@ export default function CustomerPortalProvider({ children }) {
           setPaymentReceiptModal({
             tone: 'paid',
             title: 'Payment Verified & Confirmed (PAID)',
+            orderId: res.data?.order?.id || portalOrderId,
             orderNumber: res.data?.order?.orderNumber || orderNumber,
             amount: res.data?.order?.grandTotal,
             reference: res.data?.bankReference || res.data?.cfPaymentId || cashfreeOrderId,
             methodSummary: res.data?.methodSummary || 'Cashfree Online Payment',
             locked: true,
-            message: 'Your payment is verified by the server and permanently marked PAID across orders & invoices.'
+            message: 'Your payment is verified by the server and permanently marked PAID across orders & invoices. Download your locked Payment Invoice PDF below.'
           });
           return true;
         }
@@ -711,6 +712,40 @@ export default function CustomerPortalProvider({ children }) {
     },
     [launchCashfreeSession]
   );
+
+  const downloadPaymentInvoicePdf = useCallback(async (orderOrId, fallbackOrderNumber = 'ORDER') => {
+    const orderId = typeof orderOrId === 'string' ? orderOrId : orderOrId?.id;
+    const orderNo = typeof orderOrId === 'string' ? fallbackOrderNumber : (orderOrId?.orderNumber || fallbackOrderNumber);
+    const filename = (typeof orderOrId === 'object' && orderOrId?.paymentInvoice?.filename)
+      ? orderOrId.paymentInvoice.filename
+      : `${orderNo}-payment-invoice.pdf`;
+    if (!orderId) return;
+    try {
+      const res = await customerApi.get(`/customer-portal/orders/${orderId}/payment-invoice/pdf`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err) {
+      let msg = err.response?.data?.error || err.message || 'Unable to download Payment Invoice PDF.';
+      if (err.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await err.response.data.text());
+          if (parsed?.error) msg = parsed.error;
+        } catch {
+          // keep fallback msg
+        }
+      }
+      Swal.fire({ icon: 'error', title: 'Download Failed', text: msg });
+    }
+  }, []);
 
   const confirmCashfreePayment = useCallback(async () => {
     if (!cashfreeModal?.order || !cashfreeModal?.session) return;
@@ -1092,6 +1127,7 @@ export default function CustomerPortalProvider({ children }) {
     cfProcessing,
     openCashfreeCheckout,
     confirmCashfreePayment,
+    downloadPaymentInvoicePdf,
     // Navigation helpers
     navigateToView,
     handleSelectOrder,

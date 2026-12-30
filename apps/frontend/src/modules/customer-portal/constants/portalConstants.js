@@ -116,6 +116,7 @@ export const PAYMENT_UNLOCKED_STATUSES = [
   'WAITING_FOR_DISPATCH',
   'ON_PRODUCTION',
   'SALES_ORDER_RAISED',
+  'COURIER_SCHEDULED',
   'OUT_FOR_DELIVERY',
   'DISPATCHED',
   'DELIVERED',
@@ -129,6 +130,7 @@ export const ACTIVE_TRACK_STATUSES = [
   'WAITING_FOR_DISPATCH',
   'ON_PRODUCTION',
   'SALES_ORDER_RAISED',
+  'COURIER_SCHEDULED',
   'OUT_FOR_DELIVERY',
   'DISPATCHED'
 ];
@@ -226,6 +228,12 @@ export const ORDER_STATUS_META = {
     cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800',
     pillCls: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300'
   },
+  COURIER_SCHEDULED: {
+    label: 'Courier Assigned • Scheduled for Delivery',
+    shortLabel: 'Courier assigned',
+    cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800',
+    pillCls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/70 dark:text-cyan-300'
+  },
   OUT_FOR_DELIVERY: {
     label: 'Out for Delivery',
     shortLabel: 'Out for delivery',
@@ -259,8 +267,9 @@ export const ORDER_STATUS_META = {
 };
 
 export function getOrderStageRank(status) {
-  if (['DELIVERED', 'INVOICED'].includes(status)) return 5;
-  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) return 4;
+  if (['DELIVERED', 'INVOICED'].includes(status)) return 6;
+  if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(status)) return 5;
+  if (status === 'COURIER_SCHEDULED') return 4;
   if (['WAITING_FOR_DISPATCH', 'ON_PRODUCTION'].includes(status)) return 3;
   if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(status)) return 2;
   return 1;

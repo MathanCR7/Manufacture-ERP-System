@@ -30,6 +30,7 @@ router.get('/orders', customerPortalAuth, controller.listMyPortalOrders);
 router.post('/orders/:id/respond-quotation', customerPortalAuth, controller.respondToQuotation);
 router.post('/orders/:id/payment/initiate', customerPortalAuth, controller.initiatePortalPayment);
 router.post('/orders/:id/payment/verify', customerPortalAuth, controller.verifyPortalPayment);
+router.get('/orders/:id/payment-invoice/pdf', customerPortalAuth, controller.downloadMyPaymentInvoicePdf);
 
 // ── ERP Admin Management Routes (Separate Sidebar Module) ──────────────────
 router.get('/admin/accounts', authMiddleware, roleMiddleware(erpAdminRoles), controller.listPortalAccountsAdmin);
@@ -40,6 +41,7 @@ router.get('/admin/pending-alerts', authMiddleware, roleMiddleware(erpAdminRoles
 router.get('/admin/orders', authMiddleware, roleMiddleware(erpAdminRoles), controller.listPortalOrdersAdmin);
 router.get('/admin/orders/:id', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPortalOrderAdmin);
 router.get('/admin/orders/:id/payments', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPortalOrderPaymentsAdmin);
+router.get('/admin/orders/:id/payment-invoice/pdf', authMiddleware, roleMiddleware(erpAdminRoles), controller.downloadPaymentInvoicePdfAdmin);
 router.post('/admin/orders/:id/sync-from-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), controller.syncFromSalesOrderAdmin);
 router.post('/admin/orders/:id/send-quotation', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.sendQuotationAdmin);
 router.post('/admin/orders/:id/convert-to-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.convertToSalesOrderAdmin);

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Lock, ShieldCheck, CreditCard, Banknote, Building2, Clock, CheckCircle2 } from 'lucide-react';
+import { Lock, ShieldCheck, CreditCard, Banknote, Building2, Clock, CheckCircle2, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fmtINR, isOrderPaid, canPayOrder } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
@@ -33,6 +33,7 @@ export default function CustomerPortalPaymentsPage() {
     myPayments = [],
     paymentConfig,
     openCashfreeCheckout,
+    downloadPaymentInvoicePdf,
     handleSelectOrder
   } = useCustomerPortal();
 
@@ -148,23 +149,36 @@ export default function CustomerPortalPaymentsPage() {
                       {fmtINR(ord.grandTotal)}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      {canPay ? (
-                        <Button
-                          size="sm"
-                          onClick={() => openCashfreeCheckout(ord)}
-                          className="h-7 px-3 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                        >
-                          Pay Now
-                        </Button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectOrder(ord)}
-                          className="text-[11px] font-bold text-[#2F588C] dark:text-sky-400 hover:underline cursor-pointer"
-                        >
-                          View
-                        </button>
-                      )}
+                      <div className="inline-flex items-center gap-1.5 justify-end">
+                        {paid && ord.source !== 'ERP' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => downloadPaymentInvoicePdf(ord)}
+                            className="h-7 px-2.5 text-[10px] border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 font-bold cursor-pointer"
+                            title="Download locked Payment Invoice PDF"
+                          >
+                            <Download className="w-3 h-3 mr-1" /> Invoice PDF
+                          </Button>
+                        )}
+                        {canPay ? (
+                          <Button
+                            size="sm"
+                            onClick={() => openCashfreeCheckout(ord)}
+                            className="h-7 px-3 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            Pay Now
+                          </Button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectOrder(ord)}
+                            className="text-[11px] font-bold text-[#2F588C] dark:text-sky-400 hover:underline cursor-pointer"
+                          >
+                            View
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -203,23 +217,35 @@ export default function CustomerPortalPaymentsPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
                   <span>{new Date(ord.createdAt).toLocaleDateString('en-IN')}{ord.paymentReference ? ` • ${ord.paymentReference}` : ''}</span>
-                  {canPay ? (
-                    <Button
-                      size="sm"
-                      onClick={() => openCashfreeCheckout(ord)}
-                      className="h-7 px-3 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                    >
-                      Pay Now
-                    </Button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectOrder(ord)}
-                      className="text-[11px] font-bold text-[#2F588C] dark:text-sky-400"
-                    >
-                      View
-                    </button>
-                  )}
+                  <div className="inline-flex items-center gap-1.5">
+                    {paid && ord.source !== 'ERP' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => downloadPaymentInvoicePdf(ord)}
+                        className="h-7 px-2.5 text-[10px] border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 font-bold"
+                      >
+                        <Download className="w-3 h-3 mr-1" /> PDF
+                      </Button>
+                    )}
+                    {canPay ? (
+                      <Button
+                        size="sm"
+                        onClick={() => openCashfreeCheckout(ord)}
+                        className="h-7 px-3 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                      >
+                        Pay Now
+                      </Button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectOrder(ord)}
+                        className="text-[11px] font-bold text-[#2F588C] dark:text-sky-400"
+                      >
+                        View
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
