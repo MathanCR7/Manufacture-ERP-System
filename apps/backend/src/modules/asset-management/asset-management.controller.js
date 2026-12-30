@@ -378,7 +378,8 @@ class AssetManagementController {
   }
   async verifyGSTIN(req, res, next) {
     try {
-      const result = await assetService.verifyGSTIN(req.params.gstin);
+      const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+      const result = await assetService.verifyGSTIN(req.params.gstin, { forceRefresh });
       res.json(result);
     } catch (error) {
       res.status(400).json({ error: error.message });

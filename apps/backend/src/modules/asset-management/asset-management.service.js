@@ -13,6 +13,30 @@ const {
   sendAssetQuotationResponseAlert
 } = require('../../utils/communication');
 const { getTaxSettingsData } = require('../setup/tax.controller');
+
+// Bounded 24-hour in-memory cache for successful live GSTIN portal lookups (never caches errors/fallbacks)
+const GSTIN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const GSTIN_CACHE_MAX_ENTRIES = 500;
+const gstinLiveCache = new Map();
+
+function getCachedGstin(gstin) {
+  const entry = gstinLiveCache.get(gstin);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > GSTIN_CACHE_TTL_MS) {
+    gstinLiveCache.delete(gstin);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedGstin(gstin, data) {
+  if (!gstin || !data || data.source !== 'live') return;
+  if (gstinLiveCache.size >= GSTIN_CACHE_MAX_ENTRIES && !gstinLiveCache.has(gstin)) {
+    const oldestKey = gstinLiveCache.keys().next().value;
+    if (oldestKey !== undefined) gstinLiveCache.delete(oldestKey);
+  }
+  gstinLiveCache.set(gstin, { data, cachedAt: Date.now() });
+}
 const { filterAndRankFuzzy, preFilterFuzzyCandidates } = require('../../utils/smartFuzzyMatch');
 const assetInvoiceStorage = require('../../utils/assetInvoiceFileStorage');
 const paymentStorage = require('../../utils/paymentFileStorage');
@@ -2953,12 +2977,19 @@ class AssetManagementService {
     return mapped;
   }
 
-  // GSTIN Live Verification
-  async verifyGSTIN(gstin) {
-    const cleanGstin = gstin.trim().toUpperCase();
+  // GSTIN Live Verification (24h in-memory cache for live hits; pass { forceRefresh: true } or ?refresh=1 to bypass)
+  async verifyGSTIN(gstin, { forceRefresh = false } = {}) {
+    const cleanGstin = String(gstin || '').trim().toUpperCase();
     const regex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
     if (!regex.test(cleanGstin)) {
       throw new Error('Invalid GSTIN format. Must be 15 characters: 2-digit state code + 10-char PAN + entity digit + Z + check digit.');
+    }
+
+    if (!forceRefresh) {
+      const cached = getCachedGstin(cleanGstin);
+      if (cached) {
+        return { ...cached, cached: true };
+      }
     }
 
     const STATE_MAP = {
@@ -3009,7 +3040,7 @@ class AssetManagementService {
 
       if (response.data && response.data.taxpayerInfo) {
         const info = response.data.taxpayerInfo;
-        return {
+        const liveResult = {
           success: true,
           source: 'live',
           gstin: cleanGstin,
@@ -3031,6 +3062,8 @@ class AssetManagementService {
           gstinType: entityChar,
           entityType
         };
+        setCachedGstin(cleanGstin, liveResult);
+        return { ...liveResult, cached: false };
       }
     } catch (apiErr) {
       // API not accessible - use intelligent fallback
