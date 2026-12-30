@@ -18,6 +18,7 @@ import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import PortalOrderSummaryModal from '@/modules/customer-portal/components/PortalOrderSummaryModal';
 
 const DELIVERY_MODES = [
   'Road Transport',
@@ -61,10 +62,6 @@ const PAYMENT_BADGE = {
 };
 
 const fmtINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtRoundOff = (v) => {
-  const n = Number(v || 0);
-  return `${n >= 0 ? '+' : '-'}₹${Math.abs(n).toFixed(2)}`;
-};
 
 export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   const queryClient = useQueryClient();
@@ -1284,91 +1281,14 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         </div>
       )}
 
-      {/* MODAL: VIEW ORDER SUMMARY DETAILS */}
-      {viewingOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="font-black text-sm text-slate-900 dark:text-white">
-                  Portal Order Summary — {viewingOrder.orderNumber}
-                </h3>
-                <p className="text-[11px] text-slate-500">{viewingOrder.customer?.name} • {viewingOrder.customer?.phone}</p>
-              </div>
-              <button type="button" onClick={() => setViewingOrder(null)}><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-3 text-xs">
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border rounded-xl overflow-hidden">
-                {(viewingOrder.items || []).map((it) => {
-                  const avail = Number(it.product?.currentStock ?? 0);
-                  const inStk = avail >= Number(it.quantity || 0);
-                  return (
-                    <div key={it.id} className="p-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 dark:text-white truncate">{it.productName}</div>
-                        <div className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap">
-                          <span>{it.quantity} {it.uomName} × {fmtINR(it.unitPrice)} • GST {Number(it.gstRate)}%</span>
-                          {it.product && (
-                            <span className={`px-1.5 py-0.2 rounded-full font-bold text-[9.5px] ${inStk ? 'bg-emerald-50 text-emerald-700' : 'bg-orange-50 text-orange-700'}`}>
-                              {inStk ? `In Stock (${avail})` : `Shortage (Avl ${avail})`}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="font-mono font-bold text-right shrink-0">{fmtINR(it.lineTotal)}</div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 font-mono text-[11px]">
-                <div>Subtotal: <strong>{fmtINR(viewingOrder.subtotal)}</strong></div>
-                <div>GST Total: <strong>{fmtINR(viewingOrder.gstAmount)}</strong></div>
-                <div>Packing: <strong>{fmtINR(viewingOrder.packingCharges)}</strong></div>
-                <div>Delivery: <strong>{fmtINR(viewingOrder.deliveryCharges)}</strong></div>
-                <div>Round Off: <strong>{fmtRoundOff(viewingOrder.roundOff)}</strong></div>
-                <div className="text-indigo-600 font-black">Grand Total: {fmtINR(viewingOrder.grandTotal)}</div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-0.5">
-                  <strong className="block text-[10px] uppercase text-slate-400">Shipping &amp; Billing</strong>
-                  <div><strong>Ship-To:</strong> {viewingOrder.deliveryAddress || '—'}</div>
-                  <div><strong>Bill-To:</strong> {viewingOrder.billToAddress || '—'}</div>
-                  <div><strong>Delivery Date:</strong> {viewingOrder.expectedDeliveryDate ? new Date(viewingOrder.expectedDeliveryDate).toLocaleDateString('en-IN') : (viewingOrder.requestedDeliveryDate ? new Date(viewingOrder.requestedDeliveryDate).toLocaleDateString('en-IN') : '—')}</div>
-                  <div><strong>Mode:</strong> {viewingOrder.deliveryMode || '—'}</div>
-                </div>
-                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-0.5">
-                  <strong className="block text-[10px] uppercase text-slate-400">Dispatch &amp; Lot Details</strong>
-                  <div><strong>Transporter:</strong> {viewingOrder.transporterName || '—'}</div>
-                  <div><strong>Vehicle No:</strong> {viewingOrder.vehicleNo || '—'}</div>
-                  <div><strong>Docket / LR No:</strong> {viewingOrder.lrNo || '—'}</div>
-                  <div><strong>e-Way Bill / Lot:</strong> {viewingOrder.ewayBillNo || '—'} {viewingOrder.allocatedLotNo ? `• Lot: ${viewingOrder.allocatedLotNo}` : ''}</div>
-                </div>
-              </div>
-              {(viewingOrder.customerNote || viewingOrder.adminQuotationNote) && (
-                <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] space-y-1">
-                  {viewingOrder.customerNote && <div><strong>Customer Note:</strong> {viewingOrder.customerNote}</div>}
-                  {viewingOrder.adminQuotationNote && <div><strong>Quotation Note:</strong> {viewingOrder.adminQuotationNote}</div>}
-                </div>
-              )}
-              {['PAID', 'SUCCESS'].includes(viewingOrder.paymentStatus) && (
-                <div className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-200">
-                    <Lock className="w-3.5 h-3.5" /> Locked Payment Invoice Archived
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => downloadPaymentInvoicePdf(viewingOrder)}
-                    className="h-7 px-2.5 border-emerald-300 text-emerald-700 font-bold text-[10.5px]"
-                  >
-                    <Download className="w-3 h-3 mr-1" /> Download Payment Invoice PDF
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAL: VIEW ORDER SUMMARY DETAILS (Responsive Two-Column Design) */}
+      <PortalOrderSummaryModal
+        order={viewingOrder}
+        statusBadgeMap={STATUS_BADGE}
+        onClose={() => setViewingOrder(null)}
+        onNavigate={(url) => navigate(url)}
+        onDownloadInvoice={downloadPaymentInvoicePdf}
+      />
 
       {/* MODAL: DISPATCH / LOT ALLOCATION -> OUT FOR DELIVERY / DELIVERED */}
       {deliveryOrder && (
