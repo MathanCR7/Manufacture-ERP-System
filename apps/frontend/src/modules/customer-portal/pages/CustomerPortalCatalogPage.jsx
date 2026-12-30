@@ -567,9 +567,6 @@ export default function CustomerPortalCatalogPage() {
                         {fmtCompactINR(prod.salePrice)}
                         <span className="text-[9.5px] font-medium text-slate-400">/{prod.uomName}</span>
                       </div>
-                      <div className="text-[9px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-                        +{prod.gstRate}% GST
-                      </div>
                     </div>
 
                     {inCart ? (
@@ -614,9 +611,8 @@ export default function CustomerPortalCatalogPage() {
                     <th className="py-2.5 px-2 text-left">Category</th>
                     <th className="py-2.5 px-2 text-center">Min Order</th>
                     <th className="py-2.5 px-2 text-right">Rate</th>
-                    <th className="py-2.5 px-2 text-center">GST</th>
                     <th className="py-2.5 px-2 text-center">Wishlist</th>
-                    <th className="py-2.5 px-2 text-center w-32">Quantity</th>
+                    <th className="py-2.5 px-2 text-center w-28">Quantity</th>
                     <th className="py-2.5 px-3 text-right w-24">Amount</th>
                   </tr>
                 </thead>
@@ -668,9 +664,6 @@ export default function CustomerPortalCatalogPage() {
                         <td className="py-2 px-2 text-right font-mono font-bold whitespace-nowrap">
                           {fmtINR(prod.salePrice)}
                           <span className="text-[9px] text-slate-400 font-normal">/{prod.uomName}</span>
-                        </td>
-                        <td className="py-2 px-2 text-center font-mono text-[10.5px] text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
-                          {prod.gstRate}%
                         </td>
                         <td className="py-2 px-2 text-center">
                           <motion.button
@@ -755,7 +748,6 @@ export default function CustomerPortalCatalogPage() {
                           <span>
                             {fmtCompactINR(prod.salePrice)}/{prod.uomName}
                           </span>
-                          <span>+{prod.gstRate}%</span>
                           <span className={`px-1 rounded border text-[8.5px] font-bold ${moqPill.cls}`}>
                             {moqPill.text}
                           </span>

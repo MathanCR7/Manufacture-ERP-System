@@ -135,7 +135,7 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
                         {item.name}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono leading-snug mt-0.5">
-                        {fmtCompactINR(item.salePrice)} × {curQty} (+{item.gstRate}% GST) •{' '}
+                        {fmtCompactINR(item.salePrice)} × {curQty} •{' '}
                         <strong className="text-slate-700 dark:text-slate-200">
                           {fmtCompactINR(lineAmt)}
                         </strong>
