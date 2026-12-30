@@ -32,6 +32,7 @@ export default function CustomerPortalPaymentsPage() {
     myOrders,
     myPayments = [],
     paymentConfig,
+    allowedPaymentModes = ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'],
     openCashfreeCheckout,
     downloadPaymentInvoicePdf,
     handleSelectOrder
@@ -114,7 +115,7 @@ export default function CustomerPortalPaymentsPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {myOrders.map((ord) => {
                 const paid = isOrderPaid(ord);
-                const canPay = canPayOrder(ord) && cfConfigured;
+                const canPay = canPayOrder(ord) && cfConfigured && allowedPaymentModes.includes('CASHFREE_ONLINE');
                 const Icon = getMethodIcon(ord.paymentMethod || ord.paymentModeSelection);
                 return (
                   <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
@@ -191,7 +192,7 @@ export default function CustomerPortalPaymentsPage() {
         <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
           {myOrders.map((ord) => {
             const paid = isOrderPaid(ord);
-            const canPay = canPayOrder(ord) && cfConfigured;
+            const canPay = canPayOrder(ord) && cfConfigured && allowedPaymentModes.includes('CASHFREE_ONLINE');
             return (
               <div key={ord.id} className="p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">

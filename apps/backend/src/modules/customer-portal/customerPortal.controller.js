@@ -43,7 +43,62 @@ ensureCashfreePaymentSchema().catch((err) => {
   console.warn('[CustomerPortal] Cashfree schema init warning:', err.message);
 });
 
-const ALLOWED_PAYMENT_SELECTIONS = new Set(['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER']);
+const DEFAULT_ALLOWED_PAYMENT_MODES = ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'];
+const ALLOWED_PAYMENT_SELECTIONS = new Set(DEFAULT_ALLOWED_PAYMENT_MODES);
+
+function normalizeAllowedPaymentModes(raw, { fallbackToAll = true } = {}) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      list = null;
+    }
+  }
+  if (!Array.isArray(list)) {
+    return fallbackToAll ? [...DEFAULT_ALLOWED_PAYMENT_MODES] : [];
+  }
+  const filtered = [...new Set(list.map((m) => String(m || '').trim().toUpperCase()).filter((m) => ALLOWED_PAYMENT_SELECTIONS.has(m)))];
+  if (filtered.length === 0) {
+    return fallbackToAll ? [...DEFAULT_ALLOWED_PAYMENT_MODES] : [];
+  }
+  return filtered;
+}
+
+function getPortalPasswordEncKey() {
+  const secret = String(env.PORTAL_PASSWORD_ENC_KEY || env.JWT_SECRET || '').trim();
+  if (!secret) return null;
+  return crypto.scryptSync(secret, 'vitta-portal-pw-vault-v1', 32);
+}
+
+function encryptAdminPassword(plain) {
+  const key = getPortalPasswordEncKey();
+  if (!key || plain === undefined || plain === null || String(plain) === '') return null;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(String(plain), 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `v1:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptAdminPassword(stored) {
+  if (!stored || typeof stored !== 'string' || !stored.startsWith('v1:')) return null;
+  const key = getPortalPasswordEncKey();
+  if (!key) return null;
+  try {
+    const parts = stored.split(':');
+    if (parts.length !== 4) return null;
+    const iv = Buffer.from(parts[1], 'hex');
+    const authTag = Buffer.from(parts[2], 'hex');
+    const data = Buffer.from(parts[3], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch {
+    return null;
+  }
+}
 
 async function getBankTransferDetails() {
   const fromEnv = {
@@ -847,6 +902,7 @@ async function portalLogin(req, res, next) {
         id: account.id,
         username: account.username,
         customerId: account.customerId,
+        allowedPaymentModes: normalizeAllowedPaymentModes(account.allowedPaymentModes),
         lastLoginAt: new Date().toISOString()
       },
       customer: {
@@ -866,12 +922,16 @@ async function portalLogin(req, res, next) {
 
 async function getPortalProfile(req, res, next) {
   try {
-    const company = await prisma.companyDetails.findFirst().catch(() => null);
+    const [company, bankDetails] = await Promise.all([
+      prisma.companyDetails.findFirst().catch(() => null),
+      getBankTransferDetails()
+    ]);
     res.json({
       account: {
         id: req.customerPortal.portalAccountId,
         username: req.customerPortal.username,
-        customerId: req.customerPortal.customerId
+        customerId: req.customerPortal.customerId,
+        allowedPaymentModes: normalizeAllowedPaymentModes(req.customerPortal.allowedPaymentModes)
       },
       customer: req.customerPortal.customer,
       company: company ? {
@@ -882,6 +942,7 @@ async function getPortalProfile(req, res, next) {
         gstin: company.companyGstin,
         logoUrl: company.logoUrl
       } : null,
+      bankDetails,
       cashfree: {
         configured: cashfreeService.isCashfreeConfigured(),
         env: env.CASHFREE_ENV || 'SANDBOX'
@@ -1230,8 +1291,19 @@ async function createPortalOrder(req, res, next) {
       return res.status(400).json({ error: 'Your cart is empty. Please add at least one end product.' });
     }
 
-    const rawPaySelection = String(paymentModeSelection || 'COD').trim().toUpperCase();
-    const normalizedPaySelection = ALLOWED_PAYMENT_SELECTIONS.has(rawPaySelection) ? rawPaySelection : 'COD';
+    const allowedModes = normalizeAllowedPaymentModes(req.customerPortal?.allowedPaymentModes);
+    const defaultPayMode = allowedModes[0] || 'COD';
+    const rawPaySelection = String(paymentModeSelection || defaultPayMode).trim().toUpperCase();
+    const normalizedPaySelection = ALLOWED_PAYMENT_SELECTIONS.has(rawPaySelection) ? rawPaySelection : defaultPayMode;
+
+    // Strictly enforce per-customer admin-configured payment methods
+    if (!allowedModes.includes(normalizedPaySelection)) {
+      return res.status(403).json({
+        error: 'This payment method is not enabled for your account. Please select an allowed payment method.',
+        code: 'PAYMENT_MODE_NOT_ALLOWED',
+        allowedPaymentModes: allowedModes
+      });
+    }
 
     // If customer explicitly asks for online payment before keys are configured, fail cleanly before creating an order
     if (normalizedPaySelection === 'CASHFREE_ONLINE' && !cashfreeService.isCashfreeConfigured()) {
@@ -1849,8 +1921,10 @@ async function respondToQuotation(req, res, next) {
 
 async function getPaymentConfig(req, res, next) {
   try {
+    await ensureCustomerPortalSchema();
     await ensureCashfreePaymentSchema();
     const bankDetails = await getBankTransferDetails();
+    const allowedPaymentModes = normalizeAllowedPaymentModes(req.customerPortal?.allowedPaymentModes);
     res.json({
       cashfree: {
         configured: cashfreeService.isCashfreeConfigured(),
@@ -1858,6 +1932,7 @@ async function getPaymentConfig(req, res, next) {
         apiVersion: env.CASHFREE_API_VERSION || '2023-08-01',
         supportedMethods: cashfreeService.CASHFREE_SUPPORTED_METHODS
       },
+      allowedPaymentModes,
       bankDetails,
       convenienceFee: 0,
       checkoutMessage: 'Pay by UPI, QR, debit card, credit card or net banking. No extra payment charges.'
@@ -1908,6 +1983,15 @@ async function initiatePortalPayment(req, res, next) {
     await ensureCashfreePaymentSchema();
     const { id } = req.params;
     const { preferredChannel = 'UPI' } = req.body || {};
+
+    const allowedModes = normalizeAllowedPaymentModes(req.customerPortal?.allowedPaymentModes);
+    if (!allowedModes.includes('CASHFREE_ONLINE')) {
+      return res.status(403).json({
+        error: 'Online payment is not enabled for your account. Please use your enabled payment method or contact admin.',
+        code: 'PAYMENT_MODE_NOT_ALLOWED',
+        allowedPaymentModes: allowedModes
+      });
+    }
 
     if (!cashfreeService.isCashfreeConfigured()) {
       return res.status(503).json({
@@ -2372,13 +2456,16 @@ async function handleCashfreeWebhook(req, res) {
 async function listPortalAccountsAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
-    const customers = await prisma.customer.findMany({
-      include: {
-        portalAccount: true,
-        _count: { select: { portalOrders: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+    const [customers, bankDetails] = await Promise.all([
+      prisma.customer.findMany({
+        include: {
+          portalAccount: true,
+          _count: { select: { portalOrders: true } }
+        },
+        orderBy: { name: 'asc' }
+      }),
+      getBankTransferDetails()
+    ]);
 
     const mapped = customers.map((c) => ({
       customerId: c.id,
@@ -2394,6 +2481,9 @@ async function listPortalAccountsAdmin(req, res, next) {
       portalAccount: c.portalAccount ? {
         id: c.portalAccount.id,
         username: c.portalAccount.username,
+        password: decryptAdminPassword(c.portalAccount.passwordEncrypted),
+        hasSavedPassword: Boolean(c.portalAccount.passwordEncrypted),
+        allowedPaymentModes: normalizeAllowedPaymentModes(c.portalAccount.allowedPaymentModes),
         portalToken: c.portalAccount.portalToken,
         loginUrl: buildPortalLoginUrl(req, c.portalAccount.portalToken),
         isActive: c.portalAccount.isActive,
@@ -2404,6 +2494,7 @@ async function listPortalAccountsAdmin(req, res, next) {
 
     res.json({
       accounts: mapped,
+      bankDetails,
       cashfree: {
         configured: cashfreeService.isCashfreeConfigured(),
         env: env.CASHFREE_ENV || 'SANDBOX'
@@ -2420,9 +2511,11 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
     const {
       customerId,
       createNewCustomer = false,
+      createOnly = false,
       customerData = {},
       username,
       password,
+      allowedPaymentModes,
       regenerateLink = false
     } = req.body || {};
 
@@ -2431,6 +2524,14 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
     }
 
     const cleanUsername = String(username).trim();
+
+    let validatedModes = [...DEFAULT_ALLOWED_PAYMENT_MODES];
+    if (allowedPaymentModes !== undefined) {
+      validatedModes = normalizeAllowedPaymentModes(allowedPaymentModes, { fallbackToAll: false });
+      if (validatedModes.length === 0) {
+        return res.status(400).json({ error: 'Please enable at least one payment method (Online, COD, or Bank Transfer).' });
+      }
+    }
 
     let targetCustomerId = customerId;
     if (createNewCustomer || !targetCustomerId) {
@@ -2456,6 +2557,12 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       where: { customerId: targetCustomerId }
     });
 
+    if (existingForCustomer && createOnly) {
+      return res.status(409).json({
+        error: 'Portal login has already been created for this customer (locked). Use Edit to update settings or Disable to pause access.'
+      });
+    }
+
     const conflictingUsername = await prisma.customerPortalAccount.findFirst({
       where: {
         username: cleanUsername,
@@ -2474,10 +2581,14 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
     if (existingForCustomer) {
       const updatePayload = {
         username: cleanUsername,
-        isActive: true
+        allowedPaymentModes: validatedModes
       };
       if (password && String(password).trim() !== '') {
+        if (String(password).length < 4) {
+          return res.status(400).json({ error: 'Password must be at least 4 characters.' });
+        }
         updatePayload.passwordHash = hashPassword(password);
+        updatePayload.passwordEncrypted = encryptAdminPassword(password);
       }
       if (regenerateLink) {
         updatePayload.portalToken = generatePortalToken();
@@ -2493,6 +2604,8 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
           customerId: targetCustomerId,
           username: cleanUsername,
           passwordHash: hashPassword(password),
+          passwordEncrypted: encryptAdminPassword(password),
+          allowedPaymentModes: validatedModes,
           portalToken: generatePortalToken(),
           isActive: true,
           createdBy: req.user?.id || null
@@ -2506,7 +2619,13 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       action: existingForCustomer ? 'UPDATE' : 'CREATE',
       tableName: 'CustomerPortalAccount',
       recordId: account.id,
-      newValue: { customerId: account.customerId, customerName: account.customer.name, username: account.username, isActive: account.isActive },
+      newValue: {
+        customerId: account.customerId,
+        customerName: account.customer.name,
+        username: account.username,
+        allowedPaymentModes: normalizeAllowedPaymentModes(account.allowedPaymentModes),
+        isActive: account.isActive
+      },
       notificationType: 'CUSTOMER_PORTAL_ACCOUNT_UPDATED',
       referenceType: 'CUSTOMER_PORTAL_ACCOUNT',
       referenceId: account.id,
@@ -2519,6 +2638,9 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       customerId: account.customerId,
       customerName: account.customer.name,
       username: account.username,
+      password: decryptAdminPassword(account.passwordEncrypted),
+      hasSavedPassword: Boolean(account.passwordEncrypted),
+      allowedPaymentModes: normalizeAllowedPaymentModes(account.allowedPaymentModes),
       portalToken: account.portalToken,
       loginUrl: buildPortalLoginUrl(req, account.portalToken),
       isActive: account.isActive

@@ -3,27 +3,87 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import {
   Search,
-  Plus,
   RefreshCw,
-  Copy,
-  Check,
-  Key,
-  Link as LinkIcon,
-  Users
+  Users,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 import PortalAccountModal from '@/modules/customer-portal/components/PortalAccountModal';
+
+const ACCESS_RANK = {
+  ACTIVE: 1,
+  DISABLED: 2,
+  NO_LOGIN: 3
+};
+
+const MODE_SHORT_LABEL = {
+  CASHFREE_ONLINE: 'Online',
+  COD: 'COD',
+  BANK_TRANSFER: 'Bank'
+};
+
+function getAccessStatus(acc) {
+  if (!acc?.portalAccount) return 'NO_LOGIN';
+  return acc.portalAccount.isActive ? 'ACTIVE' : 'DISABLED';
+}
+
+function SortIcon({ active, dir }) {
+  if (!active) {
+    return <ArrowUpDown className="w-3 h-3 text-slate-400/90 inline-block ml-1 shrink-0" />;
+  }
+  return dir === 'asc'
+    ? <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 inline-block ml-1 shrink-0" />
+    : <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 inline-block ml-1 shrink-0" />;
+}
+
+function AccessBadge({ status }) {
+  if (status === 'ACTIVE') {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70 whitespace-nowrap">
+        Active
+      </span>
+    );
+  }
+  if (status === 'DISABLED') {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70 whitespace-nowrap">
+        Disabled
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/70 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70 whitespace-nowrap">
+      No login
+    </span>
+  );
+}
 
 export default function CustomerPortalAccountsPage() {
   const queryClient = useQueryClient();
   const [accountSearch, setAccountSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [accessFilter, setAccessFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'NO_LOGIN' | 'DISABLED'
+  const [sortBy, setSortBy] = useState('customer'); // 'customer' | 'type' | 'contact' | 'username' | 'orders' | 'access'
+  const [sortDir, setSortDir] = useState('asc');
   const [copiedId, setCopiedId] = useState('');
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [editingAccountRow, setEditingAccountRow] = useState(null);
+  const [modalCreateOnly, setModalCreateOnly] = useState(false);
 
   const {
     data: accountsRes,
@@ -36,16 +96,92 @@ export default function CustomerPortalAccountsPage() {
   });
 
   const accounts = useMemo(() => accountsRes?.accounts || [], [accountsRes]);
+  const bankDetails = accountsRes?.bankDetails || null;
+
+  const availableTypes = useMemo(() => {
+    const types = new Set(accounts.map((a) => String(a.customerType || '').trim()).filter(Boolean));
+    return [...types].sort();
+  }, [accounts]);
+
+  const kpiStats = useMemo(() => {
+    let active = 0;
+    let noLogin = 0;
+    let disabled = 0;
+    let portalOrders = 0;
+
+    accounts.forEach((a) => {
+      const st = getAccessStatus(a);
+      if (st === 'ACTIVE') active += 1;
+      else if (st === 'DISABLED') disabled += 1;
+      else noLogin += 1;
+      portalOrders += Number(a.portalOrdersCount || 0);
+    });
+
+    return {
+      totalCustomers: accounts.length,
+      totalWithLogin: active + disabled,
+      active,
+      noLogin,
+      disabled,
+      portalOrders
+    };
+  }, [accounts]);
+
+  const toggleSort = (col) => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir(col === 'orders' ? 'desc' : 'asc');
+    }
+  };
+
+  const clearFilters = () => {
+    setAccountSearch('');
+    setTypeFilter('ALL');
+    setAccessFilter('ALL');
+  };
 
   const filteredAccounts = useMemo(() => {
-    if (!accountSearch.trim()) return accounts;
-    return fuzzyFilterAndSort(accounts, accountSearch, (a) => [
-      a.name,
-      a.phone,
-      a.email,
-      a.portalAccount?.username
-    ]);
-  }, [accounts, accountSearch]);
+    const byDropdown = accounts.filter((a) => {
+      if (typeFilter !== 'ALL' && String(a.customerType || '').toUpperCase() !== typeFilter.toUpperCase()) {
+        return false;
+      }
+      if (accessFilter !== 'ALL' && getAccessStatus(a) !== accessFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    const searched = accountSearch.trim()
+      ? fuzzyFilterAndSort(byDropdown, accountSearch, (a) => [
+          a.name,
+          a.phone,
+          a.email,
+          a.portalAccount?.username
+        ])
+      : byDropdown;
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    return [...searched].sort((a, b) => {
+      if (sortBy === 'type') {
+        return String(a.customerType || '').localeCompare(String(b.customerType || '')) * factor;
+      }
+      if (sortBy === 'contact') {
+        return String(a.phone || a.email || '').localeCompare(String(b.phone || b.email || '')) * factor;
+      }
+      if (sortBy === 'username') {
+        return String(a.portalAccount?.username || '').localeCompare(String(b.portalAccount?.username || '')) * factor;
+      }
+      if (sortBy === 'orders') {
+        return (Number(a.portalOrdersCount || 0) - Number(b.portalOrdersCount || 0)) * factor;
+      }
+      if (sortBy === 'access') {
+        return ((ACCESS_RANK[getAccessStatus(a)] ?? 9) - (ACCESS_RANK[getAccessStatus(b)] ?? 9)) * factor;
+      }
+      return String(a.name || '').localeCompare(String(b.name || '')) * factor;
+    });
+  }, [accounts, typeFilter, accessFilter, accountSearch, sortBy, sortDir]);
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-accounts'] });
@@ -59,13 +195,18 @@ export default function CustomerPortalAccountsPage() {
       invalidateAll();
       setAccountModalOpen(false);
       setEditingAccountRow(null);
+      setModalCreateOnly(false);
       const data = res.data;
+      const modeBadges = (data.allowedPaymentModes || [])
+        .map((m) => MODE_SHORT_LABEL[m] || m)
+        .join(', ');
       Swal.fire({
         icon: 'success',
         title: 'Customer Portal Access Ready',
-        html: `<div style="text-align:left;font-size:12px;line-height:1.5">
+        html: `<div style="text-align:left;font-size:12px;line-height:1.55">
           <p><strong>Customer:</strong> ${data.customerName}</p>
           <p><strong>Username:</strong> <code>${data.username}</code></p>
+          <p><strong>Allowed Payments:</strong> ${modeBadges || 'All'}</p>
           <p><strong>Auto-Login Link:</strong><br/><a href="${data.loginUrl}" target="_blank" style="color:#4f46e5;word-break:break-all">${data.loginUrl}</a></p>
         </div>`
       });
@@ -82,31 +223,39 @@ export default function CustomerPortalAccountsPage() {
   });
 
   const handleCopy = (text, key) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard?.writeText(text);
     setCopiedId(key);
     setTimeout(() => setCopiedId(''), 1800);
   };
 
-  const openAccountModal = (existingAccountRow = null) => {
-    setEditingAccountRow(existingAccountRow);
+  const openCreateModal = (row = null) => {
+    setEditingAccountRow(row);
+    setModalCreateOnly(true);
     setAccountModalOpen(true);
   };
 
-  const activePortalCount = accounts.filter((a) => a.portalAccount?.isActive).length;
-  const totalPortalCount = accounts.filter((a) => a.portalAccount).length;
+  const openEditModal = (row) => {
+    setEditingAccountRow(row);
+    setModalCreateOnly(false);
+    setAccountModalOpen(true);
+  };
+
+  const hasActiveFilters = Boolean(
+    accountSearch.trim() || typeFilter !== 'ALL' || accessFilter !== 'ALL'
+  );
 
   return (
     <div className="w-full max-w-full overflow-x-hidden px-3 sm:px-5 py-3 space-y-3.5 text-xs">
       <DashboardBackButton />
 
-      {/* Standalone Page Header (ready to customize once target header design is provided) */}
+      {/* Top Header Banner Card */}
       <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-r from-[#f3f5ff] via-[#f6f7ff] to-[#eef1ff] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 px-4 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-[0_1px_2px_rgba(79,70,229,0.06)]">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-white tracking-tight leading-tight">
             Customer Logins &amp; Links
           </h1>
           <p className="text-[12.5px] sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1">
-            {totalPortalCount} of {accounts.length} customers have portal access ({activePortalCount} active)
+            {kpiStats.totalWithLogin} of {kpiStats.totalCustomers} customers have portal access ({kpiStats.active} active)
           </p>
         </div>
 
@@ -130,152 +279,421 @@ export default function CustomerPortalAccountsPage() {
           </Button>
           <Button
             size="sm"
-            onClick={() => openAccountModal(null)}
-            className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer"
+            onClick={() => openCreateModal(null)}
+            className="h-9 px-4 rounded-lg bg-[#4F46E5] hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 mr-1.5" />
             New Customer &amp; Portal Login
           </Button>
         </div>
       </div>
 
-      {/* Customer Credentials & Auto-Login Links Card */}
+      {/* 5-Card KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+        {[
+          {
+            label: 'Total customers',
+            val: kpiStats.totalCustomers,
+            topBorder: 'border-t-[#4F46E5] dark:border-t-indigo-500',
+            valCls: 'text-[#4F46E5] dark:text-indigo-400',
+            filterVal: 'ALL',
+            tintWhenActive: 'bg-[#F3F4FF] dark:bg-indigo-950/35 border-indigo-200 dark:border-indigo-800'
+          },
+          {
+            label: 'Active',
+            val: kpiStats.active,
+            topBorder: 'border-t-[#047857] dark:border-t-emerald-500',
+            valCls: 'text-[#047857] dark:text-emerald-400',
+            filterVal: 'ACTIVE',
+            tintWhenActive: 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
+          },
+          {
+            label: 'No login',
+            val: kpiStats.noLogin,
+            topBorder: 'border-t-[#B45309] dark:border-t-amber-500',
+            valCls: 'text-[#B45309] dark:text-amber-400',
+            filterVal: 'NO_LOGIN',
+            tintWhenActive: 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+          },
+          {
+            label: 'Disabled',
+            val: kpiStats.disabled,
+            topBorder: 'border-t-[#DC2626] dark:border-t-rose-500',
+            valCls: 'text-[#DC2626] dark:text-rose-400',
+            filterVal: 'DISABLED',
+            tintWhenActive: 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800'
+          }
+        ].map((k) => {
+          const isActive = accessFilter === k.filterVal;
+          return (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() =>
+                setAccessFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal))
+              }
+              className={`text-left border border-t-[3px] ${k.topBorder} rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
+                isActive
+                  ? k.tintWhenActive
+                  : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800'
+              }`}
+            >
+              <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
+                {k.label}
+              </div>
+              <div className={`text-2xl sm:text-[26px] font-black mt-1 leading-tight tabular-nums ${k.valCls}`}>
+                {k.val}
+              </div>
+            </button>
+          );
+        })}
+
+        {/* 5th Card: Total Portal Orders */}
+        <button
+          type="button"
+          onClick={() => {
+            setAccessFilter('ALL');
+            setSortBy('orders');
+            setSortDir('desc');
+          }}
+          className="col-span-2 md:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#0369A1] dark:border-t-sky-500 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0"
+        >
+          <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
+            Portal orders
+          </div>
+          <div className="text-2xl sm:text-[26px] font-black mt-1 leading-tight tabular-nums text-[#0369A1] dark:text-sky-400">
+            {kpiStats.portalOrders}
+          </div>
+        </button>
+      </div>
+
+      {/* Unified Accounts Table Card */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="relative flex-1 max-w-md">
+        {/* Toolbar */}
+        <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <Input
               value={accountSearch}
               onChange={(e) => setAccountSearch(e.target.value)}
-              placeholder="Search customer name, phone, email, username..."
+              placeholder="Search name, phone, email, username"
               className="h-9 pl-8.5 text-[12.5px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
             />
           </div>
 
-          <div className="text-[11.5px] text-slate-500 dark:text-slate-400 shrink-0">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredAccounts.length}</strong> of {accounts.length} customers
+          <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 shrink-0">
+            <SearchableSelect
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[115px]"
+              aria-label="Filter by customer type"
+            >
+              <option value="ALL">All types</option>
+              {availableTypes.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </SearchableSelect>
+
+            <SearchableSelect
+              value={accessFilter}
+              onChange={(e) => setAccessFilter(e.target.value)}
+              className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[125px]"
+              aria-label="Filter by portal access status"
+            >
+              <option value="ALL">All access</option>
+              <option value="ACTIVE">Active</option>
+              <option value="NO_LOGIN">No login</option>
+              <option value="DISABLED">Disabled</option>
+            </SearchableSelect>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={clearFilters}
+              disabled={!hasActiveFilters}
+              className="h-9 px-3.5 rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            >
+              Clear
+            </Button>
+
+            <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap pl-1">
+              Showing {filteredAccounts.length} of {accounts.length}
+            </span>
           </div>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {accountsLoading ? (
-            <div className="p-10 text-center text-slate-400 text-xs">Loading customers...</div>
-          ) : filteredAccounts.length === 0 ? (
-            <div className="p-12 text-center text-slate-400">
-              <Users className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">No customers match your search</p>
-              <p className="text-xs mt-1">Clear your search or add a new customer portal login.</p>
-            </div>
-          ) : (
-            filteredAccounts.map((acc) => {
-              const hasPortal = Boolean(acc.portalAccount);
-              return (
-                <div
-                  key={acc.customerId}
-                  className="p-3.5 sm:px-4 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-extrabold text-slate-900 dark:text-white text-[13px]">
-                        {acc.name}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                        {acc.customerType}
-                      </span>
-                      {hasPortal ? (
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                            acc.portalAccount.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                              : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
-                          }`}
-                        >
-                          {acc.portalAccount.isActive ? 'Portal Active' : 'Disabled'}
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
-                          No Portal Login Yet
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center flex-wrap gap-x-3 gap-y-0.5">
-                      {acc.phone && <span>📞 {acc.phone}</span>}
-                      {acc.email && <span>✉️ {acc.email}</span>}
-                      {hasPortal && (
-                        <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold">
-                          User: {acc.portalAccount.username}
-                        </span>
-                      )}
-                      <span>Portal Orders: {acc.portalOrdersCount}</span>
-                    </div>
-                    {hasPortal && (
-                      <div className="text-[10.5px] font-mono text-slate-400 truncate max-w-xl" title={acc.portalAccount.loginUrl}>
-                        🔗 {acc.portalAccount.loginUrl}
-                      </div>
-                    )}
-                  </div>
+        {accountsLoading ? (
+          <div className="p-10 text-center text-slate-400 text-xs">Loading customers...</div>
+        ) : filteredAccounts.length === 0 ? (
+          <div className="p-12 text-center text-slate-400">
+            <Users className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+              No customers match your search
+            </p>
+            <p className="text-xs mt-1">Clear your filters or add a new customer portal login.</p>
+          </div>
+        ) : (
+          <>
+            {/* Mobile & Tablet Cards (< 1024px) */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredAccounts.map((acc) => {
+                const accessSt = getAccessStatus(acc);
+                const hasPortal = Boolean(acc.portalAccount);
+                const modes = acc.portalAccount?.allowedPaymentModes || [];
+                const restrictedLabel =
+                  hasPortal && modes.length > 0 && modes.length < 3
+                    ? modes.map((m) => MODE_SHORT_LABEL[m] || m).join(' • ')
+                    : '';
 
-                  <div className="flex items-center flex-wrap gap-1.5 shrink-0">
-                    {hasPortal && (
-                      <>
+                return (
+                  <div key={acc.customerId} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-[13.5px] text-slate-900 dark:text-white truncate">
+                          {acc.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {acc.phone || '—'}{acc.email ? ` • ${acc.email}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          {acc.customerType}
+                        </span>
+                        <AccessBadge status={accessSt} />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-slate-600 dark:text-slate-300">
+                      <span>
+                        Username:{' '}
+                        <strong className="font-mono text-slate-900 dark:text-white">
+                          {acc.portalAccount?.username || '—'}
+                        </strong>
+                      </span>
+                      <span>
+                        Orders: <strong className="tabular-nums">{acc.portalOrdersCount || 0}</strong>
+                      </span>
+                      {restrictedLabel && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+                          {restrictedLabel} only
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center flex-wrap gap-1.5 pt-1">
+                      {hasPortal ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleCopy(acc.portalAccount.loginUrl, `url-${acc.customerId}`)}
+                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            {copiedId === `url-${acc.customerId}` ? 'Link copied' : 'Copy link'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              handleCopy(
+                                `Hello ${acc.name},\nAccess your online order portal here:\n${acc.portalAccount.loginUrl}\nUsername: ${acc.portalAccount.username}\n(You can also sign in directly via the auto-login link.)`,
+                                `invite-${acc.customerId}`
+                              )
+                            }
+                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            {copiedId === `invite-${acc.customerId}` ? 'Invite copied' : 'Copy invite'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={toggleAccountMut.isPending}
+                            onClick={() =>
+                              toggleAccountMut.mutate({ id: acc.portalAccount.id, regenerateLink: false })
+                            }
+                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            {acc.portalAccount.isActive ? 'Disable' : 'Enable'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => openEditModal(acc)}
+                            className="h-8 px-3.5 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer"
+                          >
+                            Edit
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           size="sm"
-                          variant="outline"
-                          onClick={() => handleCopy(acc.portalAccount.loginUrl, `url-${acc.customerId}`)}
-                          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                          onClick={() => openCreateModal(acc)}
+                          className="h-8 px-4 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer"
                         >
-                          {copiedId === `url-${acc.customerId}` ? (
-                            <Check className="w-3 h-3 text-emerald-600 mr-1" />
-                          ) : (
-                            <LinkIcon className="w-3 h-3 mr-1" />
-                          )}
-                          {copiedId === `url-${acc.customerId}` ? 'Link Copied' : 'Copy Auto-Link'}
+                          Create login &amp; link
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleCopy(
-                              `Hello ${acc.name},\nAccess your online order portal here:\n${acc.portalAccount.loginUrl}\nUsername: ${acc.portalAccount.username}\n(You can also sign in directly via the auto-login link.)`,
-                              `invite-${acc.customerId}`
-                            )
-                          }
-                          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/40 cursor-pointer"
-                        >
-                          {copiedId === `invite-${acc.customerId}` ? (
-                            <Check className="w-3 h-3 mr-1" />
-                          ) : (
-                            <Copy className="w-3 h-3 mr-1" />
-                          )}
-                          {copiedId === `invite-${acc.customerId}` ? 'Invite Copied' : 'Copy Invite Msg'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={toggleAccountMut.isPending}
-                          onClick={() =>
-                            toggleAccountMut.mutate({ id: acc.portalAccount.id, regenerateLink: false })
-                          }
-                          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                        >
-                          {acc.portalAccount.isActive ? 'Disable' : 'Enable'}
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      size="sm"
-                      onClick={() => openAccountModal(acc)}
-                      className="h-8 px-3 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                    >
-                      <Key className="w-3 h-3 mr-1" />
-                      {hasPortal ? 'Edit Credentials' : 'Create Login & Link'}
-                    </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (>= 1024px) */}
+            <div className="hidden lg:block w-full overflow-x-auto">
+              <Table containerClassName="none" className="w-full min-w-[980px] text-[12.5px] border-collapse">
+                <TableHeader className="bg-[#F6F7FC] dark:bg-slate-950/75 border-b border-slate-200/80 dark:border-slate-800">
+                  <TableRow className="hover:bg-transparent">
+                    {[
+                      { key: 'customer', label: 'Customer', width: 'w-[24%]' },
+                      { key: 'type', label: 'Type', width: 'w-[7%]' },
+                      { key: 'contact', label: 'Contact', width: 'w-[18%]' },
+                      { key: 'username', label: 'Username', width: 'w-[11%]' },
+                      { key: 'orders', label: 'Orders', width: 'w-[7%]' },
+                      { key: 'access', label: 'Portal access', width: 'w-[10%]' }
+                    ].map((col) => (
+                      <TableHead
+                        key={col.key}
+                        className={`h-10 px-4 text-[11.5px] font-bold text-slate-600 dark:text-slate-300 ${col.width} whitespace-nowrap`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(col.key)}
+                          className="inline-flex items-center hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                        >
+                          <span>{col.label}</span>
+                          <SortIcon active={sortBy === col.key} dir={sortDir} />
+                        </button>
+                      </TableHead>
+                    ))}
+                    <TableHead className="h-10 px-4 text-[11.5px] font-bold text-slate-500 dark:text-slate-400 w-[23%] whitespace-nowrap">
+                      Actions
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/90">
+                  {filteredAccounts.map((acc) => {
+                    const accessSt = getAccessStatus(acc);
+                    const hasPortal = Boolean(acc.portalAccount);
+                    const modes = acc.portalAccount?.allowedPaymentModes || [];
+                    const restrictedLabel =
+                      hasPortal && modes.length > 0 && modes.length < 3
+                        ? modes.map((m) => MODE_SHORT_LABEL[m] || m).join(' • ')
+                        : '';
+
+                    return (
+                      <TableRow
+                        key={acc.customerId}
+                        className="hover:bg-slate-50/75 dark:hover:bg-slate-800/30"
+                      >
+                        {/* Customer */}
+                        <TableCell className="px-4 py-3.5 font-extrabold text-[13px] text-slate-900 dark:text-white">
+                          {acc.name}
+                        </TableCell>
+
+                        {/* Type */}
+                        <TableCell className="px-4 py-3.5 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#F1F3F9] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700">
+                            {acc.customerType}
+                          </span>
+                        </TableCell>
+
+                        {/* Contact */}
+                        <TableCell className="px-4 py-3.5">
+                          <div className="text-[12.5px] text-slate-800 dark:text-slate-200 font-medium whitespace-nowrap">
+                            {acc.phone || '—'}
+                          </div>
+                          {acc.email && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]" title={acc.email}>
+                              {acc.email}
+                            </div>
+                          )}
+                        </TableCell>
+
+                        {/* Username */}
+                        <TableCell className="px-4 py-3.5">
+                          <div className="font-mono text-[12.5px] text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                            {acc.portalAccount?.username || '—'}
+                          </div>
+                          {restrictedLabel && (
+                            <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5 whitespace-nowrap">
+                              {restrictedLabel} only
+                            </div>
+                          )}
+                        </TableCell>
+
+                        {/* Orders */}
+                        <TableCell className="px-4 py-3.5 font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                          {acc.portalOrdersCount || 0}
+                        </TableCell>
+
+                        {/* Portal access */}
+                        <TableCell className="px-4 py-3.5 whitespace-nowrap">
+                          <AccessBadge status={accessSt} />
+                        </TableCell>
+
+                        {/* Actions */}
+                        <TableCell className="px-4 py-3.5 whitespace-nowrap">
+                          {hasPortal ? (
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleCopy(acc.portalAccount.loginUrl, `url-${acc.customerId}`)}
+                                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-slate-950 border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                {copiedId === `url-${acc.customerId}` ? 'Link copied' : 'Copy link'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  handleCopy(
+                                    `Hello ${acc.name},\nAccess your online order portal here:\n${acc.portalAccount.loginUrl}\nUsername: ${acc.portalAccount.username}\n(You can also sign in directly via the auto-login link.)`,
+                                    `invite-${acc.customerId}`
+                                  )
+                                }
+                                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-slate-950 border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                {copiedId === `invite-${acc.customerId}` ? 'Invite copied' : 'Copy invite'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={toggleAccountMut.isPending}
+                                onClick={() =>
+                                  toggleAccountMut.mutate({ id: acc.portalAccount.id, regenerateLink: false })
+                                }
+                                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-slate-950 border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                {acc.portalAccount.isActive ? 'Disable' : 'Enable'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => openEditModal(acc)}
+                                className="h-8 px-3.5 rounded-lg text-[12px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white shadow-2xs cursor-pointer"
+                              >
+                                Edit
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              onClick={() => openCreateModal(acc)}
+                              className="h-8 px-4 rounded-lg text-[12px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white shadow-2xs cursor-pointer"
+                            >
+                              Create login &amp; link
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Shared Create / Edit Portal Account Modal */}
@@ -283,10 +701,13 @@ export default function CustomerPortalAccountsPage() {
         open={accountModalOpen}
         existingAccountRow={editingAccountRow}
         accounts={accounts}
+        bankDetails={bankDetails}
+        createOnly={modalCreateOnly}
         isSaving={saveAccountMut.isPending}
         onClose={() => {
           setAccountModalOpen(false);
           setEditingAccountRow(null);
+          setModalCreateOnly(false);
         }}
         onSave={(payload) => saveAccountMut.mutate(payload)}
       />

@@ -3401,8 +3401,10 @@ model CustomerPortalAccount {
   id           String    @id @default(uuid())
   customerId   String    @unique @map("customer_id")
   username     String    @unique
-  passwordHash String    @map("password_hash")
-  portalToken  String    @unique @map("portal_token")
+  passwordHash        String    @map("password_hash")
+  passwordEncrypted   String?   @map("password_encrypted")
+  allowedPaymentModes Json      @default("[\"CASHFREE_ONLINE\",\"COD\",\"BANK_TRANSFER\"]") @map("allowed_payment_modes")
+  portalToken         String    @unique @map("portal_token")
   isActive     Boolean   @default(true) @map("is_active")
   lastLoginAt  DateTime? @map("last_login_at")
   createdBy    String?   @map("created_by")

@@ -1412,10 +1412,12 @@ export default function CustomerPortalAdminPage() {
         );
       })()}
 
-      {/* SHARED MODAL: CREATE / EDIT CUSTOMER PORTAL CREDENTIALS */}
+      {/* SHARED MODAL: CREATE CUSTOMER PORTAL CREDENTIALS */}
       <PortalAccountModal
         open={accountModalOpen}
         accounts={accounts}
+        bankDetails={accountsRes?.bankDetails || null}
+        createOnly
         isSaving={saveAccountMut.isPending}
         onClose={() => setAccountModalOpen(false)}
         onSave={(payload) => saveAccountMut.mutate(payload)}

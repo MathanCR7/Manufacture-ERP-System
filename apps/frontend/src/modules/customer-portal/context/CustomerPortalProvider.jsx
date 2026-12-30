@@ -214,8 +214,23 @@ export default function CustomerPortalProvider({ children }) {
     refetchInterval: 30000
   });
 
-  const effectivePaymentMode =
-    selectedPaymentMode || (paymentConfig?.cashfree?.configured ? 'CASHFREE_ONLINE' : 'COD');
+  const allowedPaymentModes = useMemo(() => {
+    const raw = paymentConfig?.allowedPaymentModes || profileRes?.account?.allowedPaymentModes;
+    const validSet = new Set(['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER']);
+    if (!Array.isArray(raw)) return ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'];
+    const filtered = [...new Set(raw.map((m) => String(m || '').toUpperCase()).filter((m) => validSet.has(m)))];
+    return filtered.length > 0 ? filtered : ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'];
+  }, [paymentConfig, profileRes]);
+
+  const effectivePaymentMode = useMemo(() => {
+    if (selectedPaymentMode && allowedPaymentModes.includes(selectedPaymentMode)) {
+      return selectedPaymentMode;
+    }
+    if (allowedPaymentModes.includes('CASHFREE_ONLINE') && paymentConfig?.cashfree?.configured) {
+      return 'CASHFREE_ONLINE';
+    }
+    return allowedPaymentModes[0] || 'COD';
+  }, [selectedPaymentMode, allowedPaymentModes, paymentConfig]);
 
   const company = profileRes?.company || null;
   const liveCustomer = profileRes?.customer || customer || null;
@@ -1113,9 +1128,11 @@ export default function CustomerPortalProvider({ children }) {
     checkoutModalOpen,
     setCheckoutModalOpen,
     selectedPaymentMode: effectivePaymentMode,
+    allowedPaymentModes,
     setSelectedPaymentMode,
     confirmCheckoutOrder,
     paymentConfig,
+    bankDetails: paymentConfig?.bankDetails || profileRes?.bankDetails || null,
     myPayments,
     paymentsLoading,
     paymentReceiptModal,

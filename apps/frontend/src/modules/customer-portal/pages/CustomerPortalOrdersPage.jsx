@@ -872,7 +872,7 @@ function OrderAccordionCard({
                   >
                     <ChevronUp className="w-3.5 h-3.5 mr-1" /> Close
                   </Button>
-                  {canPay && (
+                  {canPay && onPay && (
                     <Button
                       size="sm"
                       disabled={cfProcessing}
@@ -903,6 +903,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
     highlightedOrderId,
     setHighlightedOrderId,
     cfProcessing,
+    allowedPaymentModes = ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'],
     openCashfreeCheckout,
     downloadPaymentInvoicePdf,
     navigateToView
@@ -1295,7 +1296,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
               onToggleExpand={() => toggleOrder(order.id)}
               onToggleHistory={() => toggleHistory(order.id)}
               onCopy={handleCopy}
-              onPay={openCashfreeCheckout}
+              onPay={allowedPaymentModes.includes('CASHFREE_ONLINE') ? openCashfreeCheckout : null}
               onDownloadInvoice={downloadPaymentInvoicePdf}
             />
           ))}

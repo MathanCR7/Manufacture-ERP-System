@@ -27,6 +27,7 @@ module.exports = {
   PAYMENT_BANK_IFSC: String(process.env.PAYMENT_BANK_IFSC || '').trim(),
   PAYMENT_BANK_BRANCH: String(process.env.PAYMENT_BANK_BRANCH || '').trim(),
   PAYMENT_UPI_VPA: String(process.env.PAYMENT_UPI_VPA || '').trim(),
+  PORTAL_PASSWORD_ENC_KEY: String(process.env.PORTAL_PASSWORD_ENC_KEY || '').trim(),
   GOOGLE_DRIVE_CLIENT_ID,
   GOOGLE_DRIVE_CLIENT_SECRET,
   GOOGLE_DRIVE_REFRESH_TOKEN,

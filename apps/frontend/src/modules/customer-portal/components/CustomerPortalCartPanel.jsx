@@ -41,6 +41,7 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
     setCustomerNote,
     submitCartMut,
     openOrderConfirm,
+    allowedPaymentModes = ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'],
     navigateToView
   } = useCustomerPortal();
 
@@ -254,7 +255,15 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Proceed to Payment'}
           </Button>
           <p className="text-[9.5px] text-slate-600 dark:text-slate-400 leading-snug text-center">
-            Pay by UPI, QR, debit card, credit card, net banking, COD, or bank transfer. No extra payment charges.
+            {(() => {
+              const parts = [];
+              if (allowedPaymentModes.includes('CASHFREE_ONLINE')) parts.push('UPI, QR, card, net banking');
+              if (allowedPaymentModes.includes('COD')) parts.push('COD');
+              if (allowedPaymentModes.includes('BANK_TRANSFER')) parts.push('bank transfer');
+              return parts.length > 0
+                ? `Pay by ${parts.join(', ')}. No extra payment charges.`
+                : 'No extra payment charges.';
+            })()}
           </p>
         </div>
       )}

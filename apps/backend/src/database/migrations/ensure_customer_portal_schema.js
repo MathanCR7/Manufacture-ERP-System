@@ -211,7 +211,11 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
     `CREATE INDEX IF NOT EXISTS "customer_portal_wishlist_product_idx" ON "customer_portal_wishlist"("product_id");`,
 
     // 7. Product Minimum Order Quantity (MOQ) for B2B Customer Storefront
-    `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "minimum_order_qty" DECIMAL(65,30) NOT NULL DEFAULT 1;`
+    `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "minimum_order_qty" DECIMAL(65,30) NOT NULL DEFAULT 1;`,
+
+    // 8. Admin-viewable encrypted portal password & per-customer allowed payment modes
+    `ALTER TABLE "customer_portal_accounts" ADD COLUMN IF NOT EXISTS "password_encrypted" TEXT;`,
+    `ALTER TABLE "customer_portal_accounts" ADD COLUMN IF NOT EXISTS "allowed_payment_modes" JSONB NOT NULL DEFAULT '["CASHFREE_ONLINE","COD","BANK_TRANSFER"]'::jsonb;`
   ];
 
   let applied = 0;

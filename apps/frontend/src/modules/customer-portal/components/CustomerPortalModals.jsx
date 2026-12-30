@@ -44,9 +44,11 @@ export default function CustomerPortalModals() {
     checkoutModalOpen,
     setCheckoutModalOpen,
     selectedPaymentMode,
+    allowedPaymentModes = ['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER'],
     setSelectedPaymentMode,
     confirmCheckoutOrder,
     paymentConfig,
+    bankDetails: ctxBankDetails,
     paymentReceiptModal,
     setPaymentReceiptModal,
     deliveryAddress,
@@ -64,8 +66,12 @@ export default function CustomerPortalModals() {
   };
 
   const cfConfigured = Boolean(paymentConfig?.cashfree?.configured);
-  const bankDetails = paymentConfig?.bankDetails || {};
+  const bankDetails = ctxBankDetails || paymentConfig?.bankDetails || {};
   const grandTotal = Number(cartTotals?.estimatedTotal || 0);
+  const allowOnline = allowedPaymentModes.includes('CASHFREE_ONLINE');
+  const allowCod = allowedPaymentModes.includes('COD');
+  const allowBank = allowedPaymentModes.includes('BANK_TRANSFER');
+  const isSingleAllowedMode = allowedPaymentModes.length === 1;
 
   return (
     <>
@@ -238,13 +244,17 @@ export default function CustomerPortalModals() {
                 <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 flex items-start gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
                   <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Total payable: {fmtINR(grandTotal)}.</strong> Pay by UPI, QR, debit card, credit card or net banking. No extra payment charges.
+                    <strong>Total payable: {fmtINR(grandTotal)}.</strong>{' '}
+                    {isSingleAllowedMode
+                      ? 'This is the enabled payment method configured for your account. No extra payment charges.'
+                      : 'Choose any payment option enabled for your account. No extra payment charges.'}
                   </span>
                 </div>
 
-                {/* 3 Payment Options */}
+                {/* Per-Account Allowed Payment Options */}
                 <div className="space-y-2.5">
                   {/* Option 1: Cashfree Online Payment */}
+                  {allowOnline && (
                   <button
                     type="button"
                     disabled={!cfConfigured || cfProcessing}
@@ -283,8 +293,10 @@ export default function CustomerPortalModals() {
                       </p>
                     </div>
                   </button>
+                  )}
 
                   {/* Option 2: Cash on Delivery */}
+                  {allowCod && (
                   <button
                     type="button"
                     disabled={cfProcessing}
@@ -311,8 +323,10 @@ export default function CustomerPortalModals() {
                       </p>
                     </div>
                   </button>
+                  )}
 
                   {/* Option 3: Manual Bank Transfer */}
+                  {allowBank && (
                   <button
                     type="button"
                     disabled={cfProcessing}
@@ -337,12 +351,18 @@ export default function CustomerPortalModals() {
                       <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
                         Transfer directly to our business current account and enter your Order ID in remarks. Marked <strong>PAID</strong> after bank statement verification &amp; UTR entry.
                       </p>
+                      {bankDetails?.configured && (bankDetails.bankName || bankDetails.accountNo) && (
+                        <div className="mt-1.5 text-[10px] font-mono font-semibold text-indigo-700 dark:text-indigo-300 truncate">
+                          {bankDetails.bankName}{bankDetails.accountNo ? ` • A/C: ${bankDetails.accountNo}` : ''}{bankDetails.ifsc ? ` • IFSC: ${bankDetails.ifsc}` : ''}
+                        </div>
+                      )}
                     </div>
                   </button>
+                  )}
                 </div>
 
                 {/* Inline Bank Details Preview when Bank Transfer selected */}
-                {selectedPaymentMode === 'BANK_TRANSFER' && (
+                {allowBank && selectedPaymentMode === 'BANK_TRANSFER' && (
                   <div className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 space-y-2 text-[11px]">
                     <div className="font-extrabold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5" /> Business Current Account Details
