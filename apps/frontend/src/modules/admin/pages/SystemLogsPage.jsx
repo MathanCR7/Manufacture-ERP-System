@@ -41,7 +41,7 @@ function fmtIstShort(iso) {
 }
 
 const CORE_FOLDERS = new Set([
-  'errors', 'warnings', 'security', 'http', 'system', 'auth', 'database', 'notifications',
+  'errors', 'warnings', 'security', 'http', 'system', 'auth', 'database', 'notifications', 'payments',
 ]);
 
 const FOLDER_META = {
@@ -62,6 +62,7 @@ const FOLDER_META = {
   lab: { label: 'Lab & QC', dot: 'bg-fuchsia-500', desc: 'Lab tests & categories' },
   sales: { label: 'Sales & Orders', dot: 'bg-green-600', desc: 'Orders, billing & returns' },
   'customer-portal': { label: 'Customer Portal', dot: 'bg-sky-600', desc: 'Portal logins & orders' },
+  payments: { label: 'Payments & Cashfree', dot: 'bg-emerald-500', desc: 'Cashfree orders, webhooks, PAID, FAILED & USER_DROPPED' },
   crm: { label: 'CRM', dot: 'bg-indigo-600', desc: 'Leads, accounts, deals & Drive' },
   hrm: { label: 'HRM & Attendance', dot: 'bg-purple-500', desc: 'Punches, leave, feeds & holidays' },
   finance: { label: 'Finance & GST', dot: 'bg-amber-600', desc: 'Bank, expenses, payments & GST' },

@@ -3338,6 +3338,7 @@ async function raiseInvoiceAdmin(req, res, next) {
 async function getPortalOrderAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureCashfreePaymentSchema();
     const { id } = req.params;
     const order = await prisma.customerPortalOrder.findUnique({
       where: { id },
@@ -3352,7 +3353,39 @@ async function getPortalOrderAdmin(req, res, next) {
       }
     });
     if (!order) return res.status(404).json({ error: 'Customer portal order not found.' });
-    res.json(order);
+
+    const latestPayment = prisma.customerPortalPayment?.findFirst
+      ? await prisma.customerPortalPayment.findFirst({
+          where: { portalOrderId: id },
+          orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+          select: {
+            id: true,
+            gateway: true,
+            gatewayEnv: true,
+            cashfreeOrderId: true,
+            cfOrderId: true,
+            cfPaymentId: true,
+            bankReference: true,
+            paymentGroup: true,
+            paymentMethod: true,
+            methodSummary: true,
+            expectedAmount: true,
+            paidAmount: true,
+            status: true,
+            webhookVerified: true,
+            verifiedBy: true,
+            verifiedByName: true,
+            paidAt: true,
+            failureReason: true
+          }
+        }).catch(() => null)
+      : null;
+
+    res.json({
+      ...order,
+      paymentLocked: Boolean(order.paymentLocked || isPaidPaymentStatus(order.paymentStatus)),
+      latestPayment
+    });
   } catch (err) {
     next(err);
   }

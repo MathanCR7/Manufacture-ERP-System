@@ -41,6 +41,7 @@ const KNOWN_FOLDERS = [
   'lab',
   'sales',
   'customer-portal',
+  'payments',
   'crm',
   'hrm',
   'finance',

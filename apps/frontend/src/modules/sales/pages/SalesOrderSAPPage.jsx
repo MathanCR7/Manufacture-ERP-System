@@ -421,6 +421,10 @@ export default function SalesOrderPage() {
   const portalOrderId = searchParams.get('portalOrderId');
   const modeParam = searchParams.get('mode')?.toUpperCase();
   const [portalOrderInfo, setPortalOrderInfo] = useState(null);
+  const isPortalPaymentLocked = Boolean(
+    portalOrderInfo &&
+    (portalOrderInfo.paymentLocked || ['PAID', 'SUCCESS'].includes(String(portalOrderInfo.paymentStatus || '').toUpperCase()))
+  );
   const [initialSnapshot, setInitialSnapshot] = useState(null);
   const [loadedOrderData, setLoadedOrderData] = useState(null);
   const [showDocFlowModal, setShowDocFlowModal] = useState(false);
@@ -3463,20 +3467,52 @@ export default function SalesOrderPage() {
           handleCustomerChange(po.customerId);
         }
 
-        const isPortalPaid = ['PAID', 'SUCCESS'].includes(String(po.paymentStatus || '').toUpperCase());
-        const portalPaidAmt = Number(po.paidAmount || 0);
-        if (isPortalPaid || portalPaidAmt > 0) {
-          setAdvancePaid(portalPaidAmt > 0 ? portalPaidAmt : Number(po.grandTotal || 0));
+        const isPortalPaid = Boolean(po.paymentLocked) || ['PAID', 'SUCCESS'].includes(String(po.paymentStatus || '').toUpperCase());
+        const lp = po.latestPayment || null;
+        const portalPaidAmt = Number(po.paidAmount || lp?.paidAmount || 0);
+        const resolvedPaidAmt = isPortalPaid
+          ? (portalPaidAmt > 0 ? portalPaidAmt : Number(po.grandTotal || 0))
+          : portalPaidAmt;
+        const payRef = lp?.bankReference || lp?.cfPaymentId || po.paymentReference || po.cashfreePaymentId || lp?.cashfreeOrderId || po.cashfreeOrderId || '';
+        const paySummary = lp?.methodSummary || po.paymentMeta?.methodSummary || po.paymentChannel || po.paymentMethod || '';
+        const verifiedNote = isPortalPaid
+          ? `Verified ${lp?.gateway || 'PORTAL'} payment (${paySummary || 'PAID'})${payRef ? ` • Ref: ${payRef}` : ''}${lp?.webhookVerified ? ' • Webhook Verified' : ''}`
+          : '';
+        if (isPortalPaid || resolvedPaidAmt > 0) {
+          setAdvancePaid(resolvedPaidAmt);
           setPaymentTerms(isPortalPaid ? 'PAID' : 'Advance Received');
-          const payCh = String(po.paymentChannel || po.paymentMethod || '').toUpperCase();
+          const payCh = String(lp?.paymentGroup || po.paymentChannel || po.paymentMethod || '').toUpperCase();
           if (payCh.includes('QR') || payCh.includes('UPI')) {
             setPaymentMethod('UPI / QR');
+            setUpiDetails(prev => ({
+              ...prev,
+              upiId: paySummary && paySummary.includes('@') ? paySummary.replace(/^UPI\s*\(|\)$/g, '') : prev.upiId,
+              mobileNo: po.customer?.phone || prev.mobileNo,
+              utrRef: payRef || prev.utrRef
+            }));
           } else if (payCh.includes('CARD')) {
             setPaymentMethod('Credit / Debit Card');
-          } else if (payCh.includes('CASH')) {
+            const last4Match = String(paySummary).match(/(\d{4})/);
+            setCardDetails(prev => ({
+              ...prev,
+              cardLast4: last4Match ? last4Match[1] : prev.cardLast4,
+              cardNetwork: /rupay/i.test(paySummary) ? 'RuPay' : (/master/i.test(paySummary) ? 'MasterCard' : (/amex/i.test(paySummary) ? 'American Express' : 'Visa')),
+              terminalCode: payRef || prev.terminalCode
+            }));
+          } else if (payCh.includes('CASH') || payCh === 'COD') {
             setPaymentMethod('Cash');
+            setCashDetails(prev => ({
+              ...prev,
+              cashReceived: resolvedPaidAmt,
+              cashierNote: verifiedNote || prev.cashierNote
+            }));
           } else {
             setPaymentMethod('Bank Transfer / NEFT');
+            setBankTransferDetails(prev => ({
+              ...prev,
+              bankName: paySummary || prev.bankName,
+              transactionRef: payRef || prev.transactionRef
+            }));
           }
         }
 
@@ -3988,15 +4024,19 @@ export default function SalesOrderPage() {
       vehicleNo: vehicleNo,
       lrNo: lrNo,
       ewayBillNo: ewayBillNo,
-      paymentTerms: isSample ? 'Free Sample' : (String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : paymentTerms),
+      paymentTerms: isSample ? 'Free Sample' : (isPortalPaymentLocked || String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : paymentTerms),
       paymentMethod: isSample ? null : paymentMethod,
-      paymentMode: isSample ? null : paymentMethod,
-      paymentStatus: isSample ? 'NOT_APPLICABLE' : (String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING')),
+      paymentMode: isSample ? null : (isPortalPaymentLocked ? (portalOrderInfo?.paymentMethod || paymentMethod) : paymentMethod),
+      paymentStatus: isSample ? 'NOT_APPLICABLE' : (isPortalPaymentLocked || String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING')),
       paymentDetails: isSample ? undefined : (paymentMethod.includes('Bank')
         ? bankTransferDetails
         : (paymentMethod.includes('UPI') ? upiDetails : (paymentMethod.includes('Card') ? cardDetails : cashDetails))),
       termsAndConditions: orderTerms,
-      amountPaid: isSample ? 0 : (Number(advancePaid) || 0),
+      amountPaid: isSample
+        ? 0
+        : (isPortalPaymentLocked
+            ? Math.max(Number(portalOrderInfo?.paidAmount || 0), Number(portalOrderInfo?.grandTotal || 0), Number(advancePaid) || 0)
+            : (Number(advancePaid) || 0)),
       placeOfSupply: isInterState ? (placeOfSupply || '29') : sellerStateCode,
       sellerStateCode: sellerStateCode,
       buyerStateCode: isInterState ? (placeOfSupply || '29') : sellerStateCode,
@@ -4934,11 +4974,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <span>Commercial Order Mode:</span>
           </span>
           {portalOrderInfo && (
-            <span className="text-[11px] font-bold text-indigo-200 bg-indigo-900/70 px-2.5 py-1 rounded-sm border border-indigo-500/50">
-              Portal Order: {portalOrderInfo.orderNumber} • {portalOrderInfo.customer?.name}
-              {portalOrderInfo.deliveryMode ? ` • ${portalOrderInfo.deliveryMode}` : ''}
-              {portalOrderInfo.status ? ` • ${portalOrderInfo.status.replace(/_/g, ' ')}` : ''}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-indigo-200 bg-indigo-900/70 px-2.5 py-1 rounded-sm border border-indigo-500/50">
+                Portal Order: {portalOrderInfo.orderNumber} • {portalOrderInfo.customer?.name}
+                {portalOrderInfo.deliveryMode ? ` • ${portalOrderInfo.deliveryMode}` : ''}
+                {portalOrderInfo.status ? ` • ${portalOrderInfo.status.replace(/_/g, ' ')}` : ''}
+              </span>
+              {isPortalPaymentLocked && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-100 bg-emerald-700/80 px-2.5 py-1 rounded-sm border border-emerald-400/60">
+                  <Lock className="w-3 h-3" />
+                  PAID ₹{Number(portalOrderInfo.paidAmount || portalOrderInfo.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} • LOCKED
+                  {(portalOrderInfo.latestPayment?.cfPaymentId || portalOrderInfo.paymentReference) ? ` • Ref: ${portalOrderInfo.latestPayment?.bankReference || portalOrderInfo.latestPayment?.cfPaymentId || portalOrderInfo.paymentReference}` : ''}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -7361,10 +7410,70 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       <span>Payment Terms & Settlement Structure</span>
                     </div>
-                    <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
-                      Standard Credit Protocol
+                    <span className={`text-[10.5px] px-2 py-0.5 rounded-full font-bold border inline-flex items-center gap-1 ${
+                      isPortalPaymentLocked
+                        ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-400 dark:border-emerald-700'
+                        : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    }`}>
+                      {isPortalPaymentLocked && <Lock className="w-3 h-3" />}
+                      {isPortalPaymentLocked ? 'PAID & LOCKED' : 'Standard Credit Protocol'}
                     </span>
                   </div>
+
+                  {isPortalPaymentLocked && (
+                    <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 p-3 space-y-2 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          Verified Portal Payment — Permanently Locked (Read-Only)
+                        </span>
+                        <span className="font-mono font-black text-sm text-emerald-800 dark:text-emerald-300">
+                          ₹{Number(portalOrderInfo?.paidAmount || portalOrderInfo?.grandTotal || advancePaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[10.5px]">
+                        <div>
+                          <div className="text-slate-500 font-semibold">Method</div>
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {portalOrderInfo?.latestPayment?.methodSummary || portalOrderInfo?.paymentMethod || paymentMethod}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 font-semibold">Payment Ref / UTR / CF Pay ID</div>
+                          <div className="font-mono font-bold text-slate-900 dark:text-white break-all">
+                            {portalOrderInfo?.latestPayment?.bankReference || portalOrderInfo?.latestPayment?.cfPaymentId || portalOrderInfo?.paymentReference || '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 font-semibold">Gateway / Verified By</div>
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {portalOrderInfo?.latestPayment?.gateway || 'CASHFREE'}
+                            {portalOrderInfo?.latestPayment?.gatewayEnv ? ` (${portalOrderInfo.latestPayment.gatewayEnv})` : ''}
+                            {portalOrderInfo?.latestPayment?.webhookVerified ? ' • Webhook' : ''}
+                          </div>
+                        </div>
+                        {portalOrderInfo?.latestPayment?.cashfreeOrderId && (
+                          <div>
+                            <div className="text-slate-500 font-semibold">Cashfree Order ID</div>
+                            <div className="font-mono font-bold text-slate-900 dark:text-white break-all">
+                              {portalOrderInfo.latestPayment.cashfreeOrderId}
+                            </div>
+                          </div>
+                        )}
+                        {(portalOrderInfo?.latestPayment?.paidAt || portalOrderInfo?.paidAt) && (
+                          <div>
+                            <div className="text-slate-500 font-semibold">Paid At</div>
+                            <div className="font-mono font-bold text-slate-900 dark:text-white">
+                              {new Date(portalOrderInfo?.latestPayment?.paidAt || portalOrderInfo?.paidAt).toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-emerald-800/80 dark:text-emerald-300/80">
+                        This payment is already received and verified. Payment status, paid amount, mode, and reference cannot be edited on this Sale Order.
+                      </p>
+                    </div>
+                  )}
 
                   {/* Payment Terms Selector */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -7373,24 +7482,26 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         Payment Terms
                       </label>
                       <SearchableSelect
-                        value={paymentTerms}
+                        disabled={isPortalPaymentLocked}
+                        value={isPortalPaymentLocked ? 'PAID' : paymentTerms}
                         onChange={(e) => {
+                          if (isPortalPaymentLocked) return;
                           const val = e.target.value;
                           setPaymentTerms(val);
                           if (val === 'PAID') {
                             setAdvancePaid(financials.grandTotal);
                           }
                         }}
-                        className="w-full h-9 px-3 text-xs font-bold border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20"
+                        className="w-full h-9 px-3 text-xs font-bold border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-65 disabled:cursor-not-allowed"
                       >
                         <option value="PAID">PAID (Full Settlement)</option>
-                        <option value="Immediate Cash">Immediate Cash (Cash Sale)</option>
-                        <option value="Net 15">Net 15 Days (Credit)</option>
-                        <option value="Net 30">Net 30 Days (Credit)</option>
-                        <option value="Net 45">Net 45 Days (Credit)</option>
-                        <option value="Net 60">Net 60 Days (Credit)</option>
-                        <option value="Advance Received">Advance Received (Partial)</option>
-                        <option value="Not Paid">Not Paid (Due upon receipt)</option>
+                        {!isPortalPaymentLocked && <option value="Immediate Cash">Immediate Cash (Cash Sale)</option>}
+                        {!isPortalPaymentLocked && <option value="Net 15">Net 15 Days (Credit)</option>}
+                        {!isPortalPaymentLocked && <option value="Net 30">Net 30 Days (Credit)</option>}
+                        {!isPortalPaymentLocked && <option value="Net 45">Net 45 Days (Credit)</option>}
+                        {!isPortalPaymentLocked && <option value="Net 60">Net 60 Days (Credit)</option>}
+                        {!isPortalPaymentLocked && <option value="Advance Received">Advance Received (Partial)</option>}
+                        {!isPortalPaymentLocked && <option value="Not Paid">Not Paid (Due upon receipt)</option>}
                       </SearchableSelect>
                     </div>
 
@@ -7400,6 +7511,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         <label className="text-slate-600 dark:text-slate-300 font-semibold text-[11px]">
                           Advance Received (₹)
                         </label>
+                        {!isPortalPaymentLocked && (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -7432,6 +7544,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             Clear
                           </button>
                         </div>
+                        )}
                       </div>
                       <div className="relative">
                         <span className="absolute left-3 top-2 font-mono font-bold text-slate-400">₹</span>
@@ -7439,9 +7552,13 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           type="number"
                           step="0.01"
                           min="0"
+                          disabled={isPortalPaymentLocked}
                           value={advancePaid}
-                          onChange={(e) => setAdvancePaid(parseFloat(e.target.value) || 0)}
-                          className="w-full h-9 pl-7 pr-3 text-right font-mono font-black text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500/20"
+                          onChange={(e) => {
+                            if (isPortalPaymentLocked) return;
+                            setAdvancePaid(parseFloat(e.target.value) || 0);
+                          }}
+                          className="w-full h-9 pl-7 pr-3 text-right font-mono font-black text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-70 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -7466,8 +7583,14 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <button
                             key={mode.id}
                             type="button"
-                            onClick={() => setPaymentMethod(mode.id)}
-                            className={`p-2.5 rounded-lg border font-bold text-xs flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            disabled={isPortalPaymentLocked}
+                            onClick={() => {
+                              if (isPortalPaymentLocked) return;
+                              setPaymentMethod(mode.id);
+                            }}
+                            className={`p-2.5 rounded-lg border font-bold text-xs flex flex-col items-center justify-center gap-1.5 transition-all ${
+                              isPortalPaymentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                            } ${
                               isSelected
                                 ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-900 dark:text-amber-200 ring-2 ring-amber-500/20 shadow-xs'
                                 : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-750'
@@ -7483,7 +7606,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 </div>
 
                 {/* Dynamic Mode-Specific Settlement Panel */}
-                <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+                <fieldset disabled={isPortalPaymentLocked} className={`p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 ${isPortalPaymentLocked ? 'opacity-80' : ''}`}>
                   {/* Mode: Bank Transfer */}
                   {paymentMethod.includes('Bank') && (
                     <div className="space-y-3">
@@ -7767,7 +7890,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       </div>
                     </div>
                   )}
-                </div>
+                </fieldset>
               </div>
 
               {/* Right Column (Cols 5): General Ledger Double-Entry & PDF Terms */}
