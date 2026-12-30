@@ -3013,24 +3013,24 @@ Helpline: ${settings.companyMobile}`;
     const formattedPhone = formatPhoneNumber(phone);
     const isWhatsAppAvailable = await checkWhatsAppEligibility(phone);
     
-    const backendBaseUrl = process.env.BACKEND_URL || 'http://localhost:5000';
-    const publicPdfUrl = `${backendBaseUrl}/api/public/orders/${orderData.id}/pdf`;
+    const fmtWaINR = (val) => Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const customerOrderId = orderData.customerOrderNo || orderData.customerOrderNumber || orderData.portalOrderNumber || orderData.customerOrderId || '';
     const printableItems = (orderData.items || []).filter(item => !item.isPackingCharge && !item.is_packing_charge);
 
-    // Build itemized WhatsApp lines
+    // Build itemized WhatsApp lines (BMP-safe symbols, no broken emojis)
     const itemLines = printableItems.slice(0, 8).map((it, idx) => {
       const isRM = Boolean(it.rawMaterialId || it.rawMaterial || it.itemType === 'RAW_MATERIAL' || (!it.productId && !it.product));
-      const tag = isRM ? '🟣 [RM]' : '🟢 [FG]';
+      const tag = isRM ? '[RM]' : '[FG]';
       const name = it.productName || it.itemDescription || (isRM ? it.rawMaterial?.name : it.product?.name) || 'Item';
       const qty = Number(it.quantity || 1);
       const uom = it.uomName || (isRM ? (it.rawMaterial?.unit || 'kg') : (it.product?.unitOfSale || 'pcs'));
       const rate = Number(it.unitPrice || 0);
       const lineSub = Number(it.subtotal || (qty * rate));
-      return `${idx + 1}. ${tag} *${name}*\n   ${qty} ${uom} × ₹${rate.toFixed(2)} = ₹${lineSub.toFixed(2)}`;
+      return `${idx + 1}. *${tag} ${name}*\n   ${qty} ${uom} × ₹${fmtWaINR(rate)} = *₹${fmtWaINR(lineSub)}*`;
     }).join('\n');
 
     const extraItemsCount = printableItems.length - 8;
-    const extraItemsText = extraItemsCount > 0 ? `\n...and ${extraItemsCount} more items in PDF` : '';
+    const extraItemsText = extraItemsCount > 0 ? `\n   _...and ${extraItemsCount} more item(s) in the attached PDF_` : '';
 
     // Dynamic Product & Charges calculation for WhatsApp
     const waProductLines = (orderData.items || []).filter(i => !i.isPackingCharge && !i.is_packing_charge);
@@ -3039,7 +3039,7 @@ Helpline: ${settings.companyMobile}`;
     const waFreight = Number(orderData.freight || 0);
     const waPackingLinesSum = (orderData.items || [])
       .filter(i => i.isPackingCharge || i.is_packing_charge)
-      .reduce((s, i) => s + Number(i.subtotal || (Number(i.quantity || 1) * Number(it.unitPrice || 0))), 0);
+      .reduce((s, i) => s + Number(i.subtotal || (Number(i.quantity || 1) * Number(i.unitPrice || 0))), 0);
     const waPacking = Math.max(Number(orderData.packingCharges || 0), waPackingLinesSum);
     const waLoading = Number(orderData.loadingCharges || 0);
     const waOther = Number(orderData.otherCharges || 0);
@@ -3078,54 +3078,55 @@ Helpline: ${settings.companyMobile}`;
     let waTaxLines = '';
     if (waSlabs && waSlabs.length > 0) {
       if (!waIsInterState) {
-        waTaxLines = waSlabs.map(s => `• CGST ${s.halfRate}% : ₹${s.cgstAmount.toFixed(2)}\n• SGST ${s.halfRate}% : ₹${s.sgstAmount.toFixed(2)}`).join('\n');
+        waTaxLines = waSlabs.map(s => `• CGST ${s.halfRate}%: ₹${fmtWaINR(s.cgstAmount)}\n• SGST ${s.halfRate}%: ₹${fmtWaINR(s.sgstAmount)}`).join('\n');
       } else {
-        waTaxLines = waSlabs.map(s => `• IGST ${s.rate}% : ₹${s.igstAmount.toFixed(2)}`).join('\n');
+        waTaxLines = waSlabs.map(s => `• IGST ${s.rate}%: ₹${fmtWaINR(s.igstAmount)}`).join('\n');
       }
       const totalTaxAmt = waSlabs.reduce((acc, s) => acc + s.totalTax, 0);
-      waTaxLines += `\n• Total GST Tax : ₹${totalTaxAmt.toFixed(2)}`;
+      waTaxLines += `\n• Total GST Tax: ₹${fmtWaINR(totalTaxAmt)}`;
     } else {
       const totTax = Number(orderData.cgst || 0) + Number(orderData.sgst || 0) + Number(orderData.igst || 0);
       if (!waIsInterState) {
-        if (Number(orderData.cgst || 0) > 0) waTaxLines += `• CGST Tax : ₹${Number(orderData.cgst).toFixed(2)}\n`;
-        if (Number(orderData.sgst || 0) > 0) waTaxLines += `• SGST Tax : ₹${Number(orderData.sgst).toFixed(2)}\n`;
+        if (Number(orderData.cgst || 0) > 0) waTaxLines += `• CGST Tax: ₹${fmtWaINR(orderData.cgst)}\n`;
+        if (Number(orderData.sgst || 0) > 0) waTaxLines += `• SGST Tax: ₹${fmtWaINR(orderData.sgst)}\n`;
       } else {
-        if (Number(orderData.igst || 0) > 0) waTaxLines += `• IGST Tax : ₹${Number(orderData.igst).toFixed(2)}\n`;
+        if (Number(orderData.igst || 0) > 0) waTaxLines += `• IGST Tax: ₹${fmtWaINR(orderData.igst)}\n`;
       }
-      if (totTax > 0) waTaxLines += `• Total GST Tax : ₹${totTax.toFixed(2)}`;
+      if (totTax > 0) waTaxLines += `• Total GST Tax: ₹${fmtWaINR(totTax)}`;
     }
 
-    const caption = `🧾 *${docTitle.toUpperCase()}*
-🏢 *${settings.companyName}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 *Doc No:* ${docNo}
-📅 *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-IN')}
-👤 *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
-📞 *Phone:* ${phone}
-🏛️ *GSTIN:* ${orderData.customer?.gstin || orderData.taxRegNo || 'URP'}
-📍 *Supply:* ${orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State'}
+    const customerIdLine = customerOrderId ? `▪ *Customer Order ID:* ${customerOrderId}\n` : '';
+    const supplyLabel = orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State';
+    const payStatusLabel = String(orderData.paymentStatus || 'PENDING').toUpperCase();
 
-📦 *ITEMIZED BILL SUMMARY:*
+    const caption = `*${docTitle.toUpperCase()}*
+*${settings.companyName}*
+━━━━━━━━━━━━━━━━━━━━━━
+${customerIdLine}▪ *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-IN')}
+▪ *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
+▪ *Phone:* ${phone}
+▪ *GSTIN:* ${orderData.customer?.gstin || orderData.taxRegNo || 'URP'}
+▪ *Supply:* ${supplyLabel}
+━━━━━━━━━━━━━━━━━━━━━━
+*ITEMIZED SUMMARY*
 ${itemLines}${extraItemsText}
-
-💵 *FINANCIAL BREAKDOWN:*
-• Total Product Amount : ₹${waProductAmt.toFixed(2)}
-${waDisc > 0 ? `• Discount : -₹${waDisc.toFixed(2)}\n` : ''}${waFreight > 0 ? `• ${waFreightRateLabel} : ₹${waFreight.toFixed(2)}\n` : ''}${waPacking > 0 ? `• ${waPackingRateLabel} : ₹${waPacking.toFixed(2)}\n` : ''}${waLoading > 0 ? `• ${waLoadingRateLabel} : ₹${waLoading.toFixed(2)}\n` : ''}${waOther > 0 ? `• ${waOtherRateLabel} : ₹${waOther.toFixed(2)}\n` : ''}• *${waProductAndChargesLabel}* : ₹${waTotalProductAndCharges.toFixed(2)}
-${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off : ${Number(orderData.roundOff || 0) < 0 ? `-₹${Math.abs(Number(orderData.roundOff)).toFixed(2)}` : `+₹${Number(orderData.roundOff || 0).toFixed(2)}`}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *NET GRAND TOTAL: ₹${Number(orderData.grandTotal || 0).toFixed(2)}*
-🗣️ _${numberToIndianWords(Number(orderData.grandTotal || 0))}_
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💳 *PAYMENT SETTLEMENT:*
-• Terms : ${orderData.paymentTerms || (orderData.paymentStatus === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
-• Mode : ${orderData.paymentMode || orderData.paymentMethod || 'Bank Transfer'}
-• Status : ${orderData.paymentStatus || 'PENDING'}
-
-📥 *DOWNLOAD / VIEW PRINTABLE BILL PDF:*
-${publicPdfUrl}
-
+━━━━━━━━━━━━━━━━━━━━━━
+*BILL BREAKDOWN*
+• Product Amount: ₹${fmtWaINR(waProductAmt)}
+${waDisc > 0 ? `• Discount: -₹${fmtWaINR(waDisc)}\n` : ''}${waFreight > 0 ? `• ${waFreightRateLabel}: ₹${fmtWaINR(waFreight)}\n` : ''}${waPacking > 0 ? `• ${waPackingRateLabel}: ₹${fmtWaINR(waPacking)}\n` : ''}${waLoading > 0 ? `• ${waLoadingRateLabel}: ₹${fmtWaINR(waLoading)}\n` : ''}${waOther > 0 ? `• ${waOtherRateLabel}: ₹${fmtWaINR(waOther)}\n` : ''}• *${waProductAndChargesLabel}:* ₹${fmtWaINR(waTotalProductAndCharges)}
+${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off: ${Number(orderData.roundOff || 0) < 0 ? `-₹${Math.abs(Number(orderData.roundOff)).toFixed(2)}` : `+₹${Number(orderData.roundOff || 0).toFixed(2)}`}
+━━━━━━━━━━━━━━━━━━━━━━
+*NET GRAND TOTAL: ₹${fmtWaINR(orderData.grandTotal)}*
+_${numberToIndianWords(Number(orderData.grandTotal || 0))}_
+━━━━━━━━━━━━━━━━━━━━━━
+*PAYMENT DETAILS*
+• Terms: ${orderData.paymentTerms || (payStatusLabel === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
+• Mode: ${orderData.paymentMode || orderData.paymentMethod || 'Bank Transfer'}
+• Status: *${payStatusLabel}*
+━━━━━━━━━━━━━━━━━━━━━━
+_Official PDF document is attached herewith._
 Thank you for choosing *${settings.companyName}*!
-For queries, contact ${settings.companyMobile}`;
+Support: ${settings.companyMobile}`;
 
     if (isWhatsAppAvailable) {
       try {

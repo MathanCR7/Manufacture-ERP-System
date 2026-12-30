@@ -697,30 +697,26 @@ export default function SalesListPage() {
       console.error('Failed to trigger bill PDF download:', err);
     }
 
-    // 3. Prepare direct downloadable bill PDF link for WhatsApp recipient
-    const apiBase = import.meta.env.VITE_API_URL || (window.location.port === '5173' ? 'http://localhost:5000/api' : `${window.location.origin}/api`);
-    const baseUrl = apiBase.startsWith('http') ? apiBase : `${window.location.origin}${apiBase}`;
-    const publicPdfUrl = `${baseUrl}/public/orders/${order.id}/pdf`;
-
-    // 4. Construct rich itemized WhatsApp message matching printable PDF details
+    const fmtWaINR = (val) => Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const customerOrderId = getCustomerOrderId(fullOrder) || getCustomerOrderId(order) || fullOrder.customerOrderNo || fullOrder.customerOrderNumber || '';
     const isSampleWa = fullOrder.type === 'Sample Order' || fullOrder.orderMode === 'SAMPLE' || Boolean(fullOrder.isSample);
     const printableLines = (fullOrder.items || []).filter(i => !i.isPackingCharge && !i.is_packing_charge);
     const itemLines = printableLines.slice(0, 8).map((it, idx) => {
       const isRM = Boolean(it.rawMaterialId || it.itemType === 'RAW_MATERIAL');
-      const tag = isRM ? '🟣 [RM]' : '🟢 [FG]';
+      const tag = isRM ? '[RM]' : '[FG]';
       const name = it.productName || it.product?.name || it.itemDescription || (isRM ? it.rawMaterial?.name : 'Item');
       const qty = Number(it.quantity || 1);
       const uom = it.uomName || (isRM ? 'kg' : (it.product?.unitOfSale || 'pcs'));
       if (isSampleWa) {
-        return `${idx + 1}. ${tag} *${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
+        return `${idx + 1}. *${tag} ${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
       }
       const rate = Number(it.unitPrice || 0);
       const lineSub = Number(it.subtotal || (qty * rate));
-      return `${idx + 1}. ${tag} *${name}*\n   ${qty} ${uom} × ₹${rate.toFixed(2)} = ₹${lineSub.toFixed(2)}`;
+      return `${idx + 1}. *${tag} ${name}*\n   ${qty} ${uom} × ₹${fmtWaINR(rate)} = *₹${fmtWaINR(lineSub)}*`;
     }).join('\n');
 
     const extraItemsCount = printableLines.length - 8;
-    const extraItemsText = extraItemsCount > 0 ? `\n...and ${extraItemsCount} more items in PDF` : '';
+    const extraItemsText = extraItemsCount > 0 ? `\n   _...and ${extraItemsCount} more item(s) in the attached PDF_` : '';
     const waSampleTotalQty = printableLines.reduce((s, it) => s + Number(it.quantity || 0), 0);
     const rawGrandTotal = Number(fullOrder.grandTotal || fullOrder.totalSubtotal || 0);
     const amountInWords = numberToWordsINR(rawGrandTotal);
@@ -772,80 +768,77 @@ export default function SalesListPage() {
     if (waSlabs && waSlabs.length > 0) {
       if (!waIsInterState) {
         waTaxLines = waSlabs.map(s => 
-          `• CGST ${s.halfRate}% : ₹${s.cgstAmount.toFixed(2)}\n• SGST ${s.halfRate}% : ₹${s.sgstAmount.toFixed(2)}`
+          `• CGST ${s.halfRate}%: ₹${fmtWaINR(s.cgstAmount)}\n• SGST ${s.halfRate}%: ₹${fmtWaINR(s.sgstAmount)}`
         ).join('\n');
       } else {
         waTaxLines = waSlabs.map(s => 
-          `• IGST ${s.rate}% : ₹${s.igstAmount.toFixed(2)}`
+          `• IGST ${s.rate}%: ₹${fmtWaINR(s.igstAmount)}`
         ).join('\n');
       }
       const totalTaxSum = waSlabs.reduce((sum, s) => sum + s.totalTax, 0);
-      waTaxLines += `\n• Total GST Tax : ₹${totalTaxSum.toFixed(2)}`;
+      waTaxLines += `\n• Total GST Tax: ₹${fmtWaINR(totalTaxSum)}`;
     } else {
       const totalTax = Number(fullOrder.cgst || 0) + Number(fullOrder.sgst || 0) + Number(fullOrder.igst || 0);
       if (!waIsInterState) {
-        if (Number(fullOrder.cgst || 0) > 0) waTaxLines += `• CGST Tax : ₹${Number(fullOrder.cgst).toFixed(2)}\n`;
-        if (Number(fullOrder.sgst || 0) > 0) waTaxLines += `• SGST Tax : ₹${Number(fullOrder.sgst).toFixed(2)}\n`;
+        if (Number(fullOrder.cgst || 0) > 0) waTaxLines += `• CGST Tax: ₹${fmtWaINR(fullOrder.cgst)}\n`;
+        if (Number(fullOrder.sgst || 0) > 0) waTaxLines += `• SGST Tax: ₹${fmtWaINR(fullOrder.sgst)}\n`;
       } else {
-        if (Number(fullOrder.igst || 0) > 0) waTaxLines += `• IGST Tax : ₹${Number(fullOrder.igst).toFixed(2)}\n`;
+        if (Number(fullOrder.igst || 0) > 0) waTaxLines += `• IGST Tax: ₹${fmtWaINR(fullOrder.igst)}\n`;
       }
-      if (totalTax > 0) waTaxLines += `• Total GST Tax : ₹${totalTax.toFixed(2)}`;
+      if (totalTax > 0) waTaxLines += `• Total GST Tax: ₹${fmtWaINR(totalTax)}`;
     }
 
+    const customerIdLine = customerOrderId ? `▪ *Customer Order ID:* ${customerOrderId}\n` : '';
+    const supplyLabel = fullOrder.placeOfSupply ? fullOrder.placeOfSupply : 'Intra-State';
+    const supportPhone = activeSettings?.companyMobile || '+91 99404 54154';
+    const payStatusLabel = String(fullOrder.paymentStatus || 'PENDING').toUpperCase();
+
     const text = isSampleWa
-      ? `🎁 *${docTypeLabel}*
-🏢 *${company}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 *Doc No:* ${docNo}
-📅 *Date:* ${dateStr}
-👤 *Party:* ${custName}
-📞 *Phone:* ${rawPhone}
-📍 *Supply:* ${fullOrder.placeOfSupply ? fullOrder.placeOfSupply : 'Intra-State'}
-
-📦 *SAMPLE ITEMS DISPATCHED:*
+      ? `*${docTypeLabel}*
+*${company}*
+━━━━━━━━━━━━━━━━━━━━━━
+${customerIdLine}▪ *Date:* ${dateStr}
+▪ *Party:* ${custName}
+▪ *Phone:* ${rawPhone}
+▪ *Supply:* ${supplyLabel}
+━━━━━━━━━━━━━━━━━━━━━━
+*SAMPLE ITEMS DISPATCHED*
 ${itemLines || '1 Line Item'}${extraItemsText}
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🎁 *Total Sample Qty:* ${waSampleTotalQty} unit(s)
-💰 *Chargeable Value:* Free Sample (No Charge)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-📥 *DOWNLOAD / VIEW SAMPLE DISPATCH PDF:*
-${publicPdfUrl}
-
+━━━━━━━━━━━━━━━━━━━━━━
+• *Total Sample Qty:* ${waSampleTotalQty} unit(s)
+• *Chargeable Value:* Free Sample (No Charge)
+━━━━━━━━━━━━━━━━━━━━━━
+_Official PDF document is attached herewith._
 Thank you for choosing *${company}*!
-For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`
-      : `🧾 *${docTypeLabel}*
-🏢 *${company}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 *Doc No:* ${docNo}
-📅 *Date:* ${dateStr}
-👤 *Party:* ${custName}
-📞 *Phone:* ${rawPhone}
-🏛️ *GSTIN:* ${fullOrder.customer?.gstin || fullOrder.taxRegNo || 'URP'}
-📍 *Supply:* ${fullOrder.placeOfSupply ? fullOrder.placeOfSupply : 'Intra-State'}
-
-📦 *ITEMIZED BILL SUMMARY:*
+Support: ${supportPhone}`
+      : `*${docTypeLabel}*
+*${company}*
+━━━━━━━━━━━━━━━━━━━━━━
+${customerIdLine}▪ *Date:* ${dateStr}
+▪ *Party:* ${custName}
+▪ *Phone:* ${rawPhone}
+▪ *GSTIN:* ${fullOrder.customer?.gstin || fullOrder.taxRegNo || 'URP'}
+▪ *Supply:* ${supplyLabel}
+━━━━━━━━━━━━━━━━━━━━━━
+*ITEMIZED SUMMARY*
 ${itemLines || '1 Line Item'}${extraItemsText}
-
-💵 *FINANCIAL BREAKDOWN:*
-• Total Product Amount : ₹${waProductAmt.toFixed(2)}
-${waDisc > 0 ? `• Discount : -₹${waDisc.toFixed(2)}\n` : ''}${waFreight > 0 ? `• Freight & Logistics (${getWaRateText(waFreightRate)}) : ₹${waFreight.toFixed(2)}\n` : ''}${waPacking > 0 ? `• Package Charges (${getWaRateText(waPackingRate)}) : ₹${waPacking.toFixed(2)}\n` : ''}${waLoading > 0 ? `• Loading Charges (${getWaRateText(waLoadingRate)}) : ₹${waLoading.toFixed(2)}\n` : ''}${waOther > 0 ? `• Other Charges (${getWaRateText(waOtherRate)}) : ₹${waOther.toFixed(2)}\n` : ''}• *${waProductAndChargesLabel}* : ₹${waTotalProductAndCharges.toFixed(2)}
-${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off : ${Number(fullOrder.roundOff || 0) < 0 ? `-₹${Math.abs(Number(fullOrder.roundOff)).toFixed(2)}` : `+₹${Number(fullOrder.roundOff || 0).toFixed(2)}`}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *NET GRAND TOTAL: ₹${grandTotal}*
-🗣️ _${amountInWords}_
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💳 *PAYMENT SETTLEMENT:*
-• Terms : ${fullOrder.paymentTerms || (fullOrder.paymentStatus === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
-• Mode : ${fullOrder.paymentMode || fullOrder.paymentMethod || 'Bank Transfer'}
-• Status : ${fullOrder.paymentStatus || 'PENDING'}
-
-📥 *DOWNLOAD / VIEW PRINTABLE BILL PDF:*
-${publicPdfUrl}
-
+━━━━━━━━━━━━━━━━━━━━━━
+*BILL BREAKDOWN*
+• Product Amount: ₹${fmtWaINR(waProductAmt)}
+${waDisc > 0 ? `• Discount: -₹${fmtWaINR(waDisc)}\n` : ''}${waFreight > 0 ? `• Freight & Logistics (${getWaRateText(waFreightRate)}): ₹${fmtWaINR(waFreight)}\n` : ''}${waPacking > 0 ? `• Package Charges (${getWaRateText(waPackingRate)}): ₹${fmtWaINR(waPacking)}\n` : ''}${waLoading > 0 ? `• Loading Charges (${getWaRateText(waLoadingRate)}): ₹${fmtWaINR(waLoading)}\n` : ''}${waOther > 0 ? `• Other Charges (${getWaRateText(waOtherRate)}): ₹${fmtWaINR(waOther)}\n` : ''}• *${waProductAndChargesLabel}:* ₹${fmtWaINR(waTotalProductAndCharges)}
+${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off: ${Number(fullOrder.roundOff || 0) < 0 ? `-₹${Math.abs(Number(fullOrder.roundOff)).toFixed(2)}` : `+₹${Number(fullOrder.roundOff || 0).toFixed(2)}`}
+━━━━━━━━━━━━━━━━━━━━━━
+*NET GRAND TOTAL: ₹${grandTotal}*
+_${amountInWords}_
+━━━━━━━━━━━━━━━━━━━━━━
+*PAYMENT DETAILS*
+• Terms: ${fullOrder.paymentTerms || (payStatusLabel === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
+• Mode: ${fullOrder.paymentMode || fullOrder.paymentMethod || 'Bank Transfer'}
+• Status: *${payStatusLabel}*
+━━━━━━━━━━━━━━━━━━━━━━
+_Official PDF document is attached herewith._
 Thank you for choosing *${company}*!
-For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
+Support: ${supportPhone}`;
 
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
     window.open(waUrl, '_blank');
@@ -853,15 +846,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     // 5. Notify user with helpful feedback
     Swal.fire({
       icon: 'success',
-      title: isSampleWa ? 'WhatsApp Dispatched & Sample PDF Downloaded' : 'WhatsApp Dispatched & Bill PDF Downloaded',
+      title: isSampleWa ? 'WhatsApp Ready & Sample PDF Downloaded' : 'WhatsApp Ready & Bill PDF Downloaded',
       html: `
         <div class="text-left text-xs text-slate-600 dark:text-slate-300 space-y-2 pt-1">
           <div class="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-800 dark:text-emerald-200">
-            ✅ <b>Bill PDF Downloaded:</b> <span class="font-mono font-semibold">${pdfFilename}</span>
+            <b>Bill PDF Downloaded:</b> <span class="font-mono font-semibold">${pdfFilename}</span>
           </div>
-          <p>WhatsApp Web has been opened with your bill summary and direct PDF download link.</p>
+          <p>WhatsApp has been opened with the clean summary (Customer Order ID only, no PDF link).</p>
           <div class="p-2.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-lg text-indigo-800 dark:text-indigo-200">
-            📎 <b>Send File on WhatsApp:</b> You can drag & drop the downloaded <b>${pdfFilename}</b> file directly into your WhatsApp chat window to send the official PDF document as an attachment!
+            <b>Attach PDF on WhatsApp:</b> Drag & drop the downloaded <b>${pdfFilename}</b> file directly into the chat window.
           </div>
         </div>
       `,

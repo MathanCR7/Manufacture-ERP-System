@@ -4547,30 +4547,34 @@ export default function SalesOrderPage() {
       console.warn('PDF generation for WhatsApp failed:', pdfErr);
     }
 
-    // 2. Prepare Direct Public PDF Link
-    const apiBase = import.meta.env.VITE_API_URL || (window.location.port === '5173' ? 'http://localhost:5000/api' : `${window.location.origin}/api`);
-    const baseUrl = apiBase.startsWith('http') ? apiBase : `${window.location.origin}${apiBase}`;
-    const publicPdfUrl = orderData.id ? `${baseUrl}/public/orders/${orderData.id}/pdf` : `${baseUrl}/public/orders/pdf`;
-
-    // 3. Construct attractive itemized WhatsApp message
+    const fmtWaINR = (val) => Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const customerOrderId =
+      orderData.customerOrderNo ||
+      orderData.customerOrderNumber ||
+      orderData.portalOrderNumber ||
+      portalOrderInfo?.orderNumber ||
+      loadedOrderData?.customerOrderNo ||
+      loadedOrderData?.customerOrderNumber ||
+      loadedOrderData?.portalOrderNumber ||
+      '';
     const isSampleWa = orderData.type === 'Sample Order' || orderData.orderMode === 'SAMPLE' || Boolean(orderData.isSample);
     const printableLines = (orderData.items || []).filter(i => !i.isPackingCharge && !i.is_packing_charge);
     const itemLines = printableLines.slice(0, 8).map((it, idx) => {
       const isRM = Boolean(it.rawMaterialId || it.itemType === 'RAW_MATERIAL');
-      const tag = isRM ? '🟣 [RM]' : '🟢 [FG]';
+      const tag = isRM ? '[RM]' : '[FG]';
       const name = it.productName || it.itemDescription || 'Item';
       const qty = Number(it.quantity || 1);
       const uom = it.uomName || (isRM ? 'kg' : 'pcs');
       if (isSampleWa) {
-        return `${idx + 1}. ${tag} *${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
+        return `${idx + 1}. *${tag} ${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
       }
       const rate = Number(it.unitPrice || 0);
       const lineSub = Number(it.subtotal || (qty * rate));
-      return `${idx + 1}. ${tag} *${name}*\n   ${qty} ${uom} × ₹${rate.toFixed(2)} = ₹${lineSub.toFixed(2)}`;
+      return `${idx + 1}. *${tag} ${name}*\n   ${qty} ${uom} × ₹${fmtWaINR(rate)} = *₹${fmtWaINR(lineSub)}*`;
     }).join('\n');
 
     const extraItemsCount = printableLines.length - 8;
-    const extraItemsText = extraItemsCount > 0 ? `\n...and ${extraItemsCount} more items in PDF` : '';
+    const extraItemsText = extraItemsCount > 0 ? `\n   _...and ${extraItemsCount} more item(s) in the attached PDF_` : '';
     const waSampleTotalQty = printableLines.reduce((s, it) => s + Number(it.quantity || 0), 0);
 
     const grandTotalFormatted = Number(orderData.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
@@ -4607,94 +4611,92 @@ export default function SalesOrderPage() {
     if (waSlabs && waSlabs.length > 0) {
       if (!waIsInterState) {
         waTaxLines = waSlabs.map(s => 
-          `• CGST ${s.halfRate}% : ₹${s.cgstAmount.toFixed(2)}\n• SGST ${s.halfRate}% : ₹${s.sgstAmount.toFixed(2)}`
+          `• CGST ${s.halfRate}%: ₹${fmtWaINR(s.cgstAmount)}\n• SGST ${s.halfRate}%: ₹${fmtWaINR(s.sgstAmount)}`
         ).join('\n');
       } else {
         waTaxLines = waSlabs.map(s => 
-          `• IGST ${s.rate}% : ₹${s.igstAmount.toFixed(2)}`
+          `• IGST ${s.rate}%: ₹${fmtWaINR(s.igstAmount)}`
         ).join('\n');
       }
       const totalTaxSum = waSlabs.reduce((sum, s) => sum + s.totalTax, 0);
-      waTaxLines += `\n• Total GST Tax : ₹${totalTaxSum.toFixed(2)}`;
+      waTaxLines += `\n• Total GST Tax: ₹${fmtWaINR(totalTaxSum)}`;
     } else {
       const totalTax = Number(orderData.cgst || 0) + Number(orderData.sgst || 0) + Number(orderData.igst || 0);
       if (!waIsInterState) {
-        if (Number(orderData.cgst || 0) > 0) waTaxLines += `• CGST Tax : ₹${Number(orderData.cgst).toFixed(2)}\n`;
-        if (Number(orderData.sgst || 0) > 0) waTaxLines += `• SGST Tax : ₹${Number(orderData.sgst).toFixed(2)}\n`;
+        if (Number(orderData.cgst || 0) > 0) waTaxLines += `• CGST Tax: ₹${fmtWaINR(orderData.cgst)}\n`;
+        if (Number(orderData.sgst || 0) > 0) waTaxLines += `• SGST Tax: ₹${fmtWaINR(orderData.sgst)}\n`;
       } else {
-        if (Number(orderData.igst || 0) > 0) waTaxLines += `• IGST Tax : ₹${Number(orderData.igst).toFixed(2)}\n`;
+        if (Number(orderData.igst || 0) > 0) waTaxLines += `• IGST Tax: ₹${fmtWaINR(orderData.igst)}\n`;
       }
-      if (totalTax > 0) waTaxLines += `• Total GST Tax : ₹${totalTax.toFixed(2)}`;
+      if (totalTax > 0) waTaxLines += `• Total GST Tax: ₹${fmtWaINR(totalTax)}`;
     }
 
+    const companyLabel = liveCompany?.companyName || 'LEONEX';
+    const customerIdLine = customerOrderId ? `▪ *Customer Order ID:* ${customerOrderId}\n` : '';
+    const supplyLabel = orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State';
+    const supportPhone = liveCompany?.companyMobile || '+91 99404 54154';
+    const payStatusLabel = String(orderData.paymentStatus || 'PENDING').toUpperCase();
+
     const text = isSampleWa
-      ? `🎁 *SAMPLE ORDER (FREE SAMPLE)*
-🏢 *${liveCompany?.companyName || 'LEONEX'}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 *Doc No:* ${orderData.docNo || orderData.referenceNo}
-📅 *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-GB')}
-👤 *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
-📞 *Phone:* ${rawPhone}
-📍 *Place of Supply:* ${orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State'}
-
-📦 *SAMPLE ITEMS DISPATCHED:*
+      ? `*SAMPLE ORDER (FREE SAMPLE)*
+*${companyLabel}*
+━━━━━━━━━━━━━━━━━━━━━━
+${customerIdLine}▪ *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-GB')}
+▪ *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
+▪ *Phone:* ${rawPhone}
+▪ *Supply:* ${supplyLabel}
+━━━━━━━━━━━━━━━━━━━━━━
+*SAMPLE ITEMS DISPATCHED*
 ${itemLines}${extraItemsText}
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🎁 *Total Sample Qty:* ${waSampleTotalQty} unit(s)
-💰 *Chargeable Value:* Free Sample (No Charge)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-📥 *DOWNLOAD / VIEW SAMPLE DISPATCH PDF:*
-${publicPdfUrl}
-
-Thank you for choosing *${liveCompany?.companyName || 'LEONEX'}*!
-For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`
-      : `🧾 *${orderData.type ? orderData.type.toUpperCase() : 'TAX INVOICE'}*
-🏢 *${liveCompany?.companyName || 'LEONEX'}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 *Doc No:* ${orderData.docNo || orderData.referenceNo}
-📅 *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-GB')}
-👤 *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
-📞 *Phone:* ${rawPhone}
-🏛️ *GSTIN:* ${orderData.customer?.gstin || orderData.taxRegNo || 'URP'}
-📍 *Place of Supply:* ${orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State'}
-
-📦 *ITEMIZED BILL SUMMARY:*
+━━━━━━━━━━━━━━━━━━━━━━
+• *Total Sample Qty:* ${waSampleTotalQty} unit(s)
+• *Chargeable Value:* Free Sample (No Charge)
+━━━━━━━━━━━━━━━━━━━━━━
+_Official PDF document is attached herewith._
+Thank you for choosing *${companyLabel}*!
+Support: ${supportPhone}`
+      : `*${orderData.type ? orderData.type.toUpperCase() : 'TAX INVOICE'}*
+*${companyLabel}*
+━━━━━━━━━━━━━━━━━━━━━━
+${customerIdLine}▪ *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-GB')}
+▪ *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
+▪ *Phone:* ${rawPhone}
+▪ *GSTIN:* ${orderData.customer?.gstin || orderData.taxRegNo || 'URP'}
+▪ *Supply:* ${supplyLabel}
+━━━━━━━━━━━━━━━━━━━━━━
+*ITEMIZED SUMMARY*
 ${itemLines}${extraItemsText}
-
-💵 *FINANCIAL BREAKDOWN:*
-• Total Product Amount : ₹${waProductAmt.toFixed(2)}
-${waDisc > 0 ? `• Discount : -₹${waDisc.toFixed(2)}\n` : ''}${waFreight > 0 ? `• Freight & Logistics (${getChargeBadgeText(freightTaxCode)}) : ₹${waFreight.toFixed(2)}\n` : ''}${waPacking > 0 ? `• Package Charges (${getChargeBadgeText(packingTaxCode)}) : ₹${waPacking.toFixed(2)}\n` : ''}${waLoading > 0 ? `• Loading Charges (${getChargeBadgeText(loadingTaxCode)}) : ₹${waLoading.toFixed(2)}\n` : ''}${waOther > 0 ? `• Other Charges (${getChargeBadgeText(otherTaxCode)}) : ₹${waOther.toFixed(2)}\n` : ''}• *${waProductAndChargesLabel}* : ₹${waTotalProductAndCharges.toFixed(2)}
-${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off : ${Number(orderData.roundOff || 0) < 0 ? `-₹${Math.abs(Number(orderData.roundOff)).toFixed(2)}` : `+₹${Number(orderData.roundOff || 0).toFixed(2)}`}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *NET GRAND TOTAL: ₹${grandTotalFormatted}*
-🗣️ _${amountInWords}_
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💳 *PAYMENT SETTLEMENT:*
-• Mode : ${orderData.paymentMode || orderData.paymentMethod || orderData.paymentTerms || 'Bank Transfer'}
-• Status : ${orderData.paymentStatus || 'PENDING'}
-
-📥 *DOWNLOAD / VIEW PRINTABLE BILL PDF:*
-${publicPdfUrl}
-
-Thank you for choosing *${liveCompany?.companyName || 'LEONEX'}*!
-For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
+━━━━━━━━━━━━━━━━━━━━━━
+*BILL BREAKDOWN*
+• Product Amount: ₹${fmtWaINR(waProductAmt)}
+${waDisc > 0 ? `• Discount: -₹${fmtWaINR(waDisc)}\n` : ''}${waFreight > 0 ? `• Freight & Logistics (${getChargeBadgeText(freightTaxCode)}): ₹${fmtWaINR(waFreight)}\n` : ''}${waPacking > 0 ? `• Package Charges (${getChargeBadgeText(packingTaxCode)}): ₹${fmtWaINR(waPacking)}\n` : ''}${waLoading > 0 ? `• Loading Charges (${getChargeBadgeText(loadingTaxCode)}): ₹${fmtWaINR(waLoading)}\n` : ''}${waOther > 0 ? `• Other Charges (${getChargeBadgeText(otherTaxCode)}): ₹${fmtWaINR(waOther)}\n` : ''}• *${waProductAndChargesLabel}:* ₹${fmtWaINR(waTotalProductAndCharges)}
+${waTaxLines ? `${waTaxLines}\n` : ''}• Round-Off: ${Number(orderData.roundOff || 0) < 0 ? `-₹${Math.abs(Number(orderData.roundOff)).toFixed(2)}` : `+₹${Number(orderData.roundOff || 0).toFixed(2)}`}
+━━━━━━━━━━━━━━━━━━━━━━
+*NET GRAND TOTAL: ₹${grandTotalFormatted}*
+_${amountInWords}_
+━━━━━━━━━━━━━━━━━━━━━━
+*PAYMENT DETAILS*
+• Mode: ${orderData.paymentMode || orderData.paymentMethod || orderData.paymentTerms || 'Bank Transfer'}
+• Status: *${payStatusLabel}*
+━━━━━━━━━━━━━━━━━━━━━━
+_Official PDF document is attached herewith._
+Thank you for choosing *${companyLabel}*!
+Support: ${supportPhone}`;
 
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
     window.open(waUrl, '_blank');
 
     Swal.fire({
       icon: 'success',
-      title: 'WhatsApp Dispatched & Bill PDF Downloaded',
+      title: 'WhatsApp Ready & Bill PDF Downloaded',
       html: `
         <div class="text-left text-xs text-slate-600 dark:text-slate-300 space-y-2 pt-1">
           <div class="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-800 dark:text-emerald-200">
-            ✅ <b>Bill PDF Downloaded:</b> <span class="font-mono font-semibold">${pdfFilename}</span>
+            <b>Bill PDF Downloaded:</b> <span class="font-mono font-semibold">${pdfFilename}</span>
           </div>
-          <p>WhatsApp Web has been opened with your bill summary and direct PDF download link.</p>
+          <p>WhatsApp has been opened with the clean summary (Customer Order ID only, no PDF link).</p>
           <div class="p-2.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-lg text-indigo-800 dark:text-indigo-200">
-            📎 <b>Send File on WhatsApp:</b> You can drag & drop the downloaded <b>${pdfFilename}</b> file directly into your WhatsApp chat window to send the official PDF document as an attachment!
+            <b>Attach PDF on WhatsApp:</b> Drag & drop the downloaded <b>${pdfFilename}</b> file directly into the chat window.
           </div>
         </div>
       `,
