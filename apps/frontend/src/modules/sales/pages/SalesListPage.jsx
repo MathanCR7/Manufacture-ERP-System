@@ -1463,6 +1463,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       selectedOrder.isInvoicedOrder ||
       (selectedOrder.childOrders && selectedOrder.childOrders.some(c => c.type === 'Invoice' || c.orderType === 'Invoice'))
     );
+    const isDeliveredSelected = String(selectedOrder.status || '').trim().toLowerCase().includes('delivered');
+    const isInvoicedOrDeliveredSelected = isInvoice || isInvoicedOrder || isDeliveredSelected;
     const isOrderLocked = isConvertedQuote || isInvoicedOrder;
 
     const clientCustName = selectedOrder.customer?.name || selectedOrder.customerName || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client');
@@ -1704,13 +1706,30 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             )}
 
             {!isEditing ? (
-              isOrderLocked ? (
-                <div
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-400 text-xs font-bold shadow-xs"
-                  title={isConvertedQuote ? "Quotation converted to Sales Order cannot be changed, edited, or deleted" : "Sales Order converted to Tax Invoice cannot be changed, edited, or deleted"}
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Document Locked (Immutable)</span>
+              isOrderLocked || isInvoicedOrDeliveredSelected ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <div
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-400 text-xs font-bold shadow-xs"
+                    title={isConvertedQuote ? "Quotation converted to Sales Order cannot be changed, edited, or deleted" : "Invoiced / Delivered document cannot be edited. Only courier & tracking details can be updated."}
+                  >
+                    <Lock className="w-3.5 h-3.5 text-amber-500" />
+                    <span>{isConvertedQuote ? 'Document Locked (Immutable)' : 'Locked • Courier Only'}</span>
+                  </div>
+                  {(isInvoice || isSO) && !isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setTrackingModalOrder(selectedOrder)}
+                      className={`h-8 w-8 rounded-xl flex items-center justify-center border shadow-xs transition-transform active:scale-95 cursor-pointer ${
+                        selectedOrder.shipmentTracking
+                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                          : 'bg-cyan-50 hover:bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
+                      }`}
+                      title={selectedOrder.shipmentTracking ? `Update Courier Tracking (${selectedOrder.shipmentTracking.courierCompany}: ${selectedOrder.shipmentTracking.awbNumber})` : 'Add Courier & Shipment Tracking Details'}
+                      aria-label="Update courier details"
+                    >
+                      <Truck className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -4256,6 +4275,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const convertedTarget = order.convertedToOrder || (order.childOrders && order.childOrders[0]) || order.documentChain?.find(d => d.type === 'Sales Order');
     const isInvoicedOrder = isSalesOrderConvertedToInvoice(order);
     const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
+    const isDelivered = String(order.status || '').trim().toLowerCase().includes('delivered');
+    const isInvoicedOrDeliveredDoc = isInvoice || isInvoicedOrder || isDelivered;
     const isDocLocked = isConvertedQuote || isInvoicedOrder;
     const taxBreakdown = computeSalesOrderTaxBreakdown(order);
     const grandTotalVal = taxBreakdown.grandTotal;
@@ -4280,6 +4301,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       convertedTarget,
       isInvoicedOrder,
       invoicedTarget,
+      isDelivered,
+      isInvoicedOrDeliveredDoc,
       isDocLocked,
       grandTotalVal,
       withoutGstVal,
@@ -4497,7 +4520,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       isConvertedQuote,
       convertedTarget,
       isInvoicedOrder,
-      invoicedTarget
+      invoicedTarget,
+      isInvoicedOrDeliveredDoc
     } = meta;
 
     const btnSize = showLabels ? 'h-6.5 px-2' : 'w-6 h-6';
@@ -4542,19 +4566,19 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <button
             type="button"
             onClick={() => setTrackingModalOrder(order)}
-            className={`h-6 px-1.5 gap-1 font-bold text-[9.5px] rounded-md flex items-center justify-center border shadow-xs transition-transform active:scale-95 cursor-pointer ${
+            className={`${iconBtnSize} rounded-md flex items-center justify-center border shadow-xs transition-transform active:scale-95 cursor-pointer ${
               order.shipmentTracking
                 ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                 : 'bg-cyan-50 hover:bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700'
             }`}
             title={order.shipmentTracking ? `Update Courier Tracking (${order.shipmentTracking.courierCompany}: ${order.shipmentTracking.awbNumber})` : 'Add Courier & Shipment Tracking Details'}
+            aria-label={order.shipmentTracking ? 'Update courier tracking' : 'Add courier details'}
           >
             <Truck className={iconCls} />
-            <span>{order.shipmentTracking ? 'Tracked' : 'Courier'}</span>
           </button>
         )}
 
-        {isDocLocked ? (
+        {isInvoicedOrDeliveredDoc ? null : isDocLocked ? (
           <button
             type="button"
             disabled
