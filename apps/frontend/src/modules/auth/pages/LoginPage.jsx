@@ -6,11 +6,8 @@ import {
   Lock,
   Mail,
   ChevronRight,
-  LayoutDashboard,
   Factory,
   ShieldCheck,
-  Sparkles,
-  Activity,
   Eye,
   EyeOff,
   Phone,
@@ -19,6 +16,11 @@ import {
   AlertTriangle,
   Building2,
   User,
+  ShoppingCart,
+  Boxes,
+  CreditCard,
+  Handshake,
+  Users,
 } from 'lucide-react';
 import { getRedirectPathByRole } from '@/app/store/authStore';
 
@@ -44,10 +46,12 @@ const formatPhoneDisplay = (phone) => {
 };
 
 const FEATURES = [
-  { icon: Factory, title: 'Smart Production', desc: 'Real-time floor monitoring' },
-  { icon: ShieldCheck, title: 'Quality Control', desc: 'Automated compliance checks' },
-  { icon: Activity, title: 'Live Analytics', desc: 'Data-driven insights' },
-  { icon: LayoutDashboard, title: 'Unified View', desc: 'Centralized command center' },
+  { icon: ShoppingCart, title: 'Purchase Order', desc: 'Vendors, POs & GRN flow' },
+  { icon: Boxes, title: 'Inventory', desc: 'Real-time stock & batches' },
+  { icon: Factory, title: 'Production', desc: 'Floor batches & QC checks' },
+  { icon: CreditCard, title: 'Sales & Payment Gateway', desc: 'Orders, GST & online pay' },
+  { icon: Handshake, title: 'CRM Module', desc: 'Leads, deals & follow-ups' },
+  { icon: Users, title: 'HRM Module', desc: 'Attendance, leave & staff' },
 ];
 
 const LoginPage = () => {
@@ -190,43 +194,50 @@ const LoginPage = () => {
           transition={{ duration: 0.65, ease: 'easeOut', delay: 0.05 }}
           className="hidden lg:flex flex-col flex-1 min-w-0 max-w-xl"
         >
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 w-fit mb-4 backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            <span className="text-[11px] font-medium tracking-wide text-slate-200">
-              Next-Gen Enterprise Resource Planning
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-400/25 w-fit mb-3.5 backdrop-blur-md">
+            <Building2 className="w-3.5 h-3.5 text-indigo-300" />
+            <span className="text-[11px] font-bold tracking-wider uppercase text-indigo-200">
+              VITTA INDUSTRIES
             </span>
           </div>
 
-          <h1 className="text-4xl xl:text-[2.75rem] font-black text-white leading-[1.1] tracking-tight mb-3.5">
-            Intelligent <br />
+          <h1 className="text-4xl xl:text-[2.75rem] font-black text-white leading-[1.08] tracking-tight mb-3">
+            Manufacturing{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-400">
-              Manufacturing
-            </span>{' '}
-            Platform
+              ERP
+            </span>
           </h1>
 
-          <p className="text-sm text-slate-400 leading-relaxed mb-6 max-w-md font-light">
-            Streamline production, track inventory in real time, and use live analytics to scale operations effortlessly.
+          <p className="text-sm text-slate-400 leading-relaxed mb-5 max-w-md font-light">
+            Unified platform for Purchase Order, Inventory, Production, Sales with Payment Gateway, CRM, and HRM operations.
           </p>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 max-w-lg">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-3.5 max-w-lg">
             {FEATURES.map((feature, i) => (
               <motion.div
                 key={feature.title}
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.2 + i * 0.08 }}
-                className="flex items-start gap-3 group"
+                transition={{ duration: 0.4, delay: 0.16 + i * 0.06 }}
+                className="flex items-start gap-2.5 group"
               >
                 <div className="p-2 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm text-indigo-400 group-hover:bg-indigo-500/15 group-hover:text-indigo-300 transition-colors shrink-0">
                   <feature.icon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-slate-200 text-sm leading-tight">{feature.title}</h3>
+                  <h3 className="font-semibold text-slate-200 text-[13px] leading-tight">{feature.title}</h3>
                   <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{feature.desc}</p>
                 </div>
               </motion.div>
             ))}
+          </div>
+
+          <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 w-fit backdrop-blur-md">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="text-[11px] font-semibold text-emerald-200">
+              Secured by Cashfree
+            </span>
+            <span className="text-[10px] text-emerald-400/80">• UPI, QR, Cards &amp; Net Banking</span>
           </div>
         </motion.div>
 
@@ -246,8 +257,11 @@ const LoginPage = () => {
 
               {/* Compact Header */}
               <div className="text-center mb-4 relative z-10">
-                <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 mb-2.5 shadow-[0_0_24px_rgba(99,102,241,0.45)] border border-white/15">
+                <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 mb-2 shadow-[0_0_24px_rgba(99,102,241,0.45)] border border-white/15">
                   <Factory className="w-5 h-5 text-white" />
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-300 mb-0.5">
+                  VITTA INDUSTRIES • Manufacturing ERP
                 </div>
                 <h2 className="text-xl font-bold text-white tracking-tight">Welcome Back</h2>
                 <p className="text-slate-400 text-xs mt-0.5">Enter your credentials to access your workspace</p>
@@ -434,7 +448,7 @@ const LoginPage = () => {
                 </motion.button>
               </form>
 
-              <div className="mt-4 pt-3 border-t border-white/10 text-center relative z-10">
+              <div className="mt-4 pt-3 border-t border-white/10 text-center relative z-10 space-y-2">
                 <p className="text-[11px] text-slate-500">
                   Having trouble logging in?{' '}
                   <button
@@ -445,6 +459,10 @@ const LoginPage = () => {
                     Contact System Administrator
                   </button>
                 </p>
+                <div className="inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-emerald-300/90">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Secured by Cashfree</span>
+                </div>
               </div>
             </div>
           </div>
