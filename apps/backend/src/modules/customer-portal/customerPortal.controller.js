@@ -3,12 +3,19 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../../database/prisma');
 const env = require('../../config/env');
 const { ensureCustomerPortalSchema } = require('../../database/migrations/ensure_customer_portal_schema');
+const { ensureCashfreePaymentSchema } = require('../../database/migrations/ensure_cashfree_payment_schema');
 const {
   ensureShipmentTrackingSchema,
   fetchTrackingByOrderIds,
   sanitizeTrackingForCustomer
 } = require('../../database/migrations/ensure_shipment_tracking_schema');
 const cashfreeService = require('./cashfree.service');
+const {
+  isPaidPaymentStatus,
+  assertPaymentStatusNotDowngraded,
+  getClientMeta,
+  recordPaymentEvent
+} = require('./paymentLock.helper');
 const documentSeriesService = require('../../services/documentSeries.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
@@ -21,6 +28,239 @@ const {
 ensureCustomerPortalSchema().catch((err) => {
   console.warn('[CustomerPortal] Lazy schema init warning:', err.message);
 });
+ensureCashfreePaymentSchema().catch((err) => {
+  console.warn('[CustomerPortal] Cashfree schema init warning:', err.message);
+});
+
+const ALLOWED_PAYMENT_SELECTIONS = new Set(['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER']);
+
+async function getBankTransferDetails() {
+  const fromEnv = {
+    accountName: env.PAYMENT_BANK_ACCOUNT_NAME || '',
+    bankName: env.PAYMENT_BANK_NAME || '',
+    accountNo: env.PAYMENT_BANK_ACCOUNT_NO || '',
+    ifsc: env.PAYMENT_BANK_IFSC || '',
+    branch: env.PAYMENT_BANK_BRANCH || '',
+    upiVpa: env.PAYMENT_UPI_VPA || ''
+  };
+  if (fromEnv.accountNo && fromEnv.ifsc) {
+    return { ...fromEnv, configured: true };
+  }
+  try {
+    const rows = await prisma.$queryRawUnsafe(`
+      SELECT company_name, bank_name, account_number, ifsc_code, bank_branch
+      FROM company_details
+      ORDER BY updated_at DESC, id DESC
+      LIMIT 1
+    `).catch(() => []);
+    const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    if (row && (row.account_number || row.ifsc_code)) {
+      return {
+        accountName: fromEnv.accountName || row.company_name || '',
+        bankName: fromEnv.bankName || row.bank_name || '',
+        accountNo: fromEnv.accountNo || row.account_number || '',
+        ifsc: fromEnv.ifsc || row.ifsc_code || '',
+        branch: fromEnv.branch || row.bank_branch || '',
+        upiVpa: fromEnv.upiVpa || '',
+        configured: Boolean(fromEnv.accountNo || row.account_number)
+      };
+    }
+  } catch (_) {}
+  return { ...fromEnv, configured: Boolean(fromEnv.accountNo || fromEnv.upiVpa) };
+}
+
+function sanitizePaymentForCustomer(p) {
+  if (!p) return null;
+  return {
+    id: p.id,
+    portalOrderId: p.portalOrderId,
+    orderNumber: p.orderNumber,
+    gateway: p.gateway,
+    gatewayEnv: p.gatewayEnv || null,
+    cashfreeOrderId: p.cashfreeOrderId || null,
+    cfPaymentId: p.cfPaymentId || null,
+    bankReference: p.bankReference || null,
+    paymentGroup: p.paymentGroup || null,
+    paymentMethod: p.paymentMethod || null,
+    methodSummary: p.methodSummary || null,
+    currency: p.currency || 'INR',
+    expectedAmount: Number(p.expectedAmount || 0),
+    paidAmount: Number(p.paidAmount || 0),
+    convenienceFee: 0,
+    status: p.status,
+    webhookVerified: Boolean(p.webhookVerified),
+    failureReason: p.failureReason || null,
+    paidAt: p.paidAt || null,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt
+  };
+}
+
+/**
+ * Shared atomic helper that marks a portal order & linked ERP orders permanently PAID
+ * once server-side Cashfree verification or webhook confirms PAID + exact amount match.
+ */
+async function markPortalOrderPaidAtomic({
+  order,
+  paymentRecord = null,
+  verifyResult,
+  source,
+  webhookVerified = false,
+  webhookEventId = null,
+  actorId = null,
+  actorName = null,
+  ipAddress = null,
+  userAgent = null,
+  req = null
+}) {
+  const expectedTotal = round2(order.grandTotal || 0);
+  const alreadyPaid = isPaidPaymentStatus(order.paymentStatus) || Boolean(order.paymentLocked);
+  const methodCode = verifyResult.paymentMethod || 'CASHFREE_ONLINE';
+  const channelLabel = verifyResult.paymentGroup || 'ONLINE';
+  const paidAt = verifyResult.paymentTime ? new Date(verifyResult.paymentTime) : (order.paidAt || new Date());
+  const validPaidAt = Number.isNaN(paidAt.getTime()) ? new Date() : paidAt;
+  const reference = verifyResult.bankReference || verifyResult.cfPaymentId || order.cashfreeOrderId;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const updatedOrder = alreadyPaid
+      ? await tx.customerPortalOrder.findUnique({ where: { id: order.id }, include: { items: true } })
+      : await tx.customerPortalOrder.update({
+          where: { id: order.id },
+          data: {
+            paymentStatus: 'PAID',
+            paymentLocked: true,
+            paymentModeSelection: order.paymentModeSelection || 'CASHFREE_ONLINE',
+            paidAmount: expectedTotal,
+            paymentMethod: methodCode,
+            paymentChannel: channelLabel,
+            cashfreePaymentId: verifyResult.cfPaymentId || order.cashfreePaymentId,
+            paymentReference: reference || order.paymentReference,
+            paidAt: validPaidAt,
+            paymentMeta: {
+              ...(typeof order.paymentMeta === 'object' && order.paymentMeta ? order.paymentMeta : {}),
+              verifiedAt: new Date().toISOString(),
+              verifiedBy: source,
+              webhookVerified: Boolean(webhookVerified || order.paymentMeta?.webhookVerified),
+              channel: channelLabel,
+              methodSummary: verifyResult.methodSummary || null,
+              bankReference: verifyResult.bankReference || null,
+              cfPaymentId: verifyResult.cfPaymentId || null,
+              gatewayEnv: verifyResult.env || cashfreeService.getCashfreeEnv(),
+              convenienceFee: 0,
+              amountMatchedExact: true
+            }
+          },
+          include: { items: true }
+        });
+
+    let savedPayment = null;
+    if (tx.customerPortalPayment && typeof tx.customerPortalPayment.upsert === 'function') {
+      if (paymentRecord?.id) {
+        savedPayment = await tx.customerPortalPayment.update({
+          where: { id: paymentRecord.id },
+          data: {
+            status: 'PAID',
+            paidAmount: expectedTotal,
+            cfOrderId: verifyResult.cfOrderId || paymentRecord.cfOrderId,
+            cfPaymentId: verifyResult.cfPaymentId || paymentRecord.cfPaymentId,
+            bankReference: verifyResult.bankReference || paymentRecord.bankReference,
+            paymentGroup: channelLabel,
+            paymentMethod: methodCode,
+            methodSummary: verifyResult.methodSummary || paymentRecord.methodSummary,
+            gatewayFee: verifyResult.gatewayFee !== null ? verifyResult.gatewayFee : paymentRecord.gatewayFee,
+            gatewayTax: verifyResult.gatewayTax !== null ? verifyResult.gatewayTax : paymentRecord.gatewayTax,
+            netSettlementAmount: verifyResult.netSettlementAmount !== null ? verifyResult.netSettlementAmount : paymentRecord.netSettlementAmount,
+            webhookVerified: Boolean(webhookVerified || paymentRecord.webhookVerified),
+            webhookEventId: webhookEventId || paymentRecord.webhookEventId,
+            verifiedBy: source,
+            verifiedByName: actorName || source,
+            verifiedAt: new Date(),
+            paidAt: validPaidAt,
+            rawGatewayPayload: verifyResult.raw || paymentRecord.rawGatewayPayload
+          }
+        }).catch(() => null);
+      } else if (order.cashfreeOrderId) {
+        savedPayment = await tx.customerPortalPayment.updateMany({
+          where: { cashfreeOrderId: order.cashfreeOrderId },
+          data: {
+            status: 'PAID',
+            paidAmount: expectedTotal,
+            cfPaymentId: verifyResult.cfPaymentId || undefined,
+            bankReference: verifyResult.bankReference || undefined,
+            paymentGroup: channelLabel,
+            paymentMethod: methodCode,
+            methodSummary: verifyResult.methodSummary || undefined,
+            webhookVerified: webhookVerified ? true : undefined,
+            verifiedBy: source,
+            verifiedByName: actorName || source,
+            verifiedAt: new Date(),
+            paidAt: validPaidAt
+          }
+        }).catch(() => null);
+      }
+    }
+
+    // Sync PAID permanently into any linked ERP Sales Order & Invoice
+    const erpSyncIds = [order.erpSalesOrderId, order.erpInvoiceId].filter(Boolean);
+    if (erpSyncIds.length > 0) {
+      await tx.customerOrder.updateMany({
+        where: { id: { in: erpSyncIds } },
+        data: {
+          paymentStatus: 'PAID',
+          amountPaid: expectedTotal,
+          paymentMode: methodCode,
+          paymentTerms: 'PAID'
+        }
+      });
+    }
+
+    await recordPaymentEvent(tx, {
+      portalOrderId: order.id,
+      paymentId: savedPayment?.id || paymentRecord?.id || null,
+      orderNumber: order.orderNumber,
+      eventType: alreadyPaid ? 'CASHFREE_DUPLICATE_PAID_EVENT' : (source === 'CASHFREE_WEBHOOK' ? 'CASHFREE_WEBHOOK_PAID' : 'CASHFREE_VERIFY_PAID'),
+      source,
+      previousStatus: order.paymentStatus,
+      nextStatus: 'PAID',
+      amount: expectedTotal,
+      actorId,
+      actorName: actorName || source,
+      ipAddress,
+      userAgent,
+      reference,
+      message: alreadyPaid
+        ? `Duplicate PAID confirmation ignored (already locked PAID) for ${order.orderNumber}.`
+        : `Payment of ₹${expectedTotal.toFixed(2)} verified via ${source} (${verifyResult.methodSummary || channelLabel}). Status locked to PAID.`,
+      metadata: {
+        cfPaymentId: verifyResult.cfPaymentId,
+        bankReference: verifyResult.bankReference,
+        cashfreeOrderId: order.cashfreeOrderId,
+        erpSyncedIds: erpSyncIds,
+        webhookVerified
+      }
+    });
+
+    return updatedOrder;
+  });
+
+  if (!alreadyPaid) {
+    await emitModuleEvent({
+      req,
+      action: 'PORTAL_PAYMENT_SUCCESS',
+      tableName: 'CustomerPortalOrder',
+      recordId: order.id,
+      oldValue: { paymentStatus: order.paymentStatus },
+      newValue: { paymentStatus: 'PAID', paymentLocked: true, paidAmount: expectedTotal, methodCode, paymentReference: reference },
+      notificationType: 'CUSTOMER_PORTAL_PAYMENT_VERIFIED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: order.id,
+      message: `Cashfree payment verified & LOCKED PAID for Order ${order.orderNumber} (₹${expectedTotal.toFixed(2)} via ${verifyResult.methodSummary || channelLabel}).`,
+      metadata: { orderNo: order.orderNumber, orderNumber: order.orderNumber, paymentStatus: 'PAID', paidAmount: expectedTotal, cfPaymentId: verifyResult.cfPaymentId }
+    }).catch(() => {});
+  }
+
+  return { order: updated, alreadyPaid };
+}
 
 const hashPassword = (plain) => {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -241,11 +481,12 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
       }
     : null;
 
-  const isPaid = ['PAID', 'SUCCESS'].includes(String(ord.paymentStatus || '').toUpperCase());
+  const isPaid = isPaidPaymentStatus(ord.paymentStatus);
+  const paymentLocked = Boolean(ord.paymentLocked || isPaid);
   const isErp = opts.source === 'ERP' || ord.source === 'ERP';
   const hasErpSalesOrder = Boolean(ord.erpSalesOrderId);
   const hasErpInvoice = Boolean(ord.erpInvoiceId);
-  const canPay = !isErp && PAYMENT_UNLOCKED_STATUSES.includes(ord.status) && hasErpSalesOrder && !isPaid;
+  const canPay = !isErp && !isPaid && !paymentLocked && !['CANCELLED', 'QUOTATION_REJECTED'].includes(ord.status);
 
   const billingBreakdown = buildBillingBreakdown(ord, ord.items);
 
@@ -255,7 +496,11 @@ function sanitizeOrderForCustomer(ord, opts = {}) {
     source: isErp ? 'ERP' : 'PORTAL',
     orderType: 'ORDER',
     status: ord.status,
-    paymentStatus: ord.paymentStatus,
+    paymentStatus: isPaid ? 'PAID' : ord.paymentStatus,
+    paymentLocked,
+    paymentModeSelection: ord.paymentModeSelection || null,
+    paymentMethod: ord.paymentMethod || null,
+    paidAt: ord.paidAt || null,
     subtotal: Number(ord.subtotal || 0),
     discountAmount: Number(ord.discountAmount || 0),
     gstAmount: Number(ord.gstAmount || 0),
@@ -857,15 +1102,28 @@ async function removeWishlistItem(req, res, next) {
 async function createPortalOrder(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureCashfreePaymentSchema();
     const {
       items = [],
       customerNote,
       isInterState = false,
       requestedDeliveryDate = null,
-      deliveryMode = null
+      deliveryMode = null,
+      paymentModeSelection = 'COD'
     } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Your cart is empty. Please add at least one end product.' });
+    }
+
+    const rawPaySelection = String(paymentModeSelection || 'COD').trim().toUpperCase();
+    const normalizedPaySelection = ALLOWED_PAYMENT_SELECTIONS.has(rawPaySelection) ? rawPaySelection : 'COD';
+
+    // If customer explicitly asks for online payment before keys are configured, fail cleanly before creating an order
+    if (normalizedPaySelection === 'CASHFREE_ONLINE' && !cashfreeService.isCashfreeConfigured()) {
+      return res.status(503).json({
+        error: 'Online payment (Cashfree) is not configured yet. Please add Cashfree credentials in backend .env, or choose Cash on Delivery / Bank Transfer.',
+        code: 'CASHFREE_NOT_CONFIGURED'
+      });
     }
 
     // Customer Store Panel is Order-Only (quotations removed from customer side)
@@ -981,9 +1239,10 @@ async function createPortalOrder(req, res, next) {
 
     const stockCheckMeta = await evaluateOrderStockAvailability(resolvedItems, prisma);
 
+    const { ipAddress, userAgent } = getClientMeta(req);
     const created = await prisma.$transaction(async (tx) => {
       const orderNumber = await generatePortalOrderNumber(tx, req.customerPortal.customer?.name);
-      return tx.customerPortalOrder.create({
+      const order = await tx.customerPortalOrder.create({
         data: {
           orderNumber,
           customerId: req.customerPortal.customerId,
@@ -1003,6 +1262,10 @@ async function createPortalOrder(req, res, next) {
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
           paymentStatus: 'UNPAID',
+          paymentLocked: false,
+          paymentModeSelection: normalizedPaySelection,
+          paymentMethod: normalizedPaySelection === 'COD' ? 'COD' : (normalizedPaySelection === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASHFREE_ONLINE'),
+          paymentChannel: normalizedPaySelection === 'COD' ? 'COD' : (normalizedPaySelection === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'ONLINE'),
           paidAmount: 0,
           deliveryAddress: authoritativeAddress,
           billToAddress: authoritativeAddress,
@@ -1032,6 +1295,53 @@ async function createPortalOrder(req, res, next) {
         },
         include: { items: true, customer: true }
       });
+
+      let initialPaymentId = null;
+      if (tx.customerPortalPayment && typeof tx.customerPortalPayment.create === 'function' && normalizedPaySelection !== 'CASHFREE_ONLINE') {
+        const payRow = await tx.customerPortalPayment.create({
+          data: {
+            id: crypto.randomUUID(),
+            portalOrderId: order.id,
+            orderNumber: order.orderNumber,
+            customerId: order.customerId,
+            gateway: normalizedPaySelection === 'COD' ? 'COD' : 'BANK_TRANSFER',
+            paymentGroup: normalizedPaySelection === 'COD' ? 'COD' : 'BANK_TRANSFER',
+            paymentMethod: normalizedPaySelection === 'COD' ? 'COD' : 'BANK_TRANSFER',
+            methodSummary: normalizedPaySelection === 'COD' ? 'Cash on Delivery' : 'Manual Bank Transfer (NEFT/RTGS/IMPS)',
+            currency: 'INR',
+            expectedAmount: financials.grandTotal,
+            paidAmount: 0,
+            convenienceFee: 0,
+            status: normalizedPaySelection === 'COD' ? 'COD_PENDING' : 'AWAITING_BANK_TRANSFER',
+            customerName: req.customerPortal.customer?.name || null,
+            customerEmail: req.customerPortal.customer?.email || null,
+            customerPhone: req.customerPortal.customer?.phone || null,
+            ipAddress,
+            userAgent
+          }
+        }).catch(() => null);
+        initialPaymentId = payRow?.id || null;
+      }
+
+      await recordPaymentEvent(tx, {
+        portalOrderId: order.id,
+        paymentId: initialPaymentId,
+        orderNumber: order.orderNumber,
+        eventType: normalizedPaySelection === 'COD'
+          ? 'COD_SELECTED'
+          : (normalizedPaySelection === 'BANK_TRANSFER' ? 'BANK_TRANSFER_SELECTED' : 'ORDER_CREATED_ONLINE'),
+        source: 'CUSTOMER',
+        previousStatus: null,
+        nextStatus: 'UNPAID',
+        amount: financials.grandTotal,
+        actorId: req.customerPortal.portalAccountId,
+        actorName: req.customerPortal.customer?.name || 'Customer',
+        ipAddress,
+        userAgent,
+        message: `Order ${order.orderNumber} placed with payment method ${normalizedPaySelection} (₹${Number(financials.grandTotal).toFixed(2)}, ₹0 extra payment charge).`
+      });
+
+      return order;
     });
 
     await emitModuleEvent({
@@ -1408,11 +1718,74 @@ async function respondToQuotation(req, res, next) {
   }
 }
 
+async function getPaymentConfig(req, res, next) {
+  try {
+    await ensureCashfreePaymentSchema();
+    const bankDetails = await getBankTransferDetails();
+    res.json({
+      cashfree: {
+        configured: cashfreeService.isCashfreeConfigured(),
+        env: cashfreeService.getCashfreeEnv(),
+        apiVersion: env.CASHFREE_API_VERSION || '2023-08-01',
+        supportedMethods: cashfreeService.CASHFREE_SUPPORTED_METHODS
+      },
+      bankDetails,
+      convenienceFee: 0,
+      checkoutMessage: 'Pay by UPI, QR, debit card, credit card or net banking. No extra payment charges.'
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listMyPortalPayments(req, res, next) {
+  try {
+    await ensureCashfreePaymentSchema();
+    if (!prisma.customerPortalPayment || typeof prisma.customerPortalPayment.findMany !== 'function') {
+      return res.json([]);
+    }
+    const rows = await prisma.customerPortalPayment.findMany({
+      where: { customerId: req.customerPortal.customerId },
+      orderBy: { createdAt: 'desc' },
+      take: 200
+    });
+    res.json(rows.map(sanitizePaymentForCustomer));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getPortalOrderPaymentsAdmin(req, res, next) {
+  try {
+    await ensureCashfreePaymentSchema();
+    const { id } = req.params;
+    const [payments, events] = await Promise.all([
+      prisma.customerPortalPayment?.findMany
+        ? prisma.customerPortalPayment.findMany({ where: { portalOrderId: id }, orderBy: { createdAt: 'desc' } })
+        : [],
+      prisma.customerPortalPaymentEvent?.findMany
+        ? prisma.customerPortalPaymentEvent.findMany({ where: { portalOrderId: id }, orderBy: { createdAt: 'desc' } })
+        : []
+    ]);
+    res.json({ payments, events });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function initiatePortalPayment(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureCashfreePaymentSchema();
     const { id } = req.params;
     const { preferredChannel = 'UPI' } = req.body || {};
+
+    if (!cashfreeService.isCashfreeConfigured()) {
+      return res.status(503).json({
+        error: 'Cashfree online payment is not configured yet. Please add CASHFREE_APP_ID and CASHFREE_SECRET_KEY in backend .env, or choose Cash on Delivery / Bank Transfer.',
+        code: 'CASHFREE_NOT_CONFIGURED'
+      });
+    }
 
     const order = await prisma.customerPortalOrder.findFirst({
       where: { id, customerId: req.customerPortal.customerId },
@@ -1423,23 +1796,25 @@ async function initiatePortalPayment(req, res, next) {
       return res.status(404).json({ error: 'Order not found.' });
     }
 
-    // Strict business rule: Customer can pay once Sales Order is raised (or in fulfillment stages)
-    if (!PAYMENT_UNLOCKED_STATUSES.includes(order.status) || !order.erpSalesOrderId) {
-      return res.status(400).json({
-        error: 'Payment is locked until your order is accepted and a Sales Order is raised.'
+    if (['CANCELLED', 'QUOTATION_REJECTED'].includes(order.status)) {
+      return res.status(400).json({ error: 'Cancelled or declined orders cannot be paid.' });
+    }
+
+    const total = round2(order.grandTotal || 0);
+    const alreadyPaid = round2(order.paidAmount || 0);
+    const balanceDue = round2(Math.max(0, total - alreadyPaid));
+    if (balanceDue <= 0 || isPaidPaymentStatus(order.paymentStatus) || order.paymentLocked) {
+      return res.status(409).json({
+        error: 'This order is already PAID and locked.',
+        code: 'PAYMENT_LOCKED_PAID'
       });
     }
 
-    const total = Number(order.grandTotal || 0);
-    const alreadyPaid = Number(order.paidAmount || 0);
-    const balanceDue = Number(Math.max(0, total - alreadyPaid).toFixed(2));
-    if (balanceDue <= 0 || ['PAID', 'SUCCESS'].includes(order.paymentStatus)) {
-      return res.status(400).json({ error: 'This Sales Order is already fully paid.' });
-    }
-
-    const cfOrderId = `CF_${order.orderNumber}_${Date.now().toString().slice(-6)}`;
-    const origin = String(env.FRONTEND_URL || req.headers.origin || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
-    const returnUrl = `${origin}/customer-portal/store?cf_order_id={order_id}&portal_order_id=${order.id}`;
+    const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const cfOrderId = `CF_${String(order.orderNumber).replace(/[^a-zA-Z0-9_-]/g, '')}_${suffix}`.slice(0, 45);
+    const frontendOrigin = String(env.FRONTEND_URL || req.headers.origin || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+    const returnUrl = `${frontendOrigin}/customer-portal/payments?cf_order_id={order_id}&portal_order_id=${encodeURIComponent(order.id)}`;
+    const notifyUrl = `${env.PUBLIC_API_URL}/api/customer-portal/payments/cashfree/webhook`;
 
     const session = await cashfreeService.createCashfreeOrder({
       orderId: cfOrderId,
@@ -1449,32 +1824,93 @@ async function initiatePortalPayment(req, res, next) {
       customerEmail: order.customer?.email,
       customerPhone: order.customer?.phone,
       returnUrl,
-      orderNote: `Portal Order ${order.orderNumber} (incl. GST, Packing & Delivery)`
+      notifyUrl,
+      orderNote: `HORECA Order ${order.orderNumber} (no extra payment charges)`
     });
 
-    await prisma.customerPortalOrder.update({
-      where: { id: order.id },
-      data: {
-        paymentStatus: 'PENDING',
-        paymentChannel: preferredChannel,
-        cashfreeOrderId: session.cashfreeOrderId,
-        cashfreePaymentSessionId: session.paymentSessionId,
-        paymentMeta: {
-          initiatedAt: new Date().toISOString(),
-          preferredChannel,
-          mode: session.mode,
-          payableAmount: balanceDue
+    const { ipAddress, userAgent } = getClientMeta(req);
+    await prisma.$transaction(async (tx) => {
+      await tx.customerPortalOrder.update({
+        where: { id: order.id },
+        data: {
+          paymentStatus: 'PENDING',
+          paymentModeSelection: 'CASHFREE_ONLINE',
+          paymentChannel: String(preferredChannel || 'ONLINE').toUpperCase(),
+          cashfreeOrderId: session.cashfreeOrderId,
+          cashfreePaymentSessionId: session.paymentSessionId,
+          paymentMeta: {
+            ...(typeof order.paymentMeta === 'object' && order.paymentMeta ? order.paymentMeta : {}),
+            initiatedAt: new Date().toISOString(),
+            preferredChannel,
+            mode: session.mode,
+            env: session.env,
+            payableAmount: balanceDue,
+            convenienceFee: 0
+          }
         }
+      });
+
+      let paymentId = null;
+      if (tx.customerPortalPayment && typeof tx.customerPortalPayment.create === 'function') {
+        const paymentRow = await tx.customerPortalPayment.create({
+          data: {
+            id: crypto.randomUUID(),
+            portalOrderId: order.id,
+            orderNumber: order.orderNumber,
+            customerId: order.customerId,
+            erpSalesOrderId: order.erpSalesOrderId || null,
+            erpInvoiceId: order.erpInvoiceId || null,
+            gateway: 'CASHFREE',
+            gatewayEnv: session.env,
+            cashfreeOrderId: session.cashfreeOrderId,
+            cfOrderId: session.cfOrderId || null,
+            paymentSessionId: session.paymentSessionId,
+            currency: 'INR',
+            expectedAmount: balanceDue,
+            paidAmount: 0,
+            convenienceFee: 0,
+            status: 'PENDING',
+            customerName: order.customer?.name || null,
+            customerEmail: order.customer?.email || null,
+            customerPhone: order.customer?.phone || null,
+            ipAddress,
+            userAgent,
+            rawGatewayPayload: session.raw || null
+          }
+        }).catch(() => null);
+        paymentId = paymentRow?.id || null;
       }
+
+      await recordPaymentEvent(tx, {
+        portalOrderId: order.id,
+        paymentId,
+        orderNumber: order.orderNumber,
+        eventType: 'CASHFREE_SESSION_CREATED',
+        source: 'CUSTOMER',
+        previousStatus: order.paymentStatus,
+        nextStatus: 'PENDING',
+        amount: balanceDue,
+        actorId: req.customerPortal.portalAccountId,
+        actorName: order.customer?.name || 'Customer',
+        ipAddress,
+        userAgent,
+        reference: session.cashfreeOrderId,
+        message: `Cashfree ${session.env} session created for ₹${balanceDue.toFixed(2)} (no convenience fee).`,
+        metadata: { cfOrderId: session.cfOrderId, env: session.env }
+      });
     });
 
     res.json({
       portalOrderId: order.id,
       orderNumber: order.orderNumber,
       payableAmount: balanceDue,
+      convenienceFee: 0,
       ...session
     });
   } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 }
@@ -1482,93 +1918,322 @@ async function initiatePortalPayment(req, res, next) {
 async function verifyPortalPayment(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureCashfreePaymentSchema();
     const { id } = req.params;
-    const { paymentChannel = 'UPI', paymentReference, simulateOutcome = 'SUCCESS' } = req.body || {};
+    const { cashfreeOrderId: requestedCfOrderId } = req.body || {};
 
     const order = await prisma.customerPortalOrder.findFirst({
-      where: { id, customerId: req.customerPortal.customerId }
+      where: { id, customerId: req.customerPortal.customerId },
+      include: { customer: true }
     });
     if (!order) return res.status(404).json({ error: 'Order not found.' });
 
-    if (!order.cashfreeOrderId) {
+    if (isPaidPaymentStatus(order.paymentStatus) || order.paymentLocked) {
+      return res.json({ success: true, alreadyPaid: true, order: sanitizeOrderForCustomer(order, { source: 'PORTAL' }) });
+    }
+
+    if (!cashfreeService.isCashfreeConfigured()) {
+      return res.status(503).json({
+        error: 'Cashfree online payment is not configured yet.',
+        code: 'CASHFREE_NOT_CONFIGURED'
+      });
+    }
+
+    const cfOrderIdToCheck = requestedCfOrderId || order.cashfreeOrderId;
+    if (!cfOrderIdToCheck) {
       return res.status(400).json({ error: 'No Cashfree payment session found for this order.' });
     }
 
-    let isPaid = false;
-    let cfPaymentId = null;
-    let verifyRaw = null;
-
-    if (cashfreeService.isCashfreeConfigured()) {
-      const result = await cashfreeService.verifyCashfreeOrder(order.cashfreeOrderId);
-      isPaid = result.paid;
-      cfPaymentId = result.cfPaymentId;
-      verifyRaw = result.raw;
-    } else {
-      isPaid = String(simulateOutcome).toUpperCase() === 'SUCCESS';
-      cfPaymentId = isPaid ? `CFPAY_SIM_${Date.now()}` : null;
+    // Security: ensure requestedCfOrderId belongs to THIS order
+    let paymentRecord = null;
+    if (prisma.customerPortalPayment && typeof prisma.customerPortalPayment.findFirst === 'function') {
+      paymentRecord = await prisma.customerPortalPayment.findFirst({
+        where: { portalOrderId: order.id, cashfreeOrderId: cfOrderIdToCheck }
+      });
+    }
+    if (!paymentRecord && cfOrderIdToCheck !== order.cashfreeOrderId) {
+      return res.status(403).json({ error: 'Payment session does not match this order.' });
     }
 
-    const total = Number(order.grandTotal || 0);
-    const channelLabel = String(paymentChannel || 'UPI').toUpperCase();
-    const methodCode = `CASHFREE_${channelLabel}`;
+    const expectedTotal = round2(order.grandTotal || 0);
+    const result = await cashfreeService.verifyCashfreeOrder(cfOrderIdToCheck, expectedTotal);
+    const { ipAddress, userAgent } = getClientMeta(req);
 
-    const updated = await prisma.customerPortalOrder.update({
-      where: { id: order.id },
-      data: {
-        paymentStatus: isPaid ? 'SUCCESS' : 'FAILED',
-        paidAmount: isPaid ? total : order.paidAmount,
-        paymentMethod: methodCode,
-        paymentChannel: channelLabel,
-        cashfreePaymentId: cfPaymentId || order.cashfreePaymentId,
-        paymentReference: paymentReference || cfPaymentId || order.cashfreeOrderId,
-        paidAt: isPaid ? new Date() : null,
-        paymentMeta: {
-          ...(typeof order.paymentMeta === 'object' && order.paymentMeta ? order.paymentMeta : {}),
-          verifiedAt: new Date().toISOString(),
-          channel: channelLabel,
-          verifiedMode: cashfreeService.isCashfreeConfigured() ? 'CASHFREE_LIVE' : 'CASHFREE_SANDBOX_SIM',
-          cfRaw: verifyRaw
-        }
-      },
-      include: { items: true }
-    });
-
-    // Sync payment status to linked ERP Sales Order & Invoice (if already raised)
-    if (isPaid) {
-      const erpSyncIds = [order.erpSalesOrderId, order.erpInvoiceId].filter(Boolean);
-      if (erpSyncIds.length > 0) {
-        await prisma.customerOrder.updateMany({
-          where: { id: { in: erpSyncIds } },
+    if (result.amountMismatch) {
+      if (paymentRecord && prisma.customerPortalPayment?.update) {
+        await prisma.customerPortalPayment.update({
+          where: { id: paymentRecord.id },
           data: {
-            paymentStatus: 'PAID',
-            amountPaid: total,
-            paymentMode: methodCode
+            status: 'AMOUNT_MISMATCH',
+            cfPaymentId: result.cfPaymentId || undefined,
+            failureReason: `Paid ₹${result.paymentAmount} != Expected ₹${expectedTotal}`,
+            rawGatewayPayload: result.raw || undefined
           }
-        });
+        }).catch(() => {});
       }
+      await recordPaymentEvent(prisma, {
+        portalOrderId: order.id,
+        paymentId: paymentRecord?.id || null,
+        orderNumber: order.orderNumber,
+        eventType: 'AMOUNT_MISMATCH_BLOCKED',
+        source: 'SYSTEM',
+        previousStatus: order.paymentStatus,
+        nextStatus: 'AMOUNT_MISMATCH',
+        amount: result.paymentAmount,
+        actorId: req.customerPortal.portalAccountId,
+        actorName: order.customer?.name || 'Customer',
+        ipAddress,
+        userAgent,
+        reference: result.cfPaymentId || cfOrderIdToCheck,
+        message: `Blocked marking PAID: Cashfree returned ₹${result.paymentAmount} but server expected ₹${expectedTotal}.`
+      });
+      return res.status(409).json({
+        success: false,
+        code: 'AMOUNT_MISMATCH',
+        error: `Payment amount mismatch (received ₹${result.paymentAmount.toFixed(2)}, expected ₹${expectedTotal.toFixed(2)}). Contact accounts team.`
+      });
     }
 
-    await emitModuleEvent({
-      req,
-      action: isPaid ? 'PORTAL_PAYMENT_SUCCESS' : 'PORTAL_PAYMENT_FAILED',
-      tableName: 'CustomerPortalOrder',
-      recordId: order.id,
-      oldValue: { paymentStatus: order.paymentStatus },
-      newValue: { paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount, methodCode, paymentReference: updated.paymentReference },
-      notificationType: 'CUSTOMER_PORTAL_PAYMENT_VERIFIED',
-      referenceType: 'CUSTOMER_PORTAL',
-      referenceId: order.id,
-      message: `Customer Portal payment ${isPaid ? 'verified' : 'failed'} for Order ${updated.orderNo || order.id} (₹${Number(updated.paidAmount || 0).toFixed(2)} via ${channelLabel}).`,
-      metadata: { orderNo: updated.orderNo, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
+    if (result.paid) {
+      const { order: paidOrder } = await markPortalOrderPaidAtomic({
+        order,
+        paymentRecord,
+        verifyResult: result,
+        source: 'CASHFREE_API_VERIFY',
+        actorId: req.customerPortal.portalAccountId,
+        actorName: order.customer?.name || 'Customer',
+        ipAddress,
+        userAgent,
+        req
+      });
+      return res.json({
+        success: true,
+        order: sanitizeOrderForCustomer(paidOrder, { source: 'PORTAL' }),
+        cfPaymentId: result.cfPaymentId,
+        bankReference: result.bankReference,
+        methodSummary: result.methodSummary
+      });
+    }
+
+    const mappedFailStatus = ['FAILED', 'CANCELLED', 'USER_DROPPED'].includes(result.latestPaymentStatus)
+      ? result.latestPaymentStatus
+      : 'PENDING';
+
+    if (paymentRecord && prisma.customerPortalPayment?.update) {
+      await prisma.customerPortalPayment.update({
+        where: { id: paymentRecord.id },
+        data: {
+          status: mappedFailStatus,
+          failureCode: result.failureCode || null,
+          failureReason: result.failureReason || null,
+          rawGatewayPayload: result.raw || undefined
+        }
+      }).catch(() => {});
+    }
+
+    await recordPaymentEvent(prisma, {
+      portalOrderId: order.id,
+      paymentId: paymentRecord?.id || null,
+      orderNumber: order.orderNumber,
+      eventType: mappedFailStatus === 'PENDING' ? 'CASHFREE_VERIFY_PENDING' : 'CASHFREE_VERIFY_FAILED',
+      source: 'CUSTOMER',
+      previousStatus: order.paymentStatus,
+      nextStatus: mappedFailStatus,
+      amount: expectedTotal,
+      actorId: req.customerPortal.portalAccountId,
+      actorName: order.customer?.name || 'Customer',
+      ipAddress,
+      userAgent,
+      reference: cfOrderIdToCheck,
+      message: `Cashfree order status is ${result.orderStatus}${result.failureReason ? ` (${result.failureReason})` : ''}.`
     });
 
     res.json({
-      success: isPaid,
-      order: updated
+      success: false,
+      status: mappedFailStatus,
+      orderStatus: result.orderStatus,
+      failureReason: result.failureReason || null,
+      order: sanitizeOrderForCustomer(order, { source: 'PORTAL' })
     });
   } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
+}
+
+/**
+ * Public Cashfree Webhook endpoint.
+ * Verifies HMAC-SHA256 signature over (x-webhook-timestamp + rawBody), verifies exact amount,
+ * and marks orders PAID atomically & idempotently.
+ */
+async function handleCashfreeWebhook(req, res) {
+  await ensureCustomerPortalSchema().catch(() => {});
+  await ensureCashfreePaymentSchema().catch(() => {});
+
+  const signature = req.headers['x-webhook-signature'];
+  const timestamp = req.headers['x-webhook-timestamp'];
+  const rawBody = req.rawBody || JSON.stringify(req.body || {});
+  const { ipAddress, userAgent } = getClientMeta(req);
+
+  const sigCheck = cashfreeService.verifyWebhookSignature({ rawBody, signature, timestamp });
+  const payload = req.body && typeof req.body === 'object' ? req.body : {};
+  const eventType = String(payload.type || 'UNKNOWN').toUpperCase();
+  const cfOrderData = payload.data?.order || {};
+  const cfPayData = payload.data?.payment || {};
+  const cfOrderId = cfOrderData.order_id || null;
+  const webhookEventId = req.headers['x-idempotency-key'] || `${eventType}_${cfOrderId}_${cfPayData.cf_payment_id || timestamp || ''}`;
+
+  let paymentRecord = null;
+  let order = null;
+  if (cfOrderId && prisma.customerPortalPayment?.findUnique) {
+    paymentRecord = await prisma.customerPortalPayment.findUnique({ where: { cashfreeOrderId: cfOrderId } }).catch(() => null);
+  }
+  if (paymentRecord?.portalOrderId) {
+    order = await prisma.customerPortalOrder.findUnique({ where: { id: paymentRecord.portalOrderId } }).catch(() => null);
+  } else if (cfOrderId) {
+    order = await prisma.customerPortalOrder.findFirst({ where: { cashfreeOrderId: cfOrderId } }).catch(() => null);
+  }
+
+  if (!sigCheck.valid) {
+    if (order) {
+      await recordPaymentEvent(prisma, {
+        portalOrderId: order.id,
+        paymentId: paymentRecord?.id || null,
+        orderNumber: order.orderNumber,
+        eventType: 'CASHFREE_WEBHOOK_INVALID_SIGNATURE',
+        source: 'CASHFREE_WEBHOOK',
+        ipAddress,
+        userAgent,
+        reference: cfOrderId,
+        message: `Rejected webhook with invalid signature (${sigCheck.reason}).`
+      });
+    }
+    return res.status(401).json({ error: 'Invalid webhook signature', reason: sigCheck.reason });
+  }
+
+  if (!order) {
+    return res.status(200).json({ received: true, matched: false });
+  }
+
+  const sanitizedWebhook = cashfreeService.sanitizeGatewayPayload(payload);
+  await recordPaymentEvent(prisma, {
+    portalOrderId: order.id,
+    paymentId: paymentRecord?.id || null,
+    orderNumber: order.orderNumber,
+    eventType: 'CASHFREE_WEBHOOK_RECEIVED',
+    source: 'CASHFREE_WEBHOOK',
+    previousStatus: order.paymentStatus,
+    nextStatus: String(cfPayData.payment_status || eventType),
+    amount: Number(cfPayData.payment_amount || cfOrderData.order_amount || 0),
+    ipAddress,
+    userAgent,
+    reference: cfPayData.cf_payment_id ? String(cfPayData.cf_payment_id) : cfOrderId,
+    message: `Cashfree webhook ${eventType} received for ${cfOrderId}.`,
+    metadata: { webhookEventId, paymentStatus: cfPayData.payment_status }
+  });
+
+  if (isPaidPaymentStatus(order.paymentStatus) || order.paymentLocked) {
+    return res.status(200).json({ received: true, alreadyPaid: true });
+  }
+
+  const paymentStatus = String(cfPayData.payment_status || '').toUpperCase();
+  const isSuccessWebhook = eventType === 'PAYMENT_SUCCESS_WEBHOOK' || paymentStatus === 'SUCCESS';
+
+  if (isSuccessWebhook) {
+    const expectedTotal = round2(order.grandTotal || 0);
+    let verifyResult = null;
+    try {
+      // Double-check against Cashfree REST API (defense in depth)
+      verifyResult = await cashfreeService.verifyCashfreeOrder(cfOrderId, expectedTotal);
+    } catch (_) {
+      const methodInfo = cashfreeService.summarizePaymentMethod(cfPayData);
+      const paidAmount = Number(cfPayData.payment_amount ?? cfOrderData.order_amount ?? 0);
+      const mismatch = !cashfreeService.amountsMatchExact(paidAmount, expectedTotal);
+      verifyResult = {
+        env: cashfreeService.getCashfreeEnv(),
+        paid: !mismatch,
+        amountMismatch: mismatch,
+        orderStatus: 'PAID',
+        cfOrderId: cfOrderData.cf_order_id ? String(cfOrderData.cf_order_id) : null,
+        cfPaymentId: cfPayData.cf_payment_id ? String(cfPayData.cf_payment_id) : null,
+        bankReference: cfPayData.bank_reference ? String(cfPayData.bank_reference) : null,
+        paymentGroup: methodInfo.group,
+        paymentMethod: methodInfo.methodCode,
+        methodSummary: methodInfo.summary,
+        paymentAmount: paidAmount,
+        paymentTime: cfPayData.payment_time || null,
+        gatewayFee: null,
+        gatewayTax: null,
+        netSettlementAmount: null,
+        raw: sanitizedWebhook
+      };
+    }
+
+    if (verifyResult.amountMismatch) {
+      if (paymentRecord && prisma.customerPortalPayment?.update) {
+        await prisma.customerPortalPayment.update({
+          where: { id: paymentRecord.id },
+          data: {
+            status: 'AMOUNT_MISMATCH',
+            webhookVerified: true,
+            webhookEventId,
+            failureReason: `Webhook amount ₹${verifyResult.paymentAmount} != Expected ₹${expectedTotal}`,
+            rawGatewayPayload: sanitizedWebhook
+          }
+        }).catch(() => {});
+      }
+      await recordPaymentEvent(prisma, {
+        portalOrderId: order.id,
+        paymentId: paymentRecord?.id || null,
+        orderNumber: order.orderNumber,
+        eventType: 'AMOUNT_MISMATCH_BLOCKED',
+        source: 'CASHFREE_WEBHOOK',
+        previousStatus: order.paymentStatus,
+        nextStatus: 'AMOUNT_MISMATCH',
+        amount: verifyResult.paymentAmount,
+        ipAddress,
+        userAgent,
+        reference: verifyResult.cfPaymentId || cfOrderId,
+        message: `Webhook blocked: ₹${verifyResult.paymentAmount} does not match expected ₹${expectedTotal}.`
+      });
+      return res.status(200).json({ received: true, amountMismatch: true });
+    }
+
+    if (verifyResult.paid) {
+      await markPortalOrderPaidAtomic({
+        order,
+        paymentRecord,
+        verifyResult: { ...verifyResult, raw: sanitizedWebhook },
+        source: 'CASHFREE_WEBHOOK',
+        webhookVerified: true,
+        webhookEventId,
+        actorName: 'Cashfree Webhook',
+        ipAddress,
+        userAgent,
+        req
+      });
+      return res.status(200).json({ received: true, markedPaid: true });
+    }
+  } else if (['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK'].includes(eventType)) {
+    const nextSt = eventType === 'PAYMENT_USER_DROPPED_WEBHOOK' ? 'USER_DROPPED' : 'FAILED';
+    if (paymentRecord && prisma.customerPortalPayment?.update) {
+      await prisma.customerPortalPayment.update({
+        where: { id: paymentRecord.id },
+        data: {
+          status: nextSt,
+          webhookVerified: true,
+          webhookEventId,
+          failureCode: cfPayData.error_details?.error_code || null,
+          failureReason: cfPayData.error_details?.error_description || cfPayData.payment_message || null,
+          rawGatewayPayload: sanitizedWebhook
+        }
+      }).catch(() => {});
+    }
+  }
+
+  return res.status(200).json({ received: true });
 }
 
 // ============================================================================
@@ -2212,8 +2877,10 @@ async function convertToSalesOrderAdmin(req, res, next) {
           igst: portalOrder.igstAmount,
           roundOff: portalOrder.roundOff,
           grandTotal: portalOrder.grandTotal,
-          paymentStatus: ['PAID', 'SUCCESS'].includes(portalOrder.paymentStatus) ? 'PAID' : 'UNPAID',
-          amountPaid: portalOrder.paidAmount,
+          paymentStatus: isPaidPaymentStatus(portalOrder.paymentStatus) ? 'PAID' : 'UNPAID',
+          amountPaid: isPaidPaymentStatus(portalOrder.paymentStatus) ? (Number(portalOrder.paidAmount || 0) || Number(portalOrder.grandTotal || 0)) : portalOrder.paidAmount,
+          paymentMode: portalOrder.paymentMethod || undefined,
+          paymentTerms: isPaidPaymentStatus(portalOrder.paymentStatus) ? 'PAID' : undefined,
           createdBy: req.user.id,
           items: {
             create: portalOrder.items.map((it) => ({
@@ -2280,6 +2947,7 @@ async function convertToSalesOrderAdmin(req, res, next) {
 async function updateManualPaymentAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
+    await ensureCashfreePaymentSchema();
     const { id } = req.params;
     const {
       paymentStatus = 'PAID',
@@ -2287,49 +2955,140 @@ async function updateManualPaymentAdmin(req, res, next) {
       paymentMethod = 'UPI',
       paymentChannel = 'MANUAL',
       paymentReference = '',
+      bankStatementConfirmed = false,
       note = ''
     } = req.body || {};
 
     const portalOrder = await prisma.customerPortalOrder.findUnique({ where: { id } });
     if (!portalOrder) return res.status(404).json({ error: 'Order not found.' });
 
+    const { ipAddress, userAgent } = getClientMeta(req);
     const total = Number(portalOrder.grandTotal || 0);
     const normalizedStatus = String(paymentStatus).toUpperCase();
-    const isPaid = ['PAID', 'SUCCESS'].includes(normalizedStatus);
+    const isPaid = isPaidPaymentStatus(normalizedStatus);
     const nextPaidAmount = paidAmount !== undefined && paidAmount !== ''
       ? Number(paidAmount)
       : (isPaid ? total : (normalizedStatus === 'UNPAID' || normalizedStatus === 'FAILED' ? 0 : Number(portalOrder.paidAmount || 0)));
 
-    const updated = await prisma.customerPortalOrder.update({
-      where: { id },
-      data: {
-        paymentStatus: normalizedStatus,
-        paidAmount: nextPaidAmount,
-        paymentMethod,
-        paymentChannel,
-        paymentReference: paymentReference || portalOrder.paymentReference,
-        paidAt: isPaid ? (portalOrder.paidAt || new Date()) : null,
-        paymentMeta: {
-          ...(typeof portalOrder.paymentMeta === 'object' && portalOrder.paymentMeta ? portalOrder.paymentMeta : {}),
-          manualUpdatedAt: new Date().toISOString(),
-          manualUpdatedBy: req.user?.name || req.user?.id,
-          manualNote: note
-        }
-      },
-      include: { items: true, customer: true }
+    // Permanent PAID Lock: once PAID / SUCCESS (or paymentLocked), never allow reverting to UNPAID/PARTIAL/PENDING/FAILED
+    const lockCheck = assertPaymentStatusNotDowngraded({
+      currentStatus: portalOrder.paymentStatus,
+      currentLocked: portalOrder.paymentLocked,
+      nextStatus: normalizedStatus,
+      currentPaidAmount: portalOrder.paidAmount,
+      nextPaidAmount
     });
+    if (!lockCheck.allowed) {
+      await recordPaymentEvent(prisma, {
+        portalOrderId: id,
+        orderNumber: portalOrder.orderNumber,
+        eventType: 'BLOCKED_PAID_TO_UNPAID',
+        source: 'ADMIN',
+        previousStatus: portalOrder.paymentStatus,
+        nextStatus: normalizedStatus,
+        amount: nextPaidAmount,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        ipAddress,
+        userAgent,
+        message: lockCheck.reason
+      });
+      return res.status(409).json({ error: lockCheck.reason, code: lockCheck.code });
+    }
 
-    const erpSyncIds = [portalOrder.erpSalesOrderId, portalOrder.erpInvoiceId].filter(Boolean);
-    if (erpSyncIds.length > 0) {
-      await prisma.customerOrder.updateMany({
-        where: { id: { in: erpSyncIds } },
-        data: {
-          paymentStatus: isPaid ? 'PAID' : (normalizedStatus === 'PARTIAL' ? 'PARTIALLY_PAID' : 'UNPAID'),
-          amountPaid: nextPaidAmount,
-          paymentMode: paymentMethod
-        }
+    const cleanRef = String(paymentReference || '').trim();
+    if (isPaid && String(paymentChannel).toUpperCase() === 'BANK_TRANSFER' && !cleanRef && !portalOrder.paymentReference) {
+      return res.status(400).json({
+        error: 'UTR / Bank Reference Number is required before marking a Bank Transfer order as PAID.'
       });
     }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const savedOrder = await tx.customerPortalOrder.update({
+        where: { id },
+        data: {
+          paymentStatus: isPaid ? 'PAID' : normalizedStatus,
+          paymentLocked: isPaid ? true : Boolean(portalOrder.paymentLocked),
+          paidAmount: isPaid ? Math.max(nextPaidAmount, total) : nextPaidAmount,
+          paymentMethod,
+          paymentChannel,
+          paymentReference: cleanRef || portalOrder.paymentReference,
+          paidAt: isPaid ? (portalOrder.paidAt || new Date()) : null,
+          paymentMeta: {
+            ...(typeof portalOrder.paymentMeta === 'object' && portalOrder.paymentMeta ? portalOrder.paymentMeta : {}),
+            manualUpdatedAt: new Date().toISOString(),
+            manualUpdatedBy: req.user?.name || req.user?.id,
+            bankStatementConfirmed: Boolean(bankStatementConfirmed),
+            manualNote: note
+          }
+        },
+        include: { items: true, customer: true }
+      });
+
+      let paymentRowId = null;
+      if (tx.customerPortalPayment && typeof tx.customerPortalPayment.create === 'function') {
+        const payRow = await tx.customerPortalPayment.create({
+          data: {
+            id: crypto.randomUUID(),
+            portalOrderId: id,
+            orderNumber: portalOrder.orderNumber,
+            customerId: portalOrder.customerId,
+            erpSalesOrderId: portalOrder.erpSalesOrderId || null,
+            erpInvoiceId: portalOrder.erpInvoiceId || null,
+            gateway: String(paymentChannel).toUpperCase() === 'COD' ? 'COD' : (String(paymentChannel).toUpperCase() === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'MANUAL'),
+            bankReference: cleanRef || null,
+            paymentGroup: String(paymentChannel || 'MANUAL').toUpperCase(),
+            paymentMethod: String(paymentMethod || paymentChannel || 'MANUAL').toUpperCase(),
+            methodSummary: `${String(paymentChannel || 'MANUAL').replace(/_/g, ' ')}${cleanRef ? ` (Ref: ${cleanRef})` : ''}`,
+            currency: 'INR',
+            expectedAmount: total,
+            paidAmount: isPaid ? Math.max(nextPaidAmount, total) : nextPaidAmount,
+            convenienceFee: 0,
+            status: isPaid ? 'PAID' : normalizedStatus,
+            verifiedBy: req.user?.id || 'ADMIN',
+            verifiedByName: req.user?.name || req.user?.email || 'Admin',
+            verifiedAt: new Date(),
+            paidAt: isPaid ? (portalOrder.paidAt || new Date()) : null,
+            ipAddress,
+            userAgent,
+            notes: note || (bankStatementConfirmed ? 'Verified against bank statement' : null)
+          }
+        }).catch(() => null);
+        paymentRowId = payRow?.id || null;
+      }
+
+      await recordPaymentEvent(tx, {
+        portalOrderId: id,
+        paymentId: paymentRowId,
+        orderNumber: portalOrder.orderNumber,
+        eventType: isPaid ? 'ADMIN_MARKED_PAID' : 'ADMIN_PAYMENT_UPDATED',
+        source: 'ADMIN',
+        previousStatus: portalOrder.paymentStatus,
+        nextStatus: isPaid ? 'PAID' : normalizedStatus,
+        amount: isPaid ? Math.max(nextPaidAmount, total) : nextPaidAmount,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        ipAddress,
+        userAgent,
+        reference: cleanRef || null,
+        message: `Admin marked payment ${isPaid ? 'PAID (locked)' : normalizedStatus} via ${paymentChannel}${cleanRef ? ` (Ref: ${cleanRef})` : ''}.`
+      });
+
+      const erpSyncIds = [portalOrder.erpSalesOrderId, portalOrder.erpInvoiceId].filter(Boolean);
+      if (erpSyncIds.length > 0) {
+        await tx.customerOrder.updateMany({
+          where: { id: { in: erpSyncIds } },
+          data: {
+            paymentStatus: isPaid ? 'PAID' : (normalizedStatus === 'PARTIAL' ? 'PARTIALLY_PAID' : 'UNPAID'),
+            amountPaid: isPaid ? Math.max(nextPaidAmount, total) : nextPaidAmount,
+            paymentMode: paymentMethod,
+            paymentTerms: isPaid ? 'PAID' : undefined
+          }
+        });
+      }
+
+      return savedOrder;
+    });
 
     await emitModuleEvent({
       req,
@@ -2337,12 +3096,12 @@ async function updateManualPaymentAdmin(req, res, next) {
       tableName: 'CustomerPortalOrder',
       recordId: id,
       oldValue: { paymentStatus: portalOrder.paymentStatus, paidAmount: portalOrder.paidAmount },
-      newValue: { paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount, paymentMethod },
+      newValue: { paymentStatus: updated.paymentStatus, paymentLocked: updated.paymentLocked, paidAmount: updated.paidAmount, paymentMethod, paymentReference: cleanRef },
       notificationType: 'CUSTOMER_PORTAL_PAYMENT_VERIFIED',
       referenceType: 'CUSTOMER_PORTAL',
       referenceId: id,
-      message: `Portal Order ${updated.orderNo || id} manual payment marked ${updated.paymentStatus} (₹${Number(updated.paidAmount || 0).toFixed(2)}).`,
-      metadata: { orderNo: updated.orderNo, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
+      message: `Portal Order ${updated.orderNumber || id} payment marked ${updated.paymentStatus}${isPaid ? ' (LOCKED)' : ''} (₹${Number(updated.paidAmount || 0).toFixed(2)}).`,
+      metadata: { orderNo: updated.orderNumber, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
     });
 
     res.json(updated);
@@ -2514,8 +3273,9 @@ async function raiseInvoiceAdmin(req, res, next) {
           roundOff: portalOrder.roundOff,
           grandTotal: portalOrder.grandTotal,
           paymentStatus: isPaid ? 'PAID' : 'UNPAID',
-          amountPaid: portalOrder.paidAmount,
+          amountPaid: isPaid ? (Number(portalOrder.paidAmount || 0) || Number(portalOrder.grandTotal || 0)) : portalOrder.paidAmount,
           paymentMode: portalOrder.paymentMethod,
+          paymentTerms: isPaid ? 'PAID' : undefined,
           createdBy: req.user.id,
           items: {
             create: portalOrder.items.map((it) => ({
@@ -2807,6 +3567,9 @@ module.exports = {
   respondToQuotation,
   initiatePortalPayment,
   verifyPortalPayment,
+  getPaymentConfig,
+  listMyPortalPayments,
+  handleCashfreeWebhook,
 
   // Admin ERP Endpoints
   listPortalAccountsAdmin,
@@ -2815,6 +3578,7 @@ module.exports = {
   getPendingPortalOrderAlertsAdmin,
   listPortalOrdersAdmin,
   getPortalOrderAdmin,
+  getPortalOrderPaymentsAdmin,
   syncFromSalesOrderAdmin,
   sendQuotationAdmin,
   convertToSalesOrderAdmin,

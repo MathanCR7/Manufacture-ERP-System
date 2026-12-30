@@ -269,7 +269,7 @@ export function getOrderStageRank(status) {
 }
 
 export function isOrderPaid(order) {
-  return ['PAID', 'SUCCESS'].includes(order?.paymentStatus);
+  return Boolean(order?.paymentLocked) || ['PAID', 'SUCCESS'].includes(String(order?.paymentStatus || '').toUpperCase());
 }
 
 const round2 = (v) => Number(Number(v || 0).toFixed(2));
@@ -352,9 +352,7 @@ export function getOrderBillingBreakdown(order = {}) {
 
 export function canPayOrder(order) {
   if (!order || order.source === 'ERP' || isOrderPaid(order)) return false;
+  if (['CANCELLED', 'QUOTATION_REJECTED'].includes(order.status)) return false;
   if (typeof order.canPay === 'boolean') return order.canPay;
-  return (
-    PAYMENT_UNLOCKED_STATUSES.includes(order.status) &&
-    Boolean(order.hasErpSalesOrder || order.erpSalesOrderId)
-  );
+  return true;
 }

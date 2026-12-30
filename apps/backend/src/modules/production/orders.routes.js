@@ -26,6 +26,7 @@ const {
 const { assignCustomerOrderNumbers } = require('../../utils/customerOrderIdHelper');
 const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
 const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
+const { isPaidPaymentStatus, assertPaymentStatusNotDowngraded } = require('../customer-portal/paymentLock.helper');
 
 const uploadAttachment = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
@@ -2788,9 +2789,12 @@ router.post('/:id/convert-to-invoice', authenticateToken, roleMiddleware(['MAIN_
       sourceOrderId: sourceOrder.id,
       deliveryAddress: req.body.deliveryAddress || sourceOrder.deliveryAddress,
       billToAddress: req.body.billToAddress || sourceOrder.billToAddress,
-      paymentTerms: req.body.paymentTerms || sourceOrder.paymentTerms || 'Net 30',
+      paymentTerms: isPaidPaymentStatus(sourceOrder.paymentStatus) ? 'PAID' : (req.body.paymentTerms || sourceOrder.paymentTerms || 'Net 30'),
+      paymentStatus: isPaidPaymentStatus(sourceOrder.paymentStatus) ? 'PAID' : undefined,
       paymentMode: req.body.paymentMode || sourceOrder.paymentMode,
-      amountPaid: req.body.amountPaid || 0,
+      amountPaid: isPaidPaymentStatus(sourceOrder.paymentStatus)
+        ? Math.max(Number(sourceOrder.amountPaid || 0), Number(sourceOrder.grandTotal || 0))
+        : (req.body.amountPaid !== undefined ? req.body.amountPaid : Number(sourceOrder.amountPaid || 0)),
       freight: req.body.freight !== undefined ? req.body.freight : sourceOrder.freight,
       freightGst: req.body.freightGst !== undefined ? req.body.freightGst : sourceOrder.freightGst,
       loadingCharges: req.body.loadingCharges !== undefined ? req.body.loadingCharges : sourceOrder.loadingCharges,
@@ -2913,10 +2917,13 @@ router.post('/:id/convert-to-order', authenticateToken, roleMiddleware(['MAIN_MA
         sellerStateCode: quotation.sellerStateCode,
         buyerStateCode: quotation.buyerStateCode,
         taxType: quotation.taxType,
-        paymentTerms: quotation.paymentTerms || 'Net 30',
+        paymentTerms: isPaidPaymentStatus(quotation.paymentStatus) ? 'PAID' : (quotation.paymentTerms || 'Net 30'),
+        paymentStatus: isPaidPaymentStatus(quotation.paymentStatus) ? 'PAID' : undefined,
         paymentMode: quotation.paymentMode,
         quotationNote: quotation.quotationNote,
-        amountPaid: 0,
+        amountPaid: isPaidPaymentStatus(quotation.paymentStatus)
+          ? Math.max(Number(quotation.amountPaid || 0), Number(quotation.grandTotal || 0))
+          : Number(quotation.amountPaid || 0),
         freight: quotation.freight,
         freightGst: quotation.freightGst,
         loadingCharges: quotation.loadingCharges,
@@ -3015,7 +3022,7 @@ router.post('/:id/start-production', authenticateToken, roleMiddleware(['MAIN_MA
     });
     res.json(updated);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(error.statusCode || 400).json({ error: error.message });
   }
 });
 
@@ -3031,6 +3038,11 @@ router.post('/:id/payments', authenticateToken, roleMiddleware(['MAIN_MASTER', '
     const updated = await prisma.$transaction(async (tx) => {
       const order = await tx.customerOrder.findUnique({ where: { id: req.params.id } });
       if (!order) throw new Error('Order not found');
+      if (isPaidPaymentStatus(order.paymentStatus)) {
+        const lockErr = new Error('This order is already PAID and locked. Additional payment changes are not allowed.');
+        lockErr.statusCode = 409;
+        throw lockErr;
+      }
 
       const currentPaid = Number(order.amountPaid || 0);
       const newPaid = currentPaid + addAmt;
@@ -3071,7 +3083,7 @@ router.post('/:id/payments', authenticateToken, roleMiddleware(['MAIN_MASTER', '
 
     res.json(updated);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(error.statusCode || 400).json({ error: error.message });
   }
 });
 
@@ -3128,7 +3140,7 @@ router.post('/:id/cancel', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SU
 
     res.json(updated);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(error.statusCode || 400).json({ error: error.message });
   }
 });
 
@@ -3293,9 +3305,22 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
 
     const existingOrder = await prisma.customerOrder.findUnique({
       where: { id },
-      select: { internalNote: true, quotationNote: true, type: true, orderMode: true, isSample: true }
+      select: { internalNote: true, quotationNote: true, type: true, orderMode: true, isSample: true, paymentStatus: true, amountPaid: true }
     });
     const isSample = isSampleOrderDoc(existingOrder);
+
+    if (!isSample) {
+      const lockCheck = assertPaymentStatusNotDowngraded({
+        currentStatus: existingOrder?.paymentStatus,
+        currentLocked: isPaidPaymentStatus(existingOrder?.paymentStatus),
+        nextStatus: paymentStatus,
+        currentPaidAmount: existingOrder?.amountPaid,
+        nextPaidAmount: amountPaid
+      });
+      if (!lockCheck.allowed) {
+        return res.status(409).json({ error: lockCheck.reason, code: lockCheck.code });
+      }
+    }
 
     const dataToUpdate = {};
     if (deliveryAddress !== undefined) dataToUpdate.deliveryAddress = deliveryAddress;
@@ -3733,8 +3758,18 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           isSample,
           attachmentUrl: data.attachmentUrl !== undefined ? data.attachmentUrl : existing.attachmentUrl,
           placeOfSupply: data.placeOfSupply || existing.placeOfSupply,
-          paymentStatus: isSample ? 'NOT_APPLICABLE' : ((String(data.paymentTerms).toUpperCase() === 'PAID' || String(data.paymentStatus).toUpperCase() === 'PAID') ? 'PAID' : (data.paymentStatus || existing.paymentStatus)),
-          amountPaid: isSample ? 0 : (data.amountPaid !== undefined ? data.amountPaid : existing.amountPaid),
+          paymentStatus: isSample
+            ? 'NOT_APPLICABLE'
+            : (isPaidPaymentStatus(existing.paymentStatus)
+                ? 'PAID'
+                : ((String(data.paymentTerms).toUpperCase() === 'PAID' || String(data.paymentStatus).toUpperCase() === 'PAID')
+                    ? 'PAID'
+                    : (data.paymentStatus || existing.paymentStatus))),
+          amountPaid: isSample
+            ? 0
+            : (isPaidPaymentStatus(existing.paymentStatus)
+                ? Math.max(Number(existing.amountPaid || 0), Number(data.amountPaid ?? 0))
+                : (data.amountPaid !== undefined ? data.amountPaid : existing.amountPaid)),
           transporterName: data.transporterName !== undefined ? data.transporterName : existing.transporterName,
           vehicleNo: data.vehicleNo !== undefined ? data.vehicleNo : existing.vehicleNo,
           lrNo: data.lrNo !== undefined ? data.lrNo : existing.lrNo,

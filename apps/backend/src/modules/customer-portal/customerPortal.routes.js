@@ -9,9 +9,14 @@ const router = express.Router();
 
 const erpAdminRoles = ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'DELIVERY_STAFF', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF'];
 
+// ── Public Cashfree Webhook (strictly verified via HMAC-SHA256 raw body signature) ──
+router.post('/payments/cashfree/webhook', controller.handleCashfreeWebhook);
+
 // ── Customer-Side Portal Auth & Storefront Routes ──────────────────────────
 router.post('/auth/login', loginIpLimiter, loginAccountLimiter, controller.portalLogin);
 router.get('/auth/me', customerPortalAuth, controller.getPortalProfile);
+router.get('/payment-config', customerPortalAuth, controller.getPaymentConfig);
+router.get('/payments', customerPortalAuth, controller.listMyPortalPayments);
 
 router.get('/catalog', customerPortalAuth, controller.getPortalCatalog);
 router.post('/catalog/:productId/rating', customerPortalAuth, controller.ratePortalProduct);
@@ -34,6 +39,7 @@ router.patch('/admin/accounts/:id/toggle', authMiddleware, roleMiddleware(['MAIN
 router.get('/admin/pending-alerts', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPendingPortalOrderAlertsAdmin);
 router.get('/admin/orders', authMiddleware, roleMiddleware(erpAdminRoles), controller.listPortalOrdersAdmin);
 router.get('/admin/orders/:id', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPortalOrderAdmin);
+router.get('/admin/orders/:id/payments', authMiddleware, roleMiddleware(erpAdminRoles), controller.getPortalOrderPaymentsAdmin);
 router.post('/admin/orders/:id/sync-from-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), controller.syncFromSalesOrderAdmin);
 router.post('/admin/orders/:id/send-quotation', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.sendQuotationAdmin);
 router.post('/admin/orders/:id/convert-to-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.convertToSalesOrderAdmin);

@@ -3441,6 +3441,8 @@ model CustomerPortalOrder {
   roundOff                 Decimal   @default(0) @map("round_off")
   grandTotal               Decimal   @default(0) @map("grand_total")
   paymentStatus            String    @default("UNPAID") @map("payment_status") // UNPAID / PENDING / PARTIAL / PAID / SUCCESS / FAILED
+  paymentModeSelection     String?   @map("payment_mode_selection") // CASHFREE_ONLINE | COD | BANK_TRANSFER | MANUAL
+  paymentLocked            Boolean   @default(false) @map("payment_locked")
   paidAmount               Decimal   @default(0) @map("paid_amount")
   paymentMethod            String?   @map("payment_method")
   paymentChannel           String?   @map("payment_channel") // QR / UPI / CARD / CREDIT_CARD / NET_BANKING / MANUAL
@@ -3473,14 +3475,100 @@ model CustomerPortalOrder {
   createdAt                DateTime  @default(now()) @map("created_at")
   updatedAt                DateTime  @updatedAt @map("updated_at")
 
-  customer                 Customer                  @relation(fields: [customerId], references: [id])
-  portalAccount            CustomerPortalAccount?    @relation(fields: [portalAccountId], references: [id])
+  customer                 Customer                     @relation(fields: [customerId], references: [id])
+  portalAccount            CustomerPortalAccount?       @relation(fields: [portalAccountId], references: [id])
   items                    CustomerPortalOrderItem[]
+  payments                 CustomerPortalPayment[]
+  paymentEvents            CustomerPortalPaymentEvent[]
 
   @@index([customerId])
   @@index([status])
   @@index([paymentStatus])
   @@map("customer_portal_orders")
+}
+
+model CustomerPortalPayment {
+  id                  String              @id @default(uuid())
+  portalOrderId       String              @map("portal_order_id")
+  orderNumber         String              @map("order_number")
+  customerId          String              @map("customer_id")
+  erpSalesOrderId     String?             @map("erp_sales_order_id")
+  erpInvoiceId        String?             @map("erp_invoice_id")
+  gateway             String              @default("CASHFREE") // CASHFREE | COD | BANK_TRANSFER | MANUAL
+  gatewayEnv          String?             @map("gateway_env") // SANDBOX | PRODUCTION
+  cashfreeOrderId     String?             @unique @map("cashfree_order_id")
+  cfOrderId           String?             @map("cf_order_id")
+  paymentSessionId    String?             @map("payment_session_id")
+  cfPaymentId         String?             @unique @map("cf_payment_id")
+  bankReference       String?             @map("bank_reference") // UTR / RRN / Bank Ref
+  paymentGroup        String?             @map("payment_group") // upi | credit_card | debit_card | net_banking | cod | bank_transfer
+  paymentMethod       String?             @map("payment_method")
+  methodSummary       String?             @map("method_summary") // Masked summary only (never raw card/CVV)
+  currency            String              @default("INR")
+  expectedAmount      Decimal             @default(0) @map("expected_amount")
+  paidAmount          Decimal             @default(0) @map("paid_amount")
+  convenienceFee      Decimal             @default(0) @map("convenience_fee") // Always 0 per policy
+  gatewayFee          Decimal?            @map("gateway_fee")
+  gatewayTax          Decimal?            @map("gateway_tax")
+  netSettlementAmount Decimal?            @map("net_settlement_amount")
+  settlementUtr       String?             @map("settlement_utr")
+  settlementStatus    String?             @map("settlement_status")
+  status              String              @default("INITIATED") // INITIATED | PENDING | PAID | FAILED | USER_DROPPED | CANCELLED | AMOUNT_MISMATCH | COD_PENDING | AWAITING_BANK_TRANSFER
+  webhookVerified     Boolean             @default(false) @map("webhook_verified")
+  webhookEventId      String?             @map("webhook_event_id")
+  failureCode         String?             @map("failure_code")
+  failureReason       String?             @map("failure_reason")
+  customerName        String?             @map("customer_name")
+  customerEmail       String?             @map("customer_email")
+  customerPhone       String?             @map("customer_phone")
+  verifiedBy          String?             @map("verified_by")
+  verifiedByName      String?             @map("verified_by_name")
+  verifiedAt          DateTime?           @map("verified_at")
+  paidAt              DateTime?           @map("paid_at")
+  ipAddress           String?             @map("ip_address")
+  userAgent           String?             @map("user_agent")
+  rawGatewayPayload   Json?               @map("raw_gateway_payload")
+  notes               String?             @db.Text
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  portalOrder         CustomerPortalOrder          @relation(fields: [portalOrderId], references: [id], onDelete: Cascade)
+  events              CustomerPortalPaymentEvent[]
+
+  @@index([portalOrderId])
+  @@index([customerId])
+  @@index([orderNumber])
+  @@index([status])
+  @@index([bankReference])
+  @@map("customer_portal_payments")
+}
+
+model CustomerPortalPaymentEvent {
+  id             String                 @id @default(uuid())
+  portalOrderId  String                 @map("portal_order_id")
+  paymentId      String?                @map("payment_id")
+  orderNumber    String?                @map("order_number")
+  eventType      String                 @map("event_type")
+  source         String                 @default("SYSTEM") // CUSTOMER | CASHFREE_WEBHOOK | ADMIN | SYSTEM
+  previousStatus String?                @map("previous_status")
+  nextStatus     String?                @map("next_status")
+  amount         Decimal?
+  actorId        String?                @map("actor_id")
+  actorName      String?                @map("actor_name")
+  ipAddress      String?                @map("ip_address")
+  userAgent      String?                @map("user_agent")
+  reference      String?
+  message        String?                @db.Text
+  metadata       Json?
+  createdAt      DateTime               @default(now()) @map("created_at")
+
+  portalOrder    CustomerPortalOrder    @relation(fields: [portalOrderId], references: [id], onDelete: Cascade)
+  payment        CustomerPortalPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([portalOrderId, createdAt])
+  @@index([paymentId])
+  @@index([eventType])
+  @@map("customer_portal_payment_events")
 }
 
 model CustomerPortalOrderItem {

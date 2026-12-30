@@ -95,12 +95,14 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   });
 
   const [paymentOrder, setPaymentOrder] = useState(null);
+  const [paymentAudit, setPaymentAudit] = useState({ payments: [], events: [], loading: false });
   const [paymentForm, setPaymentForm] = useState({
-    paymentStatus: 'SUCCESS',
+    paymentStatus: 'PAID',
     paidAmount: '',
     paymentMethod: 'UPI',
     paymentChannel: 'UPI',
     paymentReference: '',
+    bankStatementConfirmed: false,
     note: ''
   });
 
@@ -251,16 +253,29 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     });
   };
 
-  const openManualPaymentModal = (order) => {
+  const openManualPaymentModal = async (order) => {
+    const alreadyPaid = Boolean(order.paymentLocked) || ['PAID', 'SUCCESS'].includes(order.paymentStatus);
     setPaymentOrder(order);
     setPaymentForm({
-      paymentStatus: ['PAID', 'SUCCESS'].includes(order.paymentStatus) ? 'SUCCESS' : 'SUCCESS',
-      paidAmount: String(Number(order.grandTotal || 0)),
-      paymentMethod: order.paymentMethod || 'CASHFREE_UPI',
-      paymentChannel: order.paymentChannel || 'UPI',
+      paymentStatus: alreadyPaid ? 'PAID' : 'PAID',
+      paidAmount: String(Number(alreadyPaid ? (order.paidAmount || order.grandTotal || 0) : (order.grandTotal || 0))),
+      paymentMethod: order.paymentMethod || 'UPI',
+      paymentChannel: order.paymentChannel || (order.paymentModeSelection === 'COD' ? 'COD' : (order.paymentModeSelection === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'UPI')),
       paymentReference: order.paymentReference || '',
+      bankStatementConfirmed: false,
       note: ''
     });
+    setPaymentAudit({ payments: [], events: [], loading: true });
+    try {
+      const res = await api.get(`/customer-portal/admin/orders/${order.id}/payments`);
+      setPaymentAudit({
+        payments: res.data?.payments || [],
+        events: res.data?.events || [],
+        loading: false
+      });
+    } catch {
+      setPaymentAudit({ payments: [], events: [], loading: false });
+    }
   };
 
   const openAccountModal = (existingAccountRow = null) => {
@@ -668,15 +683,19 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                             <button
                               type="button"
                               onClick={() => openManualPaymentModal(order)}
-                              title="Click to manually update payment status"
+                              title={isPaid ? 'PAID (Locked permanently) — click to view payment audit trail' : 'Click to record / verify payment status'}
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold border cursor-pointer max-w-full truncate ${paySt.cls}`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isPaid ? 'bg-emerald-600' : 'bg-amber-500'}`} />
-                              <span className="truncate">{paySt.label}</span>
+                              {isPaid ? (
+                                <Lock className="w-2.5 h-2.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                              ) : (
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-500" />
+                              )}
+                              <span className="truncate">{isPaid ? 'PAID • LOCKED' : paySt.label}</span>
                             </button>
-                            {order.paymentChannel && (
+                            {(order.paymentChannel || order.paymentModeSelection) && (
                               <div className="text-[8.5px] font-mono text-slate-400 mt-0.5 truncate">
-                                {order.paymentChannel} {order.paymentReference ? `• ${order.paymentReference}` : ''}
+                                {order.paymentChannel || order.paymentModeSelection} {order.paymentReference ? `• ${order.paymentReference}` : ''}
                               </div>
                             )}
                           </TableCell>
@@ -913,97 +932,165 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         </div>
       )}
 
-      {/* MODAL: MANUAL PAYMENT OVERRIDE */}
-      {paymentOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="font-black text-sm text-slate-900 dark:text-white">
-                Manual Payment Status — {paymentOrder.orderNumber}
-              </h3>
-              <button type="button" onClick={() => setPaymentOrder(null)}><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 space-y-2.5">
-              <div>
-                <Label className="text-[10px]">Payment Status</Label>
-                <SearchableSelect
-                  value={paymentForm.paymentStatus}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, paymentStatus: e.target.value })}
-                  className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
-                >
-                  <option value="SUCCESS">SUCCESS / PAID (Green)</option>
-                  <option value="PAID">PAID (Green)</option>
-                  <option value="PARTIAL">PARTIAL</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="UNPAID">UNPAID</option>
-                  <option value="FAILED">FAILED</option>
-                </SearchableSelect>
+      {/* MODAL: PAYMENT VERIFICATION, LOCKED PAID VIEW & AUDIT TRAIL */}
+      {paymentOrder && (() => {
+        const isLockedPaid = Boolean(paymentOrder.paymentLocked) || ['PAID', 'SUCCESS'].includes(String(paymentOrder.paymentStatus || '').toUpperCase());
+        const isBankTransferMarkPaid = !isLockedPaid && ['PAID', 'SUCCESS'].includes(paymentForm.paymentStatus) && paymentForm.paymentChannel === 'BANK_TRANSFER';
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  {isLockedPaid && <Lock className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  <h3 className="font-black text-sm text-slate-900 dark:text-white truncate">
+                    {isLockedPaid ? 'Payment Verified (Locked PAID)' : 'Update Payment Status'} — {paymentOrder.orderNumber}
+                  </h3>
+                </div>
+                <button type="button" onClick={() => setPaymentOrder(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
+                {isLockedPaid && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-3 flex items-start gap-2 text-[11px] text-emerald-900 dark:text-emerald-200">
+                    <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>Permanent PAID Lock Active.</strong> This order is verified <strong>PAID ({fmtINR(paymentOrder.paidAmount || paymentOrder.grandTotal)})</strong> and cannot be reverted to Unpaid, Pending, or Partial across Customer Portal, Admin, or Sales List.
+                    </div>
+                  </div>
+                )}
                 <div>
-                  <Label className="text-[10px]">Channel / Mode</Label>
+                  <Label className="text-[10px]">Payment Status</Label>
                   <SearchableSelect
-                    value={paymentForm.paymentChannel}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, paymentChannel: e.target.value, paymentMethod: e.target.value })}
-                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                    disabled={isLockedPaid}
+                    value={isLockedPaid ? 'PAID' : paymentForm.paymentStatus}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, paymentStatus: e.target.value })}
+                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold disabled:opacity-60"
                   >
-                    <option value="QR">QR Code Scan</option>
-                    <option value="UPI">UPI</option>
-                    <option value="CREDIT_CARD">Credit Card</option>
-                    <option value="DEBIT_CARD">Debit / ATM Card</option>
-                    <option value="NET_BANKING">NetBanking</option>
-                    <option value="BANK_TRANSFER">Bank / NEFT / RTGS</option>
-                    <option value="CASH">Cash</option>
+                    <option value="PAID">PAID (Permanent Lock)</option>
+                    {!isLockedPaid && <option value="PARTIAL">PARTIAL</option>}
+                    {!isLockedPaid && <option value="PENDING">PENDING</option>}
+                    {!isLockedPaid && <option value="UNPAID">UNPAID</option>}
+                    {!isLockedPaid && <option value="FAILED">FAILED</option>}
                   </SearchableSelect>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[10px]">Channel / Mode</Label>
+                    <SearchableSelect
+                      disabled={isLockedPaid}
+                      value={paymentForm.paymentChannel}
+                      onChange={(e) => setPaymentForm({ ...paymentForm, paymentChannel: e.target.value, paymentMethod: e.target.value })}
+                      className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold disabled:opacity-60"
+                    >
+                      <option value="UPI">UPI / QR</option>
+                      <option value="COD">Cash on Delivery (COD)</option>
+                      <option value="BANK_TRANSFER">Bank Transfer (NEFT / RTGS / IMPS)</option>
+                      <option value="CREDIT_CARD">Credit Card</option>
+                      <option value="DEBIT_CARD">Debit / ATM Card</option>
+                      <option value="NET_BANKING">NetBanking</option>
+                      <option value="CASH">Cash</option>
+                    </SearchableSelect>
+                  </div>
+                  <div>
+                    <Label className="text-[10px]">Paid Amount (₹)</Label>
+                    <Input
+                      type="number"
+                      disabled={isLockedPaid}
+                      value={paymentForm.paidAmount}
+                      onChange={(e) => setPaymentForm({ ...paymentForm, paidAmount: e.target.value })}
+                      className="h-8 text-xs font-mono disabled:opacity-60"
+                    />
+                  </div>
+                </div>
                 <div>
-                  <Label className="text-[10px]">Paid Amount (₹)</Label>
+                  <Label className="text-[10px]">
+                    Transaction / UTR Reference {isBankTransferMarkPaid && <span className="text-rose-600 font-bold">*</span>}
+                  </Label>
                   <Input
-                    type="number"
-                    value={paymentForm.paidAmount}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, paidAmount: e.target.value })}
-                    className="h-8 text-xs font-mono"
+                    disabled={isLockedPaid}
+                    value={paymentForm.paymentReference}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
+                    placeholder="Cashfree Pay ID / Bank UTR / Receipt #"
+                    className="h-8 text-xs font-mono disabled:opacity-60"
                   />
                 </div>
+                {!isLockedPaid && (
+                  <div>
+                    <Label className="text-[10px]">Admin Note</Label>
+                    <Input
+                      value={paymentForm.note}
+                      onChange={(e) => setPaymentForm({ ...paymentForm, note: e.target.value })}
+                      placeholder="Verification details..."
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                )}
+                {isBankTransferMarkPaid && (
+                  <label className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-2.5 text-[10.5px] text-amber-900 dark:text-amber-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(paymentForm.bankStatementConfirmed)}
+                      onChange={(e) => setPaymentForm({ ...paymentForm, bankStatementConfirmed: e.target.checked })}
+                      className="mt-0.5"
+                    />
+                    <span>I confirm this amount has appeared in our business bank statement (not just a screenshot or phone call) and the UTR above is accurate.</span>
+                  </label>
+                )}
+
+                {/* Payment Transactions & Audit Log */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+                    Payment Records &amp; Audit Trail
+                  </div>
+                  {paymentAudit.loading ? (
+                    <div className="text-[11px] text-slate-400">Loading payment audit log...</div>
+                  ) : paymentAudit.events.length === 0 && paymentAudit.payments.length === 0 ? (
+                    <div className="text-[11px] text-slate-400">No gateway events logged yet.</div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                      {paymentAudit.events.map((ev) => (
+                        <div key={ev.id} className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 text-[10px]">
+                          <div className="flex items-center justify-between gap-2 font-bold text-slate-800 dark:text-slate-200">
+                            <span>{ev.eventType.replace(/_/g, ' ')}</span>
+                            <span className="font-mono text-[9px] text-slate-400">{new Date(ev.createdAt).toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="text-slate-600 dark:text-slate-400 mt-0.5">{ev.message}</div>
+                          <div className="text-[9px] font-mono text-slate-400">
+                            {ev.source}{ev.actorName ? ` • ${ev.actorName}` : ''}{ev.reference ? ` • Ref: ${ev.reference}` : ''}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div>
-                <Label className="text-[10px]">Transaction / UTR Reference</Label>
-                <Input
-                  value={paymentForm.paymentReference}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
-                  placeholder="Cashfree Pay ID / UTR / Cheque #"
-                  className="h-8 text-xs font-mono"
-                />
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0">
+                <Button variant="outline" size="sm" onClick={() => setPaymentOrder(null)}>
+                  {isLockedPaid ? 'Close' : 'Cancel'}
+                </Button>
+                {!isLockedPaid && (
+                  <Button
+                    size="sm"
+                    disabled={
+                      manualPaymentMut.isPending ||
+                      (isBankTransferMarkPaid && (!paymentForm.paymentReference.trim() || !paymentForm.bankStatementConfirmed))
+                    }
+                    onClick={() => setConfirmState({
+                      title: 'Confirm Payment Status Update?',
+                      message: `Update payment status of ${paymentOrder.orderNumber} to ${paymentForm.paymentStatus} (${fmtINR(paymentForm.paidAmount)}) via ${paymentForm.paymentChannel}?${['PAID', 'SUCCESS'].includes(paymentForm.paymentStatus) ? ' Once PAID, status will be permanently locked across portal & Sales List.' : ''}`,
+                      confirmLabel: 'Save Payment Status',
+                      tone: 'emerald',
+                      onConfirm: () => manualPaymentMut.mutate({ id: paymentOrder.id, payload: paymentForm })
+                    })}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  >
+                    Save Payment
+                  </Button>
+                )}
               </div>
-              <div>
-                <Label className="text-[10px]">Admin Note</Label>
-                <Input
-                  value={paymentForm.note}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, note: e.target.value })}
-                  placeholder="Optional verification note..."
-                  className="h-8 text-xs"
-                />
-              </div>
-            </div>
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setPaymentOrder(null)}>Cancel</Button>
-              <Button
-                size="sm"
-                onClick={() => setConfirmState({
-                  title: 'Confirm Manual Payment Status Update?',
-                  message: `Update payment status of ${paymentOrder.orderNumber} to ${paymentForm.paymentStatus} (${fmtINR(paymentForm.paidAmount)}) via ${paymentForm.paymentChannel}? This also syncs with linked ERP Sales Orders/Invoices.`,
-                  confirmLabel: 'Save Payment Status',
-                  tone: 'emerald',
-                  onConfirm: () => manualPaymentMut.mutate({ id: paymentOrder.id, payload: paymentForm })
-                })}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-              >
-                Save Payment
-              </Button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL: CREATE / EDIT CUSTOMER PORTAL CREDENTIALS */}
       {accountModalOpen && (

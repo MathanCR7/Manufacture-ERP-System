@@ -1,19 +1,24 @@
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LogOut,
   AlertTriangle,
   ShieldCheck,
   X,
-  QrCode,
-  Smartphone,
-  CreditCard
+  CreditCard,
+  Banknote,
+  Building2,
+  CheckCircle2,
+  Copy,
+  Check,
+  Lock,
+  Loader2,
+  Info
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import CustomerPortalBillingBreakdown from './CustomerPortalBillingBreakdown';
 import CustomerPortalNotificationPopup from './CustomerPortalNotificationPopup';
-import { PORTAL_BRAND_NAME, fmtINR, getOrderBillingBreakdown } from '../constants/portalConstants';
+import { PORTAL_BRAND_NAME, fmtINR } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
 
 /**
@@ -35,15 +40,30 @@ export default function CustomerPortalModals() {
     setDecisionAlert,
     cashfreeModal,
     setCashfreeModal,
-    payChannel,
-    setPayChannel,
-    upiIdInput,
-    setUpiIdInput,
-    cardLast4,
-    setCardLast4,
+    checkoutModalOpen,
+    setCheckoutModalOpen,
+    selectedPaymentMode,
+    setSelectedPaymentMode,
+    confirmCheckoutOrder,
+    paymentConfig,
+    paymentReceiptModal,
+    setPaymentReceiptModal,
+    deliveryAddress,
     cfProcessing,
     confirmCashfreePayment
   } = useCustomerPortal();
+
+  const [copiedField, setCopiedField] = useState('');
+  const copyText = (key, value) => {
+    if (!value) return;
+    navigator.clipboard?.writeText(String(value));
+    setCopiedField(key);
+    setTimeout(() => setCopiedField(''), 1500);
+  };
+
+  const cfConfigured = Boolean(paymentConfig?.cashfree?.configured);
+  const bankDetails = paymentConfig?.bankDetails || {};
+  const grandTotal = Number(cartTotals?.estimatedTotal || 0);
 
   return (
     <>
@@ -162,125 +182,381 @@ export default function CustomerPortalModals() {
         </div>
       )}
 
-      {/* Cashfree Secure Checkout Modal */}
+      {/* Checkout & Payment Gateway Selection Modal (Responsive Mobile/Tablet/Desktop) */}
+      <AnimatePresence>
+        {checkoutModalOpen && (
+          <div className="fixed inset-0 z-[110] bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 24, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
+            >
+              <div className="px-4 py-3.5 bg-gradient-to-r from-[#064635] to-[#0D7A5F] text-white flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5 text-emerald-200" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-sm truncate">Select Payment Method</h3>
+                    <p className="text-[10.5px] text-emerald-100 truncate">
+                      {cartTotals.lineCount} product(s) • {cartTotals.count} unit(s) • Zero extra payment charge
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={cfProcessing}
+                  onClick={() => setCheckoutModalOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-3.5 flex-1 min-h-0">
+                {/* Summary */}
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-3">
+                  <CustomerPortalBillingBreakdown
+                    breakdown={cartTotals.breakdown}
+                    compact
+                    showCurrencySuffix
+                    labelGrandTotal="Total Payable"
+                  />
+                  {deliveryAddress && (
+                    <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[10.5px] text-slate-600 dark:text-slate-400">
+                      <span className="font-bold text-slate-700 dark:text-slate-300">Deliver to: </span>
+                      {deliveryAddress}
+                    </div>
+                  )}
+                </div>
+
+                {/* Single-price policy banner (exact PDF rule #1 & #8) */}
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 flex items-start gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
+                  <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Total payable: {fmtINR(grandTotal)}.</strong> Pay by UPI, QR, debit card, credit card or net banking. No extra payment charges.
+                  </span>
+                </div>
+
+                {/* 3 Payment Options */}
+                <div className="space-y-2.5">
+                  {/* Option 1: Cashfree Online Payment */}
+                  <button
+                    type="button"
+                    disabled={!cfConfigured || cfProcessing}
+                    onClick={() => setSelectedPaymentMode('CASHFREE_ONLINE')}
+                    className={`w-full text-left p-3.5 rounded-xl border-2 transition-all flex items-start gap-3 ${
+                      !cfConfigured
+                        ? 'opacity-70 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 cursor-not-allowed'
+                        : selectedPaymentMode === 'CASHFREE_ONLINE'
+                          ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-xs cursor-pointer'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-emerald-300 cursor-pointer'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      selectedPaymentMode === 'CASHFREE_ONLINE' && cfConfigured
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                    }`}>
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-black text-xs text-slate-900 dark:text-white">
+                          Pay Online (Cashfree)
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+                          ₹0 Extra Charge
+                        </span>
+                        {!cfConfigured && (
+                          <span className="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            Setup Pending (.env keys)
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        UPI, QR Code, Debit Card, Credit Card &amp; Net Banking. Auto-verified via Cashfree and locked <strong>PAID</strong> immediately.
+                      </p>
+                    </div>
+                  </button>
+
+                  {/* Option 2: Cash on Delivery */}
+                  <button
+                    type="button"
+                    disabled={cfProcessing}
+                    onClick={() => setSelectedPaymentMode('COD')}
+                    className={`w-full text-left p-3.5 rounded-xl border-2 transition-all flex items-start gap-3 cursor-pointer ${
+                      selectedPaymentMode === 'COD'
+                        ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-xs'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-emerald-300'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      selectedPaymentMode === 'COD'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300'
+                    }`}>
+                      <Banknote className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-black text-xs text-slate-900 dark:text-white">
+                        Cash on Delivery (COD)
+                      </div>
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        Pay when your shipment arrives. Once received and verified by our team, payment status is locked <strong>PAID</strong>.
+                      </p>
+                    </div>
+                  </button>
+
+                  {/* Option 3: Manual Bank Transfer */}
+                  <button
+                    type="button"
+                    disabled={cfProcessing}
+                    onClick={() => setSelectedPaymentMode('BANK_TRANSFER')}
+                    className={`w-full text-left p-3.5 rounded-xl border-2 transition-all flex items-start gap-3 cursor-pointer ${
+                      selectedPaymentMode === 'BANK_TRANSFER'
+                        ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-xs'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-emerald-300'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      selectedPaymentMode === 'BANK_TRANSFER'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                    }`}>
+                      <Building2 className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-black text-xs text-slate-900 dark:text-white">
+                        Bank Transfer (NEFT / RTGS / IMPS)
+                      </div>
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        Transfer directly to our business current account and enter your Order ID in remarks. Marked <strong>PAID</strong> after bank statement verification &amp; UTR entry.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Inline Bank Details Preview when Bank Transfer selected */}
+                {selectedPaymentMode === 'BANK_TRANSFER' && (
+                  <div className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 space-y-2 text-[11px]">
+                    <div className="font-extrabold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5" /> Business Current Account Details
+                    </div>
+                    {bankDetails.configured ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {bankDetails.accountName && (
+                          <div>
+                            <div className="text-[9.5px] uppercase text-slate-500 font-bold">Account Name</div>
+                            <div className="font-bold text-slate-900 dark:text-white">{bankDetails.accountName}</div>
+                          </div>
+                        )}
+                        {bankDetails.bankName && (
+                          <div>
+                            <div className="text-[9.5px] uppercase text-slate-500 font-bold">Bank / Branch</div>
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {bankDetails.bankName}{bankDetails.branch ? ` • ${bankDetails.branch}` : ''}
+                            </div>
+                          </div>
+                        )}
+                        {bankDetails.accountNo && (
+                          <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-indigo-100 dark:border-indigo-900">
+                            <div>
+                              <div className="text-[9px] uppercase text-slate-500 font-bold">Account No.</div>
+                              <div className="font-mono font-black text-slate-900 dark:text-white">{bankDetails.accountNo}</div>
+                            </div>
+                            <button type="button" onClick={() => copyText('acc', bankDetails.accountNo)} className="text-indigo-600 cursor-pointer">
+                              {copiedField === 'acc' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        )}
+                        {bankDetails.ifsc && (
+                          <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-indigo-100 dark:border-indigo-900">
+                            <div>
+                              <div className="text-[9px] uppercase text-slate-500 font-bold">IFSC Code</div>
+                              <div className="font-mono font-black text-slate-900 dark:text-white">{bankDetails.ifsc}</div>
+                            </div>
+                            <button type="button" onClick={() => copyText('ifsc', bankDetails.ifsc)} className="text-indigo-600 cursor-pointer">
+                              {copiedField === 'ifsc' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        )}
+                        {bankDetails.upiVpa && (
+                          <div className="sm:col-span-2 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-indigo-100 dark:border-indigo-900">
+                            <div>
+                              <div className="text-[9px] uppercase text-slate-500 font-bold">UPI ID</div>
+                              <div className="font-mono font-black text-slate-900 dark:text-white">{bankDetails.upiVpa}</div>
+                            </div>
+                            <button type="button" onClick={() => copyText('upi', bankDetails.upiVpa)} className="text-indigo-600 cursor-pointer">
+                              {copiedField === 'upi' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-slate-600 dark:text-slate-300">
+                        Place your order now to receive your unique <strong>Customer Order ID (CP…)</strong>. Our accounts team will confirm our current account details.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col-reverse sm:flex-row justify-end gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={cfProcessing}
+                  onClick={() => setCheckoutModalOpen(false)}
+                  className="h-9 text-xs cursor-pointer"
+                >
+                  Back to Cart
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={cfProcessing || (selectedPaymentMode === 'CASHFREE_ONLINE' && !cfConfigured)}
+                  onClick={confirmCheckoutOrder}
+                  className="h-9 px-5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 text-white font-bold text-xs cursor-pointer"
+                >
+                  {cfProcessing ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Processing...
+                    </span>
+                  ) : selectedPaymentMode === 'CASHFREE_ONLINE' ? (
+                    `Pay ${fmtINR(grandTotal)} Online`
+                  ) : selectedPaymentMode === 'BANK_TRANSFER' ? (
+                    `Place Order • Bank Transfer (${fmtINR(grandTotal)})`
+                  ) : (
+                    `Place Order • Cash on Delivery (${fmtINR(grandTotal)})`
+                  )}
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Cashfree Server Verification Overlay (Hosted Checkout runs in Cashfree SDK v3 modal — no raw card fields in ERP) */}
       {cashfreeModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3">
+          <div className="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="p-3.5 bg-gradient-to-r from-[#064E3B] to-[#0D9488] text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-200" />
                 <div>
                   <h3 className="font-black text-xs">Cashfree Secure Checkout</h3>
                   <p className="text-[10px] text-emerald-100">
-                    Order {cashfreeModal.order.orderNumber} • {cashfreeModal.session.mode}
+                    Order {cashfreeModal.order?.orderNumber} • {cashfreeModal.session?.env}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCashfreeModal(null)}
-                className="p-1 rounded-lg hover:bg-white/10"
+                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <div className="p-3.5 space-y-3 text-xs">
-              <CustomerPortalBillingBreakdown
-                breakdown={getOrderBillingBreakdown(cashfreeModal.order)}
-                compact
-                showCurrencySuffix
-                labelGrandTotal="Total Payable"
-              />
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  { id: 'QR', label: 'QR Scan', icon: QrCode },
-                  { id: 'UPI', label: 'UPI ID', icon: Smartphone },
-                  { id: 'CREDIT_CARD', label: 'Credit Card', icon: CreditCard },
-                  { id: 'DEBIT_CARD', label: 'Debit Card', icon: CreditCard }
-                ].map((m) => {
-                  const Icon = m.icon;
-                  const active = payChannel === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setPayChannel(m.id)}
-                      className={`p-2 rounded-lg border text-[10px] font-bold flex flex-col items-center gap-1 cursor-pointer transition-all ${
-                        active
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
+            <div className="p-5 text-center space-y-3">
+              <Loader2 className="w-8 h-8 mx-auto text-emerald-600 animate-spin" />
+              <div>
+                <div className="font-black text-sm text-slate-900 dark:text-white">
+                  {fmtINR(cashfreeModal.session?.payableAmount || cashfreeModal.order?.grandTotal)}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                  Complete your payment securely on the Cashfree checkout popup. We will verify the exact amount &amp; status with the server automatically.
+                </p>
               </div>
-
-              {payChannel === 'QR' && (
-                <div className="p-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/20 text-center space-y-1.5">
-                  <div className="w-24 h-24 mx-auto bg-white p-1.5 rounded-xl border flex items-center justify-center">
-                    <QrCode className="w-18 h-18 text-slate-800" />
-                  </div>
-                  <p className="font-bold text-[11px]">Scan with GPay, PhonePe, Paytm or BHIM</p>
-                  <p className="text-[9.5px] font-mono text-slate-500">
-                    Ref: {cashfreeModal.session.cashfreeOrderId}
-                  </p>
-                </div>
-              )}
-
-              {payChannel === 'UPI' && (
-                <div className="space-y-1">
-                  <Label className="text-[10.5px] font-bold">Enter UPI ID</Label>
-                  <Input
-                    value={upiIdInput}
-                    onChange={(e) => setUpiIdInput(e.target.value)}
-                    placeholder="customer@okicici"
-                    className="h-8 font-mono text-xs"
-                  />
-                </div>
-              )}
-
-              {(payChannel === 'CREDIT_CARD' || payChannel === 'DEBIT_CARD') && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="col-span-2">
-                    <Label className="text-[10.5px] font-bold">
-                      {payChannel === 'CREDIT_CARD' ? 'Credit' : 'Debit'} Card Number
-                    </Label>
-                    <Input
-                      value={cardLast4}
-                      onChange={(e) => setCardLast4(e.target.value)}
-                      placeholder="4111 •••• •••• 1111"
-                      className="h-8 font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[10.5px] font-bold">Expiry</Label>
-                    <Input placeholder="MM/YY" className="h-8 font-mono text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-[10.5px] font-bold">CVV</Label>
-                    <Input type="password" placeholder="•••" className="h-8 font-mono text-xs" />
-                  </div>
-                </div>
-              )}
-
               <Button
                 disabled={cfProcessing}
                 onClick={confirmCashfreePayment}
-                className="w-full h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                variant="outline"
+                size="sm"
+                className="w-full h-8 text-xs font-bold cursor-pointer"
               >
-                {cfProcessing
-                  ? 'Verifying...'
-                  : `Complete ${fmtINR(cashfreeModal.session.payableAmount)} Payment`}
+                {cfProcessing ? 'Verifying with Cashfree...' : 'Re-Check Payment Status'}
               </Button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Order & Payment Receipt Confirmation Modal */}
+      <AnimatePresence>
+        {paymentReceiptModal && (
+          <div className="fixed inset-0 z-[125] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            >
+              <div className={`p-4 text-white flex items-center gap-3 ${
+                paymentReceiptModal.tone === 'paid'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600'
+                  : paymentReceiptModal.tone === 'bank'
+                    ? 'bg-gradient-to-r from-indigo-600 to-blue-600'
+                    : 'bg-gradient-to-r from-[#064635] to-[#0D7A5F]'
+              }`}>
+                <CheckCircle2 className="w-7 h-7 shrink-0" />
+                <div>
+                  <h4 className="font-black text-sm">{paymentReceiptModal.title}</h4>
+                  <p className="text-[11px] text-white/90 font-mono">
+                    {paymentReceiptModal.orderNumber}
+                  </p>
+                </div>
+              </div>
+              <div className="p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                  <span className="text-slate-500 font-semibold">Amount</span>
+                  <span className="font-mono font-black text-base text-slate-900 dark:text-white">
+                    {fmtINR(paymentReceiptModal.amount)}
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Method</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 text-right">{paymentReceiptModal.methodSummary}</span>
+                  </div>
+                  {paymentReceiptModal.reference && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Payment Ref / UTR</span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('ref', paymentReceiptModal.reference)}
+                        className="font-mono font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {paymentReceiptModal.reference}
+                        {copiedField === 'ref' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    </div>
+                  )}
+                  {paymentReceiptModal.locked && (
+                    <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold pt-1">
+                      <Lock className="w-3.5 h-3.5" /> Status: PAID (Locked permanently)
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {paymentReceiptModal.message}
+                </p>
+              </div>
+              <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={() => setPaymentReceiptModal(null)}
+                  className="h-8 px-4 bg-[#064635] hover:bg-[#0B5D47] text-white font-bold text-xs cursor-pointer"
+                >
+                  Done
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

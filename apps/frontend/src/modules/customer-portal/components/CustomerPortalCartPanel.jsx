@@ -251,10 +251,10 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             onClick={() => openOrderConfirm()}
             className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Place Order'}
+            {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Proceed to Payment'}
           </Button>
-          <p className="text-[9.5px] text-slate-500 leading-snug text-center">
-            Your unique Customer Order ID (CP…) is generated on order confirmation for live package tracking.
+          <p className="text-[9.5px] text-slate-600 dark:text-slate-400 leading-snug text-center">
+            Pay by UPI, QR, debit card, credit card, net banking, COD, or bank transfer. No extra payment charges.
           </p>
         </div>
       )}

@@ -1451,6 +1451,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const isSO = selectedOrder.type === 'Sales Order';
     const isInvoice = selectedOrder.type === 'Invoice';
     const isPaid = (editForm.paymentStatus || selectedOrder.paymentStatus) === 'PAID';
+    const isPaidLocked = ['PAID', 'SUCCESS'].includes(String(selectedOrder.paymentStatus || '').toUpperCase());
 
     const isConvertedQuote = isQuote && (
       selectedOrder.status === 'Converted' ||
@@ -1594,12 +1595,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
               {/* Payment Status Badge (hidden for Free Sample Orders) */}
               {!isSample && (
-                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
                   isPaid
                     ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
                     : 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
                 }`}>
-                  {editForm.paymentStatus || selectedOrder.paymentStatus || 'PAID'}
+                  {isPaidLocked && <Lock className="w-3 h-3" />}
+                  {isPaidLocked ? 'PAID (LOCKED)' : (editForm.paymentStatus || selectedOrder.paymentStatus || 'PAID')}
                 </span>
               )}
             </div>
@@ -3316,16 +3318,26 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Status</label>
-                  <SearchableSelect
-                    disabled={!isEditing}
-                    value={editForm.paymentStatus}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, paymentStatus: e.target.value }))}
-                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-bold text-emerald-600 disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
-                  >
-                    <option value="PAID">PAID</option>
-                    <option value="PARTIAL">PARTIAL</option>
-                    <option value="PENDING">PENDING</option>
-                  </SearchableSelect>
+                  <div className="w-full sm:flex-1 min-w-0">
+                    <SearchableSelect
+                      disabled={!isEditing || isPaidLocked}
+                      value={isPaidLocked ? 'PAID' : editForm.paymentStatus}
+                      onChange={(e) => {
+                        if (isPaidLocked) return;
+                        setEditForm(prev => ({ ...prev, paymentStatus: e.target.value }));
+                      }}
+                      className="w-full h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-bold text-emerald-600 disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-emerald-700 dark:disabled:text-emerald-400"
+                    >
+                      <option value="PAID">PAID</option>
+                      {!isPaidLocked && <option value="PARTIAL">PARTIAL</option>}
+                      {!isPaidLocked && <option value="PENDING">PENDING</option>}
+                    </SearchableSelect>
+                    {isPaidLocked && (
+                      <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 mt-1">
+                        <Lock className="w-3 h-3" /> Locked permanently as PAID (cannot revert to Unpaid)
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
@@ -3333,10 +3345,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   <input
                     type="number"
                     step="0.01"
-                    min="0"
-                    disabled={!isEditing}
+                    min={isPaidLocked ? Number(selectedOrder.amountPaid || 0) : 0}
+                    disabled={!isEditing || isPaidLocked}
                     value={editForm.amountPaid}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, amountPaid: parseFloat(e.target.value) || 0 }))}
+                    onChange={(e) => {
+                      if (isPaidLocked) return;
+                      setEditForm(prev => ({ ...prev, amountPaid: parseFloat(e.target.value) || 0 }));
+                    }}
                     className="w-full sm:w-48 h-9 px-3 font-mono font-bold text-right rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>

@@ -28,6 +28,7 @@ import {
   canPayOrder,
   computePortalCartBreakdown
 } from '../constants/portalConstants';
+import { loadCashfreeSdk } from '../utils/loadCashfreeSdk';
 
 export default function CustomerPortalProvider({ children }) {
   const navigate = useNavigate();
@@ -119,11 +120,13 @@ export default function CustomerPortalProvider({ children }) {
   // Modals
   const [decisionAlert, setDecisionAlert] = useState(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState(null);
+  const [paymentReceiptModal, setPaymentReceiptModal] = useState(null);
   const [cashfreeModal, setCashfreeModal] = useState(null);
-  const [payChannel, setPayChannel] = useState('QR');
-  const [upiIdInput, setUpiIdInput] = useState('');
-  const [cardLast4, setCardLast4] = useState('');
+  const [payChannel, setPayChannel] = useState('UPI');
   const [cfProcessing, setCfProcessing] = useState(false);
+  const handledReturnRef = useRef('');
 
   const pageMeta = PAGE_META_BY_PATH[location.pathname] || {
     id: 'dashboard',
@@ -197,6 +200,23 @@ export default function CustomerPortalProvider({ children }) {
     refetchInterval: 30000,
     refetchOnWindowFocus: true
   });
+
+  const { data: paymentConfig } = useQuery({
+    queryKey: ['cp-payment-config', account?.id],
+    queryFn: () => customerApi.get('/customer-portal/payment-config').then((r) => r.data),
+    enabled: Boolean(token),
+    staleTime: 60000
+  });
+
+  const { data: myPayments = [], isLoading: paymentsLoading } = useQuery({
+    queryKey: ['cp-my-payments', account?.id],
+    queryFn: () => customerApi.get('/customer-portal/payments').then((r) => r.data || []),
+    enabled: Boolean(token),
+    refetchInterval: 30000
+  });
+
+  const effectivePaymentMode =
+    selectedPaymentMode || (paymentConfig?.cashfree?.configured ? 'CASHFREE_ONLINE' : 'COD');
 
   const company = profileRes?.company || null;
   const liveCustomer = profileRes?.customer || customer || null;
@@ -435,28 +455,13 @@ export default function CustomerPortalProvider({ children }) {
 
   // Order-only submission (addresses enforced from DB profile, 6% packing & delivery auto-calculated by server)
   const submitCartMut = useMutation({
-    mutationFn: () =>
+    mutationFn: ({ paymentModeSelection = 'COD' } = {}) =>
       customerApi.post('/customer-portal/orders', {
         items: liveCart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
         orderType: 'ORDER',
+        paymentModeSelection,
         customerNote
       }),
-    onSuccess: (res) => {
-      clearCart();
-      setCustomerNote('');
-      setDecisionAlert(null);
-      setMobileCartOpen(false);
-      setCartPopupVisible(false);
-      queryClient.invalidateQueries({ queryKey: ['cp-my-orders', account?.id] });
-      navigate(PORTAL_ROUTES.orders);
-      Swal.fire({
-        icon: 'success',
-        title: 'Order Placed!',
-        text: `Your Customer Order ID is ${res.data.orderNumber}. Track your package anytime from My Orders.`,
-        timer: 3200,
-        showConfirmButton: false
-      });
-    },
     onError: (err) => {
       setDecisionAlert(null);
       if (err.response?.data?.code === 'MOQ_NOT_MET') {
@@ -465,7 +470,7 @@ export default function CustomerPortalProvider({ children }) {
       Swal.fire({
         icon: 'error',
         title:
-          err.response?.data?.code === 'MOQ_NOT_MET' ? 'Minimum Order Quantity Not Met' : 'Error',
+          err.response?.data?.code === 'MOQ_NOT_MET' ? 'Minimum Order Quantity Not Met' : 'Order Error',
         text: err.response?.data?.error || err.message
       });
     }
@@ -510,99 +515,212 @@ export default function CustomerPortalProvider({ children }) {
     }
   });
 
-  const openOrderConfirm = useCallback(
-    () => {
-      if (liveCart.length === 0) return;
-      const belowMoq = liveCart.find((it) => Number(it.quantity || 0) < getMinOrderQty(it));
-      if (belowMoq) {
-        const moq = getMinOrderQty(belowMoq);
-        Swal.fire({
-          icon: 'warning',
-          title: 'Minimum Order Quantity Not Met',
-          text: `${belowMoq.name} requires at least ${moq} ${belowMoq.uomName || 'pcs'}. Please increase quantity before ordering.`
-        });
-        return;
-      }
-      setDecisionAlert({
-        title: 'Place B2B Order?',
-        message: `Submit ${liveCart.length} product(s) (${cartTotals.count} total units, Total ${fmtINR(
-          cartTotals.estimatedTotal
-        )} incl. Packing & Delivery + GST)? Delivery date and mode will be assigned by our team.`,
-        confirmLabel: 'Place Order',
-        tone: 'emerald',
-        onConfirm: () => submitCartMut.mutate()
-      });
-    },
-    [liveCart, cartTotals.count, cartTotals.estimatedTotal, submitCartMut]
-  );
+  const accountId = account?.id;
 
-  // Cashfree Payment handlers
-  const openCashfreeCheckout = useCallback(
-    async (order) => {
+  const verifyOrderPaymentWithServer = useCallback(
+    async ({ portalOrderId, cashfreeOrderId, orderNumber }) => {
       setCfProcessing(true);
       try {
-        const res = await customerApi.post(`/customer-portal/orders/${order.id}/payment/initiate`, {
-          preferredChannel: payChannel
+        const res = await customerApi.post(
+          `/customer-portal/orders/${portalOrderId}/payment/verify`,
+          { cashfreeOrderId }
+        );
+        queryClient.invalidateQueries({ queryKey: ['cp-my-orders', accountId] });
+        queryClient.invalidateQueries({ queryKey: ['cp-my-payments', accountId] });
+        setCashfreeModal(null);
+
+        if (res.data?.success) {
+          setPaymentReceiptModal({
+            tone: 'paid',
+            title: 'Payment Verified & Confirmed (PAID)',
+            orderNumber: res.data?.order?.orderNumber || orderNumber,
+            amount: res.data?.order?.grandTotal,
+            reference: res.data?.bankReference || res.data?.cfPaymentId || cashfreeOrderId,
+            methodSummary: res.data?.methodSummary || 'Cashfree Online Payment',
+            locked: true,
+            message: 'Your payment is verified by the server and permanently marked PAID across orders & invoices.'
+          });
+          return true;
+        }
+
+        Swal.fire({
+          icon: res.data?.status === 'PENDING' ? 'info' : 'warning',
+          title: res.data?.status === 'PENDING' ? 'Payment Confirmation Pending' : 'Payment Not Completed',
+          text:
+            res.data?.failureReason ||
+            `Payment status is ${res.data?.orderStatus || res.data?.status || 'PENDING'}. If money was debited, it will auto-confirm once Cashfree sends the webhook.`
         });
-        setCashfreeModal({ order, session: res.data });
+        return false;
       } catch (err) {
         Swal.fire({
           icon: 'error',
-          title: 'Payment Not Available',
+          title: 'Payment Verification Failed',
+          text: err.response?.data?.error || err.message
+        });
+        return false;
+      } finally {
+        setCfProcessing(false);
+      }
+    },
+    [queryClient, accountId]
+  );
+
+  // Launch official Cashfree JS SDK v3 checkout for any order
+  const launchCashfreeSession = useCallback(
+    async (order) => {
+      setCfProcessing(true);
+      try {
+        const { data: session } = await customerApi.post(
+          `/customer-portal/orders/${order.id}/payment/initiate`,
+          { preferredChannel: payChannel }
+        );
+        if (!session?.paymentSessionId) {
+          throw new Error('Cashfree did not return a valid payment session.');
+        }
+
+        setCashfreeModal({ order, session });
+        const cashfree = await loadCashfreeSdk(session.env || 'sandbox');
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: session.paymentSessionId,
+          redirectTarget: '_modal'
+        });
+
+        if (checkoutResult?.error) {
+          setCashfreeModal(null);
+          Swal.fire({
+            icon: 'warning',
+            title: 'Payment Cancelled or Interrupted',
+            text: checkoutResult.error.message || 'You can retry payment anytime from My Orders or Payments.'
+          });
+          return;
+        }
+
+        await verifyOrderPaymentWithServer({
+          portalOrderId: order.id,
+          cashfreeOrderId: session.cashfreeOrderId,
+          orderNumber: order.orderNumber
+        });
+      } catch (err) {
+        setCashfreeModal(null);
+        Swal.fire({
+          icon: 'error',
+          title: err.response?.data?.code === 'CASHFREE_NOT_CONFIGURED' ? 'Online Payment Setup Pending' : 'Payment Error',
           text: err.response?.data?.error || err.message
         });
       } finally {
         setCfProcessing(false);
       }
     },
-    [payChannel]
+    [payChannel, verifyOrderPaymentWithServer]
   );
 
-  const accountId = account?.id;
-  const confirmCashfreePayment = useCallback(async () => {
-    if (!cashfreeModal) return;
+  // Auto-verify Cashfree redirect return URL (?cf_order_id=...&portal_order_id=...)
+  useEffect(() => {
+    if (!token) return;
+    const params = new URLSearchParams(location.search);
+    const cfOrderId = params.get('cf_order_id');
+    const portalOrderId = params.get('portal_order_id');
+    if (!cfOrderId || !portalOrderId) return;
+    const key = `${portalOrderId}:${cfOrderId}`;
+    if (handledReturnRef.current === key) return;
+    handledReturnRef.current = key;
+    verifyOrderPaymentWithServer({ portalOrderId, cashfreeOrderId: cfOrderId }).finally(() => {
+      navigate(location.pathname, { replace: true });
+    });
+  }, [token, location.search, location.pathname, navigate, verifyOrderPaymentWithServer]);
+
+  const openOrderConfirm = useCallback(() => {
+    if (liveCart.length === 0) return;
+    const belowMoq = liveCart.find((it) => Number(it.quantity || 0) < getMinOrderQty(it));
+    if (belowMoq) {
+      const moq = getMinOrderQty(belowMoq);
+      Swal.fire({
+        icon: 'warning',
+        title: 'Minimum Order Quantity Not Met',
+        text: `${belowMoq.name} requires at least ${moq} ${belowMoq.uomName || 'pcs'}. Please increase quantity before ordering.`
+      });
+      return;
+    }
+    setCheckoutModalOpen(true);
+  }, [liveCart]);
+
+  const confirmCheckoutOrder = useCallback(async () => {
+    if (liveCart.length === 0) return;
+    const mode = effectivePaymentMode || 'COD';
+    if (mode === 'CASHFREE_ONLINE' && !paymentConfig?.cashfree?.configured) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Online Payment Setup Pending',
+        text: 'Add CASHFREE_APP_ID and CASHFREE_SECRET_KEY in backend .env to enable Cashfree checkout, or choose Cash on Delivery / Bank Transfer.'
+      });
+      return;
+    }
+
     setCfProcessing(true);
     try {
-      const refHint =
-        payChannel === 'UPI' && upiIdInput
-          ? `UPI:${upiIdInput}`
-          : (payChannel === 'CREDIT_CARD' || payChannel === 'DEBIT_CARD') && cardLast4
-            ? `${payChannel}:****${cardLast4.slice(-4)}`
-            : `${payChannel}_${Date.now().toString().slice(-6)}`;
-
-      const res = await customerApi.post(
-        `/customer-portal/orders/${cashfreeModal.order.id}/payment/verify`,
-        {
-          paymentChannel: payChannel,
-          paymentReference: refHint,
-          simulateOutcome: 'SUCCESS'
-        }
-      );
-
+      const res = await submitCartMut.mutateAsync({ paymentModeSelection: mode });
+      const createdOrder = res.data;
+      clearCart();
+      setCustomerNote('');
+      setCheckoutModalOpen(false);
+      setMobileCartOpen(false);
+      setCartPopupVisible(false);
       queryClient.invalidateQueries({ queryKey: ['cp-my-orders', accountId] });
-      setCashfreeModal(null);
-      setUpiIdInput('');
-      setCardLast4('');
+      queryClient.invalidateQueries({ queryKey: ['cp-my-payments', accountId] });
 
-      if (res.data?.success) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Payment Success (PAID)!',
-          text: `${fmtINR(cashfreeModal.order.grandTotal)} received via Cashfree (${payChannel}).`,
-          timer: 2600,
-          showConfirmButton: false
-        });
+      if (mode === 'CASHFREE_ONLINE') {
+        navigate(PORTAL_ROUTES.payments);
+        await launchCashfreeSession(createdOrder);
+        return;
       }
-    } catch (err) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Verification Failed',
-        text: err.response?.data?.error || err.message
+
+      navigate(PORTAL_ROUTES.orders);
+      setPaymentReceiptModal({
+        tone: mode === 'BANK_TRANSFER' ? 'bank' : 'cod',
+        title: mode === 'BANK_TRANSFER' ? 'Order Placed — Bank Transfer Details' : 'Order Placed (Cash on Delivery)',
+        orderNumber: createdOrder.orderNumber,
+        amount: createdOrder.grandTotal,
+        methodSummary: mode === 'BANK_TRANSFER' ? 'Manual Bank Transfer (NEFT / RTGS / IMPS)' : 'Cash on Delivery (COD)',
+        bankDetails: mode === 'BANK_TRANSFER' ? paymentConfig?.bankDetails : null,
+        locked: false,
+        message:
+          mode === 'BANK_TRANSFER'
+            ? `Include Order ID ${createdOrder.orderNumber} in your bank transfer remarks. Your order will be marked PAID after our accounts team verifies the credit in the bank statement and records your UTR.`
+            : `Your order is placed as Cash on Delivery (UNPAID). Status will be locked PAID once payment is collected and confirmed.`
       });
+    } catch {
+      // handled by submitCartMut.onError
     } finally {
       setCfProcessing(false);
     }
-  }, [cashfreeModal, payChannel, upiIdInput, cardLast4, queryClient, accountId]);
+  }, [
+    liveCart.length,
+    effectivePaymentMode,
+    paymentConfig,
+    submitCartMut,
+    clearCart,
+    queryClient,
+    accountId,
+    navigate,
+    launchCashfreeSession
+  ]);
+
+  const openCashfreeCheckout = useCallback(
+    async (order) => {
+      if (!order || isOrderPaid(order)) return;
+      await launchCashfreeSession(order);
+    },
+    [launchCashfreeSession]
+  );
+
+  const confirmCashfreePayment = useCallback(async () => {
+    if (!cashfreeModal?.order || !cashfreeModal?.session) return;
+    await verifyOrderPaymentWithServer({
+      portalOrderId: cashfreeModal.order.id,
+      cashfreeOrderId: cashfreeModal.session.cashfreeOrderId,
+      orderNumber: cashfreeModal.order.orderNumber
+    });
+  }, [cashfreeModal, verifyOrderPaymentWithServer]);
 
   // Derived notifications & universal search (strictly scoped to THIS customer's own data)
   const pendingActionCount = useMemo(
@@ -954,14 +1072,20 @@ export default function CustomerPortalProvider({ children }) {
     logoutConfirmOpen,
     setLogoutConfirmOpen,
     handleConfirmLogout,
+    checkoutModalOpen,
+    setCheckoutModalOpen,
+    selectedPaymentMode: effectivePaymentMode,
+    setSelectedPaymentMode,
+    confirmCheckoutOrder,
+    paymentConfig,
+    myPayments,
+    paymentsLoading,
+    paymentReceiptModal,
+    setPaymentReceiptModal,
     cashfreeModal,
     setCashfreeModal,
     payChannel,
     setPayChannel,
-    upiIdInput,
-    setUpiIdInput,
-    cardLast4,
-    setCardLast4,
     cfProcessing,
     openCashfreeCheckout,
     confirmCashfreePayment,

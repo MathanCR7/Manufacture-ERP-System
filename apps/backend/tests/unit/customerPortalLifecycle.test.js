@@ -40,13 +40,23 @@ jest.mock('../../src/services/documentSeries.service', () => ({
 jest.mock('../../src/utils/auditAndNotify', () => ({
   emitModuleEvent: jest.fn().mockResolvedValue(true)
 }));
+jest.mock('../../src/database/migrations/ensure_cashfree_payment_schema', () => ({
+  ensureCashfreePaymentSchema: jest.fn().mockResolvedValue(true)
+}));
 jest.mock('../../src/modules/customer-portal/cashfree.service', () => ({
-  isCashfreeConfigured: jest.fn().mockReturnValue(false),
+  isCashfreeConfigured: jest.fn().mockReturnValue(true),
+  getCashfreeEnv: jest.fn().mockReturnValue('SANDBOX'),
+  amountsMatchExact: jest.fn((a, b) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100)),
+  sanitizeGatewayPayload: jest.fn((x) => x),
+  summarizePaymentMethod: jest.fn(() => ({ group: 'UPI', methodCode: 'CASHFREE_UPI', summary: 'UPI (ab***@okicici)' })),
+  verifyWebhookSignature: jest.fn().mockReturnValue({ valid: true }),
   createCashfreeOrder: jest.fn().mockResolvedValue({
     cashfreeOrderId: 'CF_TEST_1',
     paymentSessionId: 'sess_test_1',
-    mode: 'SANDBOX_SIM'
-  })
+    env: 'SANDBOX',
+    mode: 'SANDBOX'
+  }),
+  verifyCashfreeOrder: jest.fn()
 }));
 
 const controller = require('../../src/modules/customer-portal/customerPortal.controller');
@@ -342,22 +352,42 @@ describe('B2B Customer Portal Storefront -> ERP Lifecycle', () => {
     }));
   });
 
-  test('initiatePortalPayment allows WAITING_FOR_DISPATCH & ON_PRODUCTION and blocks ORDER_PLACED', async () => {
+  test('initiatePortalPayment allows ORDER_PLACED when Cashfree configured, blocks CANCELLED and already PAID (409)', async () => {
+    const cfMock = require('../../src/modules/customer-portal/cashfree.service');
+    cfMock.isCashfreeConfigured.mockReturnValueOnce(false);
+    const resUnconf = makeRes();
+    await controller.initiatePortalPayment({ params: { id: 'ord-0' }, customerPortal: { customerId: 'c1' }, headers: {} }, resUnconf, jest.fn());
+    expect(resUnconf.statusCode).toBe(503);
+    expect(resUnconf.body.code).toBe('CASHFREE_NOT_CONFIGURED');
+
     mockDb.customerPortalOrder.findFirst.mockResolvedValueOnce({
-      id: 'ord-1',
-      status: 'ORDER_PLACED',
-      erpSalesOrderId: null
+      id: 'ord-cancelled',
+      status: 'CANCELLED',
+      grandTotal: 100,
+      paidAmount: 0
     });
-    const resBlocked = makeRes();
-    await controller.initiatePortalPayment({ params: { id: 'ord-1' }, customerPortal: { customerId: 'c1' }, headers: {} }, resBlocked, jest.fn());
-    expect(resBlocked.statusCode).toBe(400);
+    const resCancelled = makeRes();
+    await controller.initiatePortalPayment({ params: { id: 'ord-cancelled' }, customerPortal: { customerId: 'c1' }, headers: {} }, resCancelled, jest.fn());
+    expect(resCancelled.statusCode).toBe(400);
+
+    mockDb.customerPortalOrder.findFirst.mockResolvedValueOnce({
+      id: 'ord-paid',
+      status: 'ORDER_PLACED',
+      paymentStatus: 'PAID',
+      paymentLocked: true,
+      grandTotal: 1200,
+      paidAmount: 1200
+    });
+    const resPaid = makeRes();
+    await controller.initiatePortalPayment({ params: { id: 'ord-paid' }, customerPortal: { customerId: 'c1' }, headers: {} }, resPaid, jest.fn());
+    expect(resPaid.statusCode).toBe(409);
+    expect(resPaid.body.code).toBe('PAYMENT_LOCKED_PAID');
 
     mockDb.customerPortalOrder.findFirst.mockResolvedValueOnce({
       id: 'ord-2',
       orderNumber: 'CP-000002',
       customerId: 'c1',
-      status: 'WAITING_FOR_DISPATCH',
-      erpSalesOrderId: 'erp-so-2',
+      status: 'ORDER_PLACED',
       grandTotal: 1200,
       paidAmount: 0,
       paymentStatus: 'UNPAID',
