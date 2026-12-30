@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import {
-  ShoppingBag, Users, Plus, Search, Copy, Check, RefreshCw,
-  CheckCircle2, Truck, Key, Link as LinkIcon,
+  ShoppingBag, Search, RefreshCw,
+  CheckCircle2, Truck,
   AlertTriangle,
   X, Lock, Download,
   ArrowUpDown, ArrowUp, ArrowDown
@@ -20,6 +20,7 @@ import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import PortalOrderSummaryModal from '@/modules/customer-portal/components/PortalOrderSummaryModal';
+import PortalAccountModal from '@/modules/customer-portal/components/PortalAccountModal';
 
 const DELIVERY_MODES = [
   'Road Transport',
@@ -210,22 +211,15 @@ function SortIcon({ active, dir }) {
     : <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 inline-block ml-1 shrink-0" />;
 }
 
-export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
+export default function CustomerPortalAdminPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const location = useLocation();
-  const activeTab = location.pathname.includes('/accounts') ? 'accounts' : (location.pathname === '/customer-portal-admin' ? 'orders' : defaultTab);
-  const setActiveTab = (tab) => {
-    navigate(tab === 'accounts' ? '/customer-portal-admin/accounts' : '/customer-portal-admin');
-  };
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState('ALL'); // 'ALL' | 'IN_STOCK' | 'SHORTAGE'
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('order'); // 'order' | 'customer' | 'stock' | 'amount' | 'stage' | 'payment' | 'dispatch'
   const [sortDir, setSortDir] = useState('desc');
-  const [accountSearch, setAccountSearch] = useState('');
-  const [copiedId, setCopiedId] = useState('');
 
   // Modals State
   const [viewingOrder, setViewingOrder] = useState(null);
@@ -255,22 +249,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   });
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [accountForm, setAccountForm] = useState({
-    mode: 'existing', // 'existing' | 'new'
-    customerId: '',
-    username: '',
-    password: '',
-    regenerateLink: false,
-    customerData: {
-      name: '',
-      contactPerson: '',
-      phone: '',
-      email: '',
-      address: '',
-      gstin: '',
-      customerType: 'RETAIL'
-    }
-  });
 
   // Important-Decision Confirmation Dialog State
   const [confirmState, setConfirmState] = useState(null);
@@ -282,9 +260,11 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
       api.get('/customer-portal/admin/orders').then((r) => r.data)
   });
 
-  const { data: accountsRes, isLoading: accountsLoading, isFetching: accountsFetching, refetch: refetchAccounts } = useQuery({
+  // Lazily fetch accounts only when the "Add Customer Portal Access" modal opens
+  const { data: accountsRes } = useQuery({
     queryKey: ['cp-admin-accounts'],
-    queryFn: () => api.get('/customer-portal/admin/accounts').then((r) => r.data)
+    queryFn: () => api.get('/customer-portal/admin/accounts').then((r) => r.data),
+    enabled: accountModalOpen
   });
 
   const orders = useMemo(() => ordersRes?.orders || [], [ordersRes]);
@@ -433,16 +413,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     });
   }, [enrichedOrders, statusFilter, paymentFilter, stockFilter, searchTerm, sortBy, sortDir]);
 
-  const filteredAccounts = useMemo(() => {
-    if (!accountSearch.trim()) return accounts;
-    return fuzzyFilterAndSort(accounts, accountSearch, (a) => [
-      a.name,
-      a.phone,
-      a.email,
-      a.portalAccount?.username,
-    ]);
-  }, [accounts, accountSearch]);
-
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
     queryClient.invalidateQueries({ queryKey: ['cp-admin-accounts'] });
@@ -503,17 +473,6 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
       Swal.fire({ icon: 'error', title: 'Failed', text: err.response?.data?.error || err.message });
     }
   });
-
-  const toggleAccountMut = useMutation({
-    mutationFn: ({ id, regenerateLink }) => api.patch(`/customer-portal/admin/accounts/${id}/toggle`, { regenerateLink }),
-    onSuccess: () => invalidateAll()
-  });
-
-  const handleCopy = (text, key) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(key);
-    setTimeout(() => setCopiedId(''), 1800);
-  };
 
   const downloadPaymentInvoicePdf = async (order) => {
     if (!order?.id) return;
@@ -583,49 +542,9 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     }
   };
 
-  const openAccountModal = (existingAccountRow = null) => {
-    if (existingAccountRow) {
-      setAccountForm({
-        mode: 'existing',
-        customerId: existingAccountRow.customerId,
-        username: existingAccountRow.portalAccount?.username || (existingAccountRow.phone ? `cust_${existingAccountRow.phone.slice(-6)}` : `cust_${existingAccountRow.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}`),
-        password: '',
-        regenerateLink: false,
-        customerData: {
-          name: existingAccountRow.name || '',
-          contactPerson: existingAccountRow.contactPerson || '',
-          phone: existingAccountRow.phone || '',
-          email: existingAccountRow.email || '',
-          address: existingAccountRow.address || '',
-          gstin: existingAccountRow.gstin || '',
-          customerType: existingAccountRow.customerType || 'RETAIL'
-        }
-      });
-    } else {
-      setAccountForm({
-        mode: 'new',
-        customerId: '',
-        username: '',
-        password: '',
-        regenerateLink: false,
-        customerData: {
-          name: '',
-          contactPerson: '',
-          phone: '',
-          email: '',
-          address: '',
-          gstin: '',
-          customerType: 'RETAIL'
-        }
-      });
-    }
-    setAccountModalOpen(true);
-  };
-
   const hasActiveFilters = Boolean(
     searchTerm.trim() || statusFilter !== 'ALL' || paymentFilter !== 'ALL' || stockFilter !== 'ALL'
   );
-  const portalAccountsCount = accounts.filter((a) => a.portalAccount).length;
 
   return (
     <div className="w-full max-w-full overflow-x-hidden px-3 sm:px-5 py-3 space-y-3.5 text-xs">
@@ -654,15 +573,15 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => { refetchOrders(); refetchAccounts(); }}
+            onClick={() => refetchOrders()}
             className="h-9 px-3.5 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${(ordersFetching || accountsFetching) ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${ordersFetching ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
             size="sm"
-            onClick={() => openAccountModal(null)}
+            onClick={() => setAccountModalOpen(true)}
             className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer"
           >
             Add Customer Portal Access
@@ -686,43 +605,38 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
             val: globalStats.orderPlaced,
             topBorder: 'border-t-[#B45309] dark:border-t-amber-500',
             valCls: 'text-[#B45309] dark:text-amber-400',
-            filterType: 'stage',
             filterVal: 'ORDER_PLACED',
-            active: activeTab === 'orders' && statusFilter === 'ORDER_PLACED'
+            active: statusFilter === 'ORDER_PLACED'
           },
           {
             label: 'Waiting Dispatch',
             val: globalStats.waitingDispatch,
             topBorder: 'border-t-[#047857] dark:border-t-emerald-500',
             valCls: 'text-[#047857] dark:text-emerald-400',
-            filterType: 'stage',
             filterVal: 'WAITING_FOR_DISPATCH',
-            active: activeTab === 'orders' && statusFilter === 'WAITING_FOR_DISPATCH'
+            active: statusFilter === 'WAITING_FOR_DISPATCH'
           },
           {
             label: 'On Production',
             val: globalStats.onProduction,
             topBorder: 'border-t-[#C2410C] dark:border-t-orange-500',
             valCls: 'text-[#C2410C] dark:text-orange-400',
-            filterType: 'stage',
             filterVal: 'ON_PRODUCTION',
-            active: activeTab === 'orders' && statusFilter === 'ON_PRODUCTION'
+            active: statusFilter === 'ON_PRODUCTION'
           },
           {
             label: 'Out for Delivery',
             val: globalStats.outForDelivery,
             topBorder: 'border-t-[#0369A1] dark:border-t-sky-500',
             valCls: 'text-[#0369A1] dark:text-sky-400',
-            filterType: 'stage',
             filterVal: 'OUT_FOR_DELIVERY',
-            active: activeTab === 'orders' && statusFilter === 'OUT_FOR_DELIVERY'
+            active: statusFilter === 'OUT_FOR_DELIVERY'
           }
         ].map((k) => (
           <button
             key={k.label}
             type="button"
             onClick={() => {
-              setActiveTab('orders');
               setPaymentFilter('ALL');
               setStatusFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal));
             }}
@@ -739,12 +653,11 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         <button
           type="button"
           onClick={() => {
-            setActiveTab('orders');
             setStatusFilter('ALL');
             setPaymentFilter((prev) => (prev === 'PAID' ? 'ALL' : 'PAID'));
           }}
           className={`col-span-2 md:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#4F46E5] dark:border-t-indigo-500 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
-            activeTab === 'orders' && paymentFilter === 'PAID' ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
+            paymentFilter === 'PAID' ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
           }`}
         >
           <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
@@ -759,46 +672,8 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         </button>
       </div>
 
-      {/* Subtle Section Switcher (Orders vs Login Credentials & Links) */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            className={`px-3 py-1 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'orders'
-                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Orders ({orders.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('accounts')}
-            className={`px-3 py-1 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'accounts'
-                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Login Credentials &amp; Links ({portalAccountsCount}/{accounts.length})</span>
-          </button>
-        </div>
-
-        {activeTab === 'orders' && filteredOrders.length !== orders.length && (
-          <div className="text-[11.5px] text-slate-500 dark:text-slate-400">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredOrders.length}</strong> of {orders.length} orders
-          </div>
-        )}
-      </div>
-
-      {/* TAB 1: ORDERS & QUOTATION LIFECYCLE */}
-      {activeTab === 'orders' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+      {/* Unified Orders Card */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           {/* Search + Filters + Clear Toolbar */}
           <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
             <div className="relative flex-1 min-w-[200px]">
@@ -1365,121 +1240,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
               </div>
             </>
           )}
-        </div>
-      )}
-
-      {/* TAB 2: CUSTOMER CREDENTIALS & AUTO-GENERATED LOGIN LINKS */}
-      {activeTab === 'accounts' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
-          <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input
-                value={accountSearch}
-                onChange={(e) => setAccountSearch(e.target.value)}
-                placeholder="Search customer name, phone, username..."
-                className="h-8 pl-8 text-xs rounded-lg"
-              />
-            </div>
-
-            <Button size="sm" onClick={() => openAccountModal(null)} className="h-8 px-3 bg-indigo-600 text-white text-xs font-bold rounded-lg">
-              <Plus className="w-3.5 h-3.5 mr-1" /> New Customer &amp; Portal Login
-            </Button>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {accountsLoading ? (
-              <div className="p-8 text-center text-slate-400">Loading customers...</div>
-            ) : filteredAccounts.length === 0 ? (
-              <div className="p-8 text-center text-slate-400">No customers match your search.</div>
-            ) : (
-              filteredAccounts.map((acc) => {
-                const hasPortal = Boolean(acc.portalAccount);
-                return (
-                  <div key={acc.customerId} className="p-3 flex flex-col md:flex-row md:items-center justify-between gap-2 hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900 dark:text-white text-xs">{acc.name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-semibold text-slate-600 dark:text-slate-300">
-                          {acc.customerType}
-                        </span>
-                        {hasPortal ? (
-                          <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
-                            acc.portalAccount.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}>
-                            {acc.portalAccount.isActive ? 'Portal Active' : 'Disabled'}
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                            No Portal Login Yet
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10.5px] text-slate-500 flex items-center flex-wrap gap-x-3 gap-y-0.5">
-                        {acc.phone && <span>📞 {acc.phone}</span>}
-                        {acc.email && <span>✉️ {acc.email}</span>}
-                        {hasPortal && <span className="font-mono text-indigo-600 font-bold">User: {acc.portalAccount.username}</span>}
-                        <span>Portal Orders: {acc.portalOrdersCount}</span>
-                      </div>
-                      {hasPortal && (
-                        <div className="text-[10px] font-mono text-slate-400 truncate max-w-xl">
-                          🔗 {acc.portalAccount.loginUrl}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center flex-wrap gap-1.5 shrink-0">
-                      {hasPortal && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleCopy(acc.portalAccount.loginUrl, `url-${acc.customerId}`)}
-                            className="h-7 px-2 text-[10.5px] font-semibold"
-                          >
-                            {copiedId === `url-${acc.customerId}` ? <Check className="w-3 h-3 text-emerald-600 mr-1" /> : <LinkIcon className="w-3 h-3 mr-1" />}
-                            {copiedId === `url-${acc.customerId}` ? 'Link Copied' : 'Copy Auto-Link'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleCopy(
-                              `Hello ${acc.name},\nAccess your online order portal here:\n${acc.portalAccount.loginUrl}\nUsername: ${acc.portalAccount.username}\n(You can also sign in directly via the auto-login link.)`,
-                              `invite-${acc.customerId}`
-                            )}
-                            className="h-7 px-2 text-[10.5px] font-semibold border-emerald-200 text-emerald-700 bg-emerald-50/60"
-                          >
-                            {copiedId === `invite-${acc.customerId}` ? <Check className="w-3 h-3 mr-1" /> : <Copy className="w-3 h-3 mr-1" />}
-                            {copiedId === `invite-${acc.customerId}` ? 'Invite Copied' : 'Copy Invite Msg'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => toggleAccountMut.mutate({ id: acc.portalAccount.id, regenerateLink: false })}
-                            className="h-7 px-2 text-[10.5px]"
-                          >
-                            {acc.portalAccount.isActive ? 'Disable' : 'Enable'}
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        size="sm"
-                        onClick={() => openAccountModal(acc)}
-                        className="h-7 px-2.5 text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
-                      >
-                        <Key className="w-3 h-3 mr-1" />
-                        {hasPortal ? 'Edit Credentials' : 'Create Login & Link'}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* MODAL: PAYMENT VERIFICATION, LOCKED PAID VIEW & AUDIT TRAIL */}
       {paymentOrder && (() => {
@@ -1651,134 +1412,14 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
         );
       })()}
 
-      {/* MODAL: CREATE / EDIT CUSTOMER PORTAL CREDENTIALS */}
-      {accountModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="font-black text-sm text-slate-900 dark:text-white">
-                Customer Portal Login &amp; Auto-Link
-              </h3>
-              <button type="button" onClick={() => setAccountModalOpen(false)}><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-3">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAccountForm({ ...accountForm, mode: 'existing' })}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold border ${accountForm.mode === 'existing' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                >
-                  Existing Customer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAccountForm({ ...accountForm, mode: 'new', customerId: '' })}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold border ${accountForm.mode === 'new' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                >
-                  Create New Customer
-                </button>
-              </div>
-
-              {accountForm.mode === 'existing' ? (
-                <div>
-                  <Label className="text-[10px]">Select Customer</Label>
-                  <SearchableSelect
-                    value={accountForm.customerId}
-                    onChange={(e) => {
-                      const sel = accounts.find((a) => a.customerId === e.target.value);
-                      setAccountForm({
-                        ...accountForm,
-                        customerId: e.target.value,
-                        username: sel?.portalAccount?.username || (sel ? `cust_${sel.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}` : '')
-                      });
-                    }}
-                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                  >
-                    <option value="">-- Choose customer --</option>
-                    {accounts.map((a) => (
-                      <option key={a.customerId} value={a.customerId}>
-                        {a.name} {a.phone ? `(${a.phone})` : ''} {a.portalAccount ? '✓ Has Portal' : ''}
-                      </option>
-                    ))}
-                  </SearchableSelect>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-[10px]">Customer / Business Name *</Label>
-                    <Input value={accountForm.customerData.name} onChange={(e) => setAccountForm({ ...accountForm, customerData: { ...accountForm.customerData, name: e.target.value } })} className="h-8 text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-[10px]">Phone</Label>
-                    <Input value={accountForm.customerData.phone} onChange={(e) => setAccountForm({ ...accountForm, customerData: { ...accountForm.customerData, phone: e.target.value } })} className="h-8 text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-[10px]">Email</Label>
-                    <Input value={accountForm.customerData.email} onChange={(e) => setAccountForm({ ...accountForm, customerData: { ...accountForm.customerData, email: e.target.value } })} className="h-8 text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-[10px]">GSTIN</Label>
-                    <Input value={accountForm.customerData.gstin} onChange={(e) => setAccountForm({ ...accountForm, customerData: { ...accountForm.customerData, gstin: e.target.value } })} className="h-8 text-xs" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label className="text-[10px]">Delivery Address</Label>
-                    <Input value={accountForm.customerData.address} onChange={(e) => setAccountForm({ ...accountForm, customerData: { ...accountForm.customerData, address: e.target.value } })} className="h-8 text-xs" />
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                <div>
-                  <Label className="text-[10px]">Portal Username *</Label>
-                  <Input
-                    value={accountForm.username}
-                    onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
-                    placeholder="e.g. royal_foods"
-                    className="h-8 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <Label className="text-[10px]">Portal Password {accountForm.mode === 'existing' ? '(blank = keep existing)' : '*'}</Label>
-                  <Input
-                    type="text"
-                    value={accountForm.password}
-                    onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
-                    placeholder="Set login password"
-                    className="h-8 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={accountForm.regenerateLink}
-                  onChange={(e) => setAccountForm({ ...accountForm, regenerateLink: e.target.checked })}
-                />
-                <span>Regenerate fresh auto-login token link</span>
-              </label>
-            </div>
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setAccountModalOpen(false)}>Cancel</Button>
-              <Button
-                size="sm"
-                disabled={saveAccountMut.isPending}
-                onClick={() => saveAccountMut.mutate({
-                  createNewCustomer: accountForm.mode === 'new',
-                  customerId: accountForm.customerId || undefined,
-                  customerData: accountForm.customerData,
-                  username: accountForm.username,
-                  password: accountForm.password,
-                  regenerateLink: accountForm.regenerateLink
-                })}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-              >
-                Save Credentials &amp; Generate Link
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* SHARED MODAL: CREATE / EDIT CUSTOMER PORTAL CREDENTIALS */}
+      <PortalAccountModal
+        open={accountModalOpen}
+        accounts={accounts}
+        isSaving={saveAccountMut.isPending}
+        onClose={() => setAccountModalOpen(false)}
+        onSave={(payload) => saveAccountMut.mutate(payload)}
+      />
 
       {/* MODAL: VIEW ORDER SUMMARY DETAILS (Responsive Two-Column Design) */}
       <PortalOrderSummaryModal
