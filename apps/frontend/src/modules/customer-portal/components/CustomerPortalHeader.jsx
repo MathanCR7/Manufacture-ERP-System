@@ -459,11 +459,11 @@ export default function CustomerPortalHeader() {
                     type="button"
                     onClick={() => {
                       setCartPopupVisible(false);
-                      navigateToView('cart');
+                      handleHeaderCartClick();
                     }}
                     className="w-full h-8 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                   >
-                    Go to Cart ({cartTotals.count} units) <ChevronRight className="w-3.5 h-3.5" />
+                    Open Cart ({cartTotals.count} units) <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <motion.div

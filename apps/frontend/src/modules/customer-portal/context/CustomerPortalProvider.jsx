@@ -136,9 +136,8 @@ export default function CustomerPortalProvider({ children }) {
 
   const isCatalogRoute =
     location.pathname === PORTAL_ROUTES.addOrder || location.pathname === PORTAL_ROUTES.products;
-  const isCartPage = location.pathname === PORTAL_ROUTES.cart;
   const isCartOpenOnScreen =
-    isCartPage || (isCatalogRoute && isDesktop && !cartCollapsed) || mobileCartOpen;
+    (isCatalogRoute && isDesktop && !cartCollapsed) || mobileCartOpen;
 
   useEffect(() => {
     if (!token) {
@@ -887,8 +886,11 @@ export default function CustomerPortalProvider({ children }) {
         profile: PORTAL_ROUTES.profile,
         help: PORTAL_ROUTES.help
       };
-      if (viewId === 'add_order') {
+      if (viewId === 'add_order' || viewId === 'cart') {
         setCartCollapsed(false);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024 && viewId === 'cart') {
+          setMobileCartOpen(true);
+        }
       } else if (viewId === 'catalog') {
         setViewMode('grid');
       }
@@ -926,7 +928,9 @@ export default function CustomerPortalProvider({ children }) {
       else setCartCollapsed((prev) => !prev);
       return;
     }
-    navigate(PORTAL_ROUTES.cart);
+    setCartCollapsed(false);
+    if (window.innerWidth < 1024) setMobileCartOpen(true);
+    navigate(PORTAL_ROUTES.addOrder);
   }, [isCatalogRoute, navigate]);
 
   const handleConfirmLogout = useCallback(() => {
@@ -976,7 +980,6 @@ export default function CustomerPortalProvider({ children }) {
     // Route metadata
     pageMeta,
     isCatalogRoute,
-    isCartPage,
     isCartOpenOnScreen,
     // Data
     products,

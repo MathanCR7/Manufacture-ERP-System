@@ -32,7 +32,7 @@ export const PORTAL_ROUTES = {
   addOrder: '/customer-portal/add-order',
   products: '/customer-portal/add-order', // merged into single page
   wishlist: '/customer-portal/wishlist',
-  cart: '/customer-portal/cart',
+  cart: '/customer-portal/add-order', // inline collapsible cart drawer on add-order
   orders: '/customer-portal/orders',
   track: '/customer-portal/track',
   payments: '/customer-portal/payments',
@@ -46,7 +46,6 @@ export const PORTAL_NAV_ITEMS = [
   { id: 'dashboard', group: 'Overview', label: 'Dashboard', path: PORTAL_ROUTES.store, matchPaths: [PORTAL_ROUTES.store, PORTAL_ROUTES.dashboard], icon: Home, badgeKey: null, toneClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300' },
   { id: 'add_order', group: 'Shop', label: 'Order Products', path: PORTAL_ROUTES.addOrder, matchPaths: [PORTAL_ROUTES.addOrder, '/customer-portal/products'], icon: Package, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
   { id: 'wishlist', group: 'Shop', label: 'Wishlist', path: PORTAL_ROUTES.wishlist, matchPaths: [PORTAL_ROUTES.wishlist], icon: Heart, badgeKey: 'wishlistCount', toneClass: 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300' },
-  { id: 'cart', group: 'Shop', label: 'Cart', path: PORTAL_ROUTES.cart, matchPaths: [PORTAL_ROUTES.cart], icon: ShoppingCart, badgeKey: 'cartCount', toneClass: 'bg-teal-100 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300' },
   { id: 'orders', group: 'Orders', label: 'My Orders', path: PORTAL_ROUTES.orders, matchPaths: [PORTAL_ROUTES.orders], icon: ListOrdered, badgeKey: 'ordersCount', toneClass: 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300' },
   { id: 'track', group: 'Orders', label: 'Track Package', path: PORTAL_ROUTES.track, matchPaths: [PORTAL_ROUTES.track], icon: Truck, badgeKey: null, toneClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300' },
   { id: 'payments', group: 'Accounts', label: 'Payments', path: PORTAL_ROUTES.payments, matchPaths: [PORTAL_ROUTES.payments], icon: CreditCard, badgeKey: null, toneClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' },
@@ -71,7 +70,6 @@ export const PAGE_META_BY_PATH = {
   [PORTAL_ROUTES.addOrder]: { id: 'add_order', title: 'Order Products' },
   '/customer-portal/products': { id: 'add_order', title: 'Order Products' },
   [PORTAL_ROUTES.wishlist]: { id: 'wishlist', title: 'My Wishlist' },
-  [PORTAL_ROUTES.cart]: { id: 'cart', title: 'Order Cart' },
   [PORTAL_ROUTES.orders]: { id: 'orders', title: 'My Orders' },
   [PORTAL_ROUTES.track]: { id: 'track', title: 'Track Package' },
   [PORTAL_ROUTES.payments]: { id: 'payments', title: 'Payments & Balance' },

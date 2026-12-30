@@ -130,7 +130,6 @@ const CustomerPortalLayout = lazy(() => import('@/modules/customer-portal/layout
 const CustomerPortalDashboardPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalDashboardPage'));
 const CustomerPortalCatalogPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalCatalogPage'));
 const CustomerPortalWishlistPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalWishlistPage'));
-const CustomerPortalCartPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalCartPage'));
 const CustomerPortalOrdersPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalOrdersPage'));
 const CustomerPortalPaymentsPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalPaymentsPage'));
 const CustomerPortalAddressesPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalAddressesPage'));
@@ -329,7 +328,7 @@ const AppRouter = () => {
           <Route path="add-order" element={<CustomerPortalCatalogPage />} />
           <Route path="products" element={<Navigate to="/customer-portal/add-order" replace />} />
           <Route path="wishlist" element={<CustomerPortalWishlistPage />} />
-          <Route path="cart" element={<CustomerPortalCartPage />} />
+          <Route path="cart" element={<Navigate to="/customer-portal/add-order" replace />} />
           <Route path="orders" element={<CustomerPortalOrdersPage key="orders" mode="orders" />} />
           <Route path="quotations" element={<Navigate to="/customer-portal/orders" replace />} />
           <Route path="track" element={<CustomerPortalOrdersPage key="track" mode="track" />} />
