@@ -3,10 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import {
-  ShoppingBag, Users, Plus, Search, Copy, Check, RefreshCw, Send,
-  CheckCircle2, Truck, CreditCard, Key, Link as LinkIcon,
-  AlertTriangle, ExternalLink, Eye,
-  X, UserPlus, Receipt, Lock, Download
+  ShoppingBag, Users, Plus, Search, Copy, Check, RefreshCw,
+  CheckCircle2, Truck, Key, Link as LinkIcon,
+  AlertTriangle,
+  X, Lock, Download,
+  ArrowUpDown, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,20 +30,20 @@ const DELIVERY_MODES = [
 ];
 
 const STATUS_BADGE = {
-  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
-  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
-  QUOTATION_SENT: { label: 'Quotation Sent', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800' },
-  QUOTATION_ACCEPTED: { label: 'Accepted by Customer', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
-  QUOTATION_REJECTED: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' },
-  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' },
-  WAITING_FOR_DISPATCH: { label: 'Waiting for Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
-  ON_PRODUCTION: { label: 'Order is on Production', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' },
-  SALES_ORDER_RAISED: { label: 'Sales Order Raised', cls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' },
-  COURIER_SCHEDULED: { label: 'Courier Assigned', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
-  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
-  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
-  DELIVERED: { label: 'Marked as Delivered', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800' },
-  INVOICED: { label: 'Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  ORDER_PLACED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  REQUESTED: { label: 'Order Placed', cls: 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
+  QUOTATION_SENT: { label: 'Quotation Sent', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800' },
+  QUOTATION_ACCEPTED: { label: 'Accepted', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
+  QUOTATION_REJECTED: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' },
+  ORDER_RECEIVED: { label: 'Order Received', cls: 'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' },
+  WAITING_FOR_DISPATCH: { label: 'Waiting Dispatch', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  ON_PRODUCTION: { label: 'On Production', cls: 'bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800' },
+  SALES_ORDER_RAISED: { label: 'SO Raised', cls: 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' },
+  COURIER_SCHEDULED: { label: 'Courier Assigned', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800' },
+  OUT_FOR_DELIVERY: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DISPATCHED: { label: 'Out for Delivery', cls: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  DELIVERED: { label: 'Delivered', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
+  INVOICED: { label: 'Invoiced', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' },
   CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400' }
 };
 
@@ -53,15 +54,161 @@ const toDateInput = (val) => {
 };
 
 const PAYMENT_BADGE = {
-  PAID: { label: 'PAID', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700' },
-  SUCCESS: { label: 'SUCCESS / PAID', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700' },
-  PARTIAL: { label: 'PARTIAL', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300' },
-  PENDING: { label: 'PENDING', cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300' },
-  FAILED: { label: 'FAILED', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300' },
-  UNPAID: { label: 'UNPAID', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300' }
+  PAID: { label: 'Paid', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700' },
+  SUCCESS: { label: 'Paid', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700' },
+  PARTIAL: { label: 'Partial', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800' },
+  PENDING: { label: 'Pending', cls: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800' },
+  FAILED: { label: 'Failed', cls: 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' },
+  UNPAID: { label: 'Unpaid', cls: 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' }
 };
 
 const fmtINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const fmtDateTimeIST = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const datePart = d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata'
+  });
+  const timePart = d.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata'
+  }).toLowerCase();
+  return `${datePart}, ${timePart}`;
+};
+
+const fmtShortDateIST = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata'
+  });
+};
+
+const getStageProgress = (status) => {
+  const s = String(status || '').toUpperCase();
+  if (['CANCELLED', 'QUOTATION_REJECTED'].includes(s)) return { rank: 0, barCls: 'bg-rose-400 dark:bg-rose-600' };
+  if (['ORDER_PLACED', 'REQUESTED', 'QUOTATION_SENT', 'QUOTATION_ACCEPTED'].includes(s)) return { rank: 1, barCls: 'bg-indigo-600 dark:bg-indigo-400' };
+  if (['ORDER_RECEIVED', 'SALES_ORDER_RAISED'].includes(s)) return { rank: 2, barCls: 'bg-indigo-600 dark:bg-indigo-400' };
+  if (s === 'ON_PRODUCTION') return { rank: 3, barCls: 'bg-orange-500 dark:bg-orange-400' };
+  if (['WAITING_FOR_DISPATCH', 'INVOICED'].includes(s)) return { rank: 3, barCls: 'bg-emerald-600 dark:bg-emerald-400' };
+  if (['COURIER_SCHEDULED', 'OUT_FOR_DELIVERY', 'DISPATCHED'].includes(s)) return { rank: 4, barCls: 'bg-sky-600 dark:bg-sky-400' };
+  if (s === 'DELIVERED') return { rank: 5, barCls: 'bg-emerald-600 dark:bg-emerald-400' };
+  return { rank: 1, barCls: 'bg-indigo-600 dark:bg-indigo-400' };
+};
+
+const STAGE_SORT_RANK = {
+  CANCELLED: 0,
+  QUOTATION_REJECTED: 0,
+  ORDER_PLACED: 1,
+  REQUESTED: 1,
+  QUOTATION_SENT: 2,
+  QUOTATION_ACCEPTED: 3,
+  ORDER_RECEIVED: 4,
+  SALES_ORDER_RAISED: 5,
+  ON_PRODUCTION: 6,
+  WAITING_FOR_DISPATCH: 7,
+  INVOICED: 8,
+  COURIER_SCHEDULED: 9,
+  OUT_FOR_DELIVERY: 10,
+  DISPATCHED: 10,
+  DELIVERED: 11
+};
+
+function getOrderStockSummary(order) {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  const usedByProd = new Map();
+  let shortCount = 0;
+  let totalQty = 0;
+  let hasTrackedProducts = false;
+  const uoms = new Set();
+
+  items.forEach((it, idx) => {
+    const qty = Math.max(0, Number(it.quantity || 0));
+    totalQty += qty;
+    const uom = String(it.uomName || 'pcs').trim().toLowerCase();
+    if (uom) uoms.add(uom);
+    if (!it.product) return;
+    hasTrackedProducts = true;
+    const totalStock = Math.max(0, Number(it.product.currentStock ?? 0));
+    const key = it.productId || it.id || `line-${idx}`;
+    const prevUsed = usedByProd.get(key) || 0;
+    const available = Math.max(0, totalStock - prevUsed);
+    usedByProd.set(key, prevUsed + qty);
+    if (Number((qty - available).toFixed(3)) > 0) {
+      shortCount += 1;
+    }
+  });
+
+  const formattedQty = Number.isInteger(totalQty)
+    ? String(totalQty)
+    : String(Number(totalQty.toFixed(3)));
+  const unitLabel = uoms.size === 1 ? [...uoms][0] : 'units';
+
+  return {
+    itemCount: items.length,
+    totalQty,
+    formattedQty,
+    unitLabel,
+    shortCount,
+    hasTrackedProducts
+  };
+}
+
+function getOrderPaidTimestamp(order) {
+  if (!order) return null;
+  const rawPay = String(order.paymentStatus || '').toUpperCase();
+  const isPaid = Boolean(order.paymentLocked) || ['PAID', 'SUCCESS'].includes(rawPay);
+  if (!isPaid) return null;
+  return order.paidAt || order.paymentMeta?.verifiedAt || null;
+}
+
+function getOrderDispatchInfo(order) {
+  const dateVal = order?.shipmentTracking?.expectedDeliveryDate || order?.expectedDeliveryDate || order?.requestedDeliveryDate || null;
+  const transporter = order?.shipmentTracking?.courierCompany || order?.transporterName || '';
+  const vehicle = order?.vehicleNo || '';
+  return {
+    dateVal,
+    dateText: dateVal ? fmtShortDateIST(dateVal) : 'Date not set',
+    transporterText: transporter || 'No transporter',
+    vehicleText: vehicle || 'No vehicle'
+  };
+}
+
+function StageProgressBar({ status }) {
+  const { rank, barCls } = getStageProgress(status);
+  return (
+    <div className="flex items-center gap-1 mt-1.5 w-[80px]" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((seg) => (
+        <span
+          key={seg}
+          className={`h-[4px] flex-1 rounded-full transition-colors ${
+            seg <= rank ? barCls : 'bg-slate-200 dark:bg-slate-700'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function SortIcon({ active, dir }) {
+  if (!active) {
+    return <ArrowUpDown className="w-3 h-3 text-slate-400/90 inline-block ml-1 shrink-0" />;
+  }
+  return dir === 'asc'
+    ? <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 inline-block ml-1 shrink-0" />
+    : <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 inline-block ml-1 shrink-0" />;
+}
 
 export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   const queryClient = useQueryClient();
@@ -73,7 +220,10 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   };
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [stockFilter, setStockFilter] = useState('ALL'); // 'ALL' | 'IN_STOCK' | 'SHORTAGE'
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState('order'); // 'order' | 'customer' | 'stock' | 'amount' | 'stage' | 'payment' | 'dispatch'
+  const [sortDir, setSortDir] = useState('desc');
   const [accountSearch, setAccountSearch] = useState('');
   const [copiedId, setCopiedId] = useState('');
 
@@ -125,35 +275,163 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   // Important-Decision Confirmation Dialog State
   const [confirmState, setConfirmState] = useState(null);
 
-  // Queries
-  const { data: ordersRes, isLoading: ordersLoading, refetch: refetchOrders } = useQuery({
-    queryKey: ['cp-admin-orders', statusFilter, paymentFilter],
+  // Queries — fetch full order list so 5 KPI cards always reflect live global totals
+  const { data: ordersRes, isLoading: ordersLoading, isFetching: ordersFetching, refetch: refetchOrders } = useQuery({
+    queryKey: ['cp-admin-orders'],
     queryFn: () =>
-      api.get('/customer-portal/admin/orders', {
-        params: { status: statusFilter, paymentStatus: paymentFilter }
-      }).then((r) => r.data)
+      api.get('/customer-portal/admin/orders').then((r) => r.data)
   });
 
-  const { data: accountsRes, isLoading: accountsLoading, refetch: refetchAccounts } = useQuery({
+  const { data: accountsRes, isLoading: accountsLoading, isFetching: accountsFetching, refetch: refetchAccounts } = useQuery({
     queryKey: ['cp-admin-accounts'],
     queryFn: () => api.get('/customer-portal/admin/accounts').then((r) => r.data)
   });
 
   const orders = useMemo(() => ordersRes?.orders || [], [ordersRes]);
-  const summary = ordersRes?.summary || {};
   const cashfreeInfo = ordersRes?.cashfree || accountsRes?.cashfree || { configured: false, env: 'SANDBOX' };
   const accounts = useMemo(() => accountsRes?.accounts || [], [accountsRes]);
+  const isSandboxMode = String(cashfreeInfo.env || '').toUpperCase() !== 'PRODUCTION' || !cashfreeInfo.configured;
+
+  const enrichedOrders = useMemo(
+    () =>
+      orders.map((o) => ({
+        order: o,
+        stock: getOrderStockSummary(o),
+        dispatch: getOrderDispatchInfo(o),
+        paidAt: getOrderPaidTimestamp(o)
+      })),
+    [orders]
+  );
+
+  const globalStats = useMemo(() => {
+    let orderPlaced = 0;
+    let waitingDispatch = 0;
+    let onProduction = 0;
+    let outForDelivery = 0;
+    let collected = 0;
+    let unpaid = 0;
+
+    orders.forEach((o) => {
+      const st = String(o.status || '').toUpperCase();
+      if (['ORDER_PLACED', 'REQUESTED'].includes(st)) orderPlaced += 1;
+      else if (st === 'WAITING_FOR_DISPATCH') waitingDispatch += 1;
+      else if (st === 'ON_PRODUCTION') onProduction += 1;
+      else if (['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(st)) outForDelivery += 1;
+
+      if (!['CANCELLED', 'QUOTATION_REJECTED'].includes(st)) {
+        const gt = Number(o.grandTotal || 0);
+        const rawPay = String(o.paymentStatus || '').toUpperCase();
+        const isPaid = Boolean(o.paymentLocked) || ['PAID', 'SUCCESS'].includes(rawPay);
+        const paidAmt = isPaid ? Number(o.paidAmount || gt) : Number(o.paidAmount || 0);
+        collected += paidAmt;
+        unpaid += Math.max(0, gt - paidAmt);
+      }
+    });
+
+    return {
+      totalOrders: orders.length,
+      orderPlaced,
+      waitingDispatch,
+      onProduction,
+      outForDelivery,
+      collected: Number(collected.toFixed(2)),
+      unpaid: Number(unpaid.toFixed(2))
+    };
+  }, [orders]);
+
+  const toggleSort = (col) => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir(col === 'customer' ? 'asc' : 'desc');
+    }
+  };
+
+  const clearOrderFilters = () => {
+    setSearchTerm('');
+    setStatusFilter('ALL');
+    setPaymentFilter('ALL');
+    setStockFilter('ALL');
+  };
 
   const filteredOrders = useMemo(() => {
-    if (!searchTerm.trim()) return orders;
-    return fuzzyFilterAndSort(orders, searchTerm, (o) => [
-      o.orderNumber,
-      o.customer?.name,
-      o.customer?.phone,
-      o.portalAccount?.username,
-      o.paymentReference,
-    ]);
-  }, [orders, searchTerm]);
+    const byDropdowns = enrichedOrders.filter(({ order: o, stock }) => {
+      if (statusFilter !== 'ALL') {
+        const st = String(o.status || '').toUpperCase();
+        if (statusFilter === 'ORDER_PLACED') {
+          if (!['ORDER_PLACED', 'REQUESTED'].includes(st)) return false;
+        } else if (statusFilter === 'OUT_FOR_DELIVERY') {
+          if (!['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(st)) return false;
+        } else if (st !== statusFilter) {
+          return false;
+        }
+      }
+
+      if (paymentFilter !== 'ALL') {
+        const rawPay = String(o.paymentStatus || 'UNPAID').toUpperCase();
+        const isPaid = Boolean(o.paymentLocked) || ['PAID', 'SUCCESS'].includes(rawPay);
+        if (paymentFilter === 'PAID') {
+          if (!isPaid) return false;
+        } else if (rawPay !== paymentFilter) {
+          return false;
+        }
+      }
+
+      if (stockFilter === 'IN_STOCK' && stock.shortCount > 0) return false;
+      if (stockFilter === 'SHORTAGE' && stock.shortCount === 0) return false;
+      return true;
+    });
+
+    const searched = searchTerm.trim()
+      ? fuzzyFilterAndSort(byDropdowns, searchTerm, ({ order: o }) => [
+          o.orderNumber,
+          o.customer?.name,
+          o.customer?.phone,
+          o.portalAccount?.username,
+          o.paymentReference,
+          o.vehicleNo,
+          o.lrNo,
+          o.shipmentTracking?.awbNumber,
+          o.shipmentTracking?.courierCompany
+        ])
+      : byDropdowns;
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    return [...searched].sort((a, b) => {
+      if (sortBy === 'customer') {
+        return String(a.order.customer?.name || '').localeCompare(String(b.order.customer?.name || '')) * factor;
+      }
+      if (sortBy === 'stock') {
+        const diff = a.stock.shortCount - b.stock.shortCount;
+        return (diff !== 0 ? diff : a.stock.totalQty - b.stock.totalQty) * factor;
+      }
+      if (sortBy === 'amount') {
+        return (Number(a.order.grandTotal || 0) - Number(b.order.grandTotal || 0)) * factor;
+      }
+      if (sortBy === 'stage') {
+        return ((STAGE_SORT_RANK[a.order.status] ?? 0) - (STAGE_SORT_RANK[b.order.status] ?? 0)) * factor;
+      }
+      if (sortBy === 'payment') {
+        const aPaid = Boolean(a.order.paymentLocked) || ['PAID', 'SUCCESS'].includes(String(a.order.paymentStatus || '').toUpperCase());
+        const bPaid = Boolean(b.order.paymentLocked) || ['PAID', 'SUCCESS'].includes(String(b.order.paymentStatus || '').toUpperCase());
+        const statusCmp = Number(aPaid) - Number(bPaid);
+        if (statusCmp !== 0) return statusCmp * factor;
+        const aTs = a.paidAt ? new Date(a.paidAt).getTime() : 0;
+        const bTs = b.paidAt ? new Date(b.paidAt).getTime() : 0;
+        return (aTs - bTs) * factor;
+      }
+      if (sortBy === 'dispatch') {
+        const aTs = a.dispatch.dateVal ? new Date(a.dispatch.dateVal).getTime() : 0;
+        const bTs = b.dispatch.dateVal ? new Date(b.dispatch.dateVal).getTime() : 0;
+        return (aTs - bTs) * factor;
+      }
+      // Default: Order (createdAt)
+      const aTs = a.order.createdAt ? new Date(a.order.createdAt).getTime() : 0;
+      const bTs = b.order.createdAt ? new Date(b.order.createdAt).getTime() : 0;
+      return (aTs - bTs) * factor;
+    });
+  }, [enrichedOrders, statusFilter, paymentFilter, stockFilter, searchTerm, sortBy, sortDir]);
 
   const filteredAccounts = useMemo(() => {
     if (!accountSearch.trim()) return accounts;
@@ -344,156 +622,212 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
     setAccountModalOpen(true);
   };
 
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() || statusFilter !== 'ALL' || paymentFilter !== 'ALL' || stockFilter !== 'ALL'
+  );
+  const portalAccountsCount = accounts.filter((a) => a.portalAccount).length;
+
   return (
-    <div className="w-full max-w-full overflow-x-hidden px-2 sm:px-3 py-2 space-y-2.5 text-xs">
+    <div className="w-full max-w-full overflow-x-hidden px-3 sm:px-5 py-3 space-y-3.5 text-xs">
       <DashboardBackButton />
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-            <ShoppingBag className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
-                Customer Portal Orders &amp; Access
-              </h1>
-              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
-                cashfreeInfo.configured
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
-                  : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300'
-              }`}>
-                <CreditCard className="w-3 h-3" />
-                Cashfree {cashfreeInfo.configured ? cashfreeInfo.env : 'Sandbox Simulator'}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              Manage customer login credentials, auto-generated links, quotations, Sales Order conversion &amp; Cashfree settlements
-            </p>
-          </div>
+      {/* Top Header Banner Card */}
+      <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-r from-[#f3f5ff] via-[#f6f7ff] to-[#eef1ff] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 px-4 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-[0_1px_2px_rgba(79,70,229,0.06)]">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-white tracking-tight leading-tight">
+            Customer Portal Orders &amp; Access
+          </h1>
+          <p className="text-[12.5px] sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+            Logins, links, quotations, Sales Order conversion and Cashfree settlements
+          </p>
         </div>
 
-        <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+        <div className="flex items-center flex-wrap gap-2 shrink-0">
           <Button
             size="sm"
             variant="outline"
             onClick={() => window.open('/customer-portal/login', '_blank')}
-            className="h-7.5 px-2.5 rounded-lg text-[11px] font-semibold border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100"
+            className="h-9 px-3.5 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
-            <ExternalLink className="w-3.5 h-3.5 mr-1" />
             Open Customer Storefront
           </Button>
           <Button
             size="sm"
             variant="outline"
             onClick={() => { refetchOrders(); refetchAccounts(); }}
-            className="h-7.5 px-2 rounded-lg text-[11px]"
+            className="h-9 px-3.5 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5 mr-1" />
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${(ordersFetching || accountsFetching) ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
             size="sm"
             onClick={() => openAccountModal(null)}
-            className="h-7.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+            className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer"
           >
-            <UserPlus className="w-3.5 h-3.5 mr-1" />
             Add Customer Portal Access
           </Button>
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* Cashfree Sandbox Mode Warning Banner */}
+      {isSandboxMode && (
+        <div className="rounded-xl border border-[#F3D188] dark:border-amber-700/70 bg-[#FEF9E7] dark:bg-amber-950/35 px-4 py-2.5 text-[12.5px] text-[#7A3E00] dark:text-amber-200 leading-snug">
+          <strong className="font-bold">Cashfree is in sandbox mode.</strong>{' '}
+          Online payments made through it are test payments. Verify any amount against your bank before dispatch.
+        </div>
+      )}
+
+      {/* 5-Card KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {[
-          { label: 'Total Orders', val: summary.totalOrders || 0, color: 'text-slate-900 dark:text-white', filter: 'ALL' },
-          { label: 'Order Placed', val: summary.orderPlacedCount ?? summary.requestedCount ?? 0, color: 'text-amber-600', filter: 'ORDER_PLACED' },
-          { label: 'Waiting Dispatch', val: summary.waitingDispatchCount || 0, color: 'text-emerald-600', filter: 'WAITING_FOR_DISPATCH' },
-          { label: 'On Production', val: summary.onProductionCount || 0, color: 'text-orange-600', filter: 'ON_PRODUCTION' },
-          { label: 'Out for Delivery', val: summary.outForDeliveryCount || 0, color: 'text-sky-600', filter: 'OUT_FOR_DELIVERY' },
-          { label: 'Collected (Paid)', val: fmtINR(summary.totalPaid || 0), color: 'text-emerald-600', filter: 'PAID_ONLY' }
+          {
+            label: 'Order Placed',
+            val: globalStats.orderPlaced,
+            topBorder: 'border-t-[#B45309] dark:border-t-amber-500',
+            valCls: 'text-[#B45309] dark:text-amber-400',
+            filterType: 'stage',
+            filterVal: 'ORDER_PLACED',
+            active: activeTab === 'orders' && statusFilter === 'ORDER_PLACED'
+          },
+          {
+            label: 'Waiting Dispatch',
+            val: globalStats.waitingDispatch,
+            topBorder: 'border-t-[#047857] dark:border-t-emerald-500',
+            valCls: 'text-[#047857] dark:text-emerald-400',
+            filterType: 'stage',
+            filterVal: 'WAITING_FOR_DISPATCH',
+            active: activeTab === 'orders' && statusFilter === 'WAITING_FOR_DISPATCH'
+          },
+          {
+            label: 'On Production',
+            val: globalStats.onProduction,
+            topBorder: 'border-t-[#C2410C] dark:border-t-orange-500',
+            valCls: 'text-[#C2410C] dark:text-orange-400',
+            filterType: 'stage',
+            filterVal: 'ON_PRODUCTION',
+            active: activeTab === 'orders' && statusFilter === 'ON_PRODUCTION'
+          },
+          {
+            label: 'Out for Delivery',
+            val: globalStats.outForDelivery,
+            topBorder: 'border-t-[#0369A1] dark:border-t-sky-500',
+            valCls: 'text-[#0369A1] dark:text-sky-400',
+            filterType: 'stage',
+            filterVal: 'OUT_FOR_DELIVERY',
+            active: activeTab === 'orders' && statusFilter === 'OUT_FOR_DELIVERY'
+          }
         ].map((k) => (
           <button
             key={k.label}
             type="button"
             onClick={() => {
               setActiveTab('orders');
-              if (k.filter === 'PAID_ONLY') {
-                setStatusFilter('ALL');
-                setPaymentFilter('PAID');
-              } else {
-                setStatusFilter(k.filter);
-                setPaymentFilter('ALL');
-              }
+              setPaymentFilter('ALL');
+              setStatusFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal));
             }}
-            className="text-left bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 shadow-2xs hover:border-indigo-400 transition-all cursor-pointer min-w-0"
+            className={`text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] ${k.topBorder} rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
+              k.active ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
+            }`}
           >
-            <div className="text-[9.5px] font-bold uppercase text-slate-400 truncate">{k.label}</div>
-            <div className={`text-sm sm:text-base font-black font-mono mt-0.5 truncate ${k.color}`}>{k.val}</div>
+            <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">{k.label}</div>
+            <div className={`text-2xl sm:text-[26px] font-black mt-1 leading-tight tabular-nums ${k.valCls}`}>{k.val}</div>
           </button>
         ))}
+
+        {/* 5th Card: Collected Revenue */}
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('orders');
+            setStatusFilter('ALL');
+            setPaymentFilter((prev) => (prev === 'PAID' ? 'ALL' : 'PAID'));
+          }}
+          className={`col-span-2 md:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#4F46E5] dark:border-t-indigo-500 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
+            activeTab === 'orders' && paymentFilter === 'PAID' ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
+          }`}
+        >
+          <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
+            Collected from {globalStats.totalOrders} total orders
+          </div>
+          <div className="text-xl sm:text-[23px] font-black mt-1 leading-tight tabular-nums text-[#4F46E5] dark:text-indigo-400 truncate">
+            {fmtINR(globalStats.collected)}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums truncate">
+            Unpaid: {fmtINR(globalStats.unpaid)}
+          </div>
+        </button>
       </div>
 
-      {/* Main Navigation Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-        <button
-          type="button"
-          onClick={() => setActiveTab('orders')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-            activeTab === 'orders'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <ShoppingBag className="w-3.5 h-3.5" />
-          <span>Customer Orders &amp; Quotations ({orders.length})</span>
-        </button>
+      {/* Subtle Section Switcher (Orders vs Login Credentials & Links) */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab('orders')}
+            className={`px-3 py-1 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'orders'
+                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>Orders ({orders.length})</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('accounts')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-            activeTab === 'accounts'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>Customer Login Credentials &amp; Links ({accounts.filter(a => a.portalAccount).length}/{accounts.length})</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('accounts')}
+            className={`px-3 py-1 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'accounts'
+                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Login Credentials &amp; Links ({portalAccountsCount}/{accounts.length})</span>
+          </button>
+        </div>
+
+        {activeTab === 'orders' && filteredOrders.length !== orders.length && (
+          <div className="text-[11.5px] text-slate-500 dark:text-slate-400">
+            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredOrders.length}</strong> of {orders.length} orders
+          </div>
+        )}
       </div>
 
       {/* TAB 1: ORDERS & QUOTATION LIFECYCLE */}
       {activeTab === 'orders' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
-          <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-col md:flex-row md:items-center justify-between gap-2">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+          {/* Search + Filters + Clear Toolbar */}
+          <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <Input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search order #, customer, phone, ref..."
-                className="h-8 pl-8 text-xs rounded-lg"
+                placeholder="Search order no., customer, phone, ref"
+                className="h-9 pl-8.5 text-[12.5px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
 
-            <div className="flex items-center flex-wrap gap-1.5">
+            <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 shrink-0">
               <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[165px]"
+                aria-label="Filter by workflow stage"
               >
-                <option value="ALL">All Workflow Stages</option>
-                <option value="ORDER_PLACED">Order Placed (Needs Quote / SO)</option>
+                <option value="ALL">All workflow stages</option>
+                <option value="ORDER_PLACED">Order Placed</option>
                 <option value="QUOTATION_SENT">Quotation Sent</option>
-                <option value="QUOTATION_ACCEPTED">Accepted (Ready for SO)</option>
+                <option value="QUOTATION_ACCEPTED">Accepted</option>
                 <option value="ORDER_RECEIVED">Order Received</option>
-                <option value="WAITING_FOR_DISPATCH">Waiting for Dispatch (In Stock)</option>
-                <option value="ON_PRODUCTION">Order is on Production</option>
-                <option value="COURIER_SCHEDULED">Courier Assigned (Scheduled)</option>
+                <option value="WAITING_FOR_DISPATCH">Waiting Dispatch</option>
+                <option value="ON_PRODUCTION">On Production</option>
+                <option value="COURIER_SCHEDULED">Courier Assigned</option>
                 <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-                <option value="DELIVERED">Marked as Delivered</option>
+                <option value="DELIVERED">Delivered</option>
                 <option value="INVOICED">Invoiced</option>
                 <option value="QUOTATION_REJECTED">Rejected</option>
               </SearchableSelect>
@@ -501,93 +835,222 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
               <SearchableSelect
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
-                className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[130px]"
+                aria-label="Filter by payment status"
               >
-                <option value="ALL">All Payments</option>
-                <option value="PAID">Paid / Success</option>
+                <option value="ALL">All payments</option>
+                <option value="PAID">Paid</option>
                 <option value="UNPAID">Unpaid</option>
                 <option value="PENDING">Pending</option>
                 <option value="PARTIAL">Partial</option>
                 <option value="FAILED">Failed</option>
               </SearchableSelect>
+
+              <SearchableSelect
+                value={stockFilter}
+                onChange={(e) => setStockFilter(e.target.value)}
+                className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[115px]"
+                aria-label="Filter by stock status"
+              >
+                <option value="ALL">All stock</option>
+                <option value="IN_STOCK">In stock</option>
+                <option value="SHORTAGE">Shortage</option>
+              </SearchableSelect>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={clearOrderFilters}
+                disabled={!hasActiveFilters}
+                className="h-9 px-3.5 rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                Clear
+              </Button>
             </div>
           </div>
 
           {ordersLoading ? (
-            <div className="p-8 text-center text-slate-400">Loading customer portal orders...</div>
+            <div className="p-10 text-center text-slate-400 text-xs">Loading customer portal orders...</div>
           ) : filteredOrders.length === 0 ? (
-            <div className="p-10 text-center text-slate-400">
+            <div className="p-12 text-center text-slate-400">
               <ShoppingBag className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              <p className="font-bold text-slate-600 dark:text-slate-300">No customer portal orders found</p>
-              <p className="text-[11px] mt-0.5">Share a customer portal link from the Credentials tab so customers can place orders.</p>
+              <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">No customer portal orders found</p>
+              <p className="text-xs mt-1">
+                {hasActiveFilters
+                  ? 'Try adjusting or clearing your search and filter selections.'
+                  : 'Share a customer portal link from the Credentials tab so customers can place orders.'}
+              </p>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={clearOrderFilters}
+                  className="mt-3 h-8 px-3 text-xs rounded-lg cursor-pointer"
+                >
+                  Clear filters
+                </Button>
+              )}
             </div>
           ) : (
             <>
               {/* Mobile & Tablet Cards (< 1024px) */}
               <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredOrders.map((order) => {
-                  const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
-                  const paySt = PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.UNPAID;
+                {filteredOrders.map(({ order, stock, dispatch, paidAt }) => {
+                  const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+                  const rawPay = String(order.paymentStatus || 'UNPAID').toUpperCase();
+                  const paySt = PAYMENT_BADGE[rawPay] || PAYMENT_BADGE.UNPAID;
+                  const isPaid = Boolean(order.paymentLocked) || ['PAID', 'SUCCESS'].includes(rawPay);
                   const isQuoteReq = String(order.orderType || 'ORDER').toUpperCase() === 'QUOTATION';
+                  const payMethod = order.paymentChannel || order.paymentMethod || order.paymentModeSelection || '';
+                  const orderTimeText = fmtDateTimeIST(order.createdAt);
+                  const paidTimeText = paidAt ? fmtDateTimeIST(paidAt) : '';
+
                   return (
-                    <div key={order.id} className="p-3 space-y-2">
+                    <div key={order.id} className="p-4 space-y-3">
+                      {/* Row 1: Order # + Time vs Total */}
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono font-bold text-indigo-600">{order.orderNumber}</span>
-                            <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black border ${isQuoteReq ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
-                              {isQuoteReq ? 'QUOTE REQ' : 'SALE ORDER'}
-                            </span>
-                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${st.cls}`}>{st.label}</span>
-                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${paySt.cls}`}>{paySt.label}</span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setViewingOrder(order)}
+                              className="font-mono font-bold text-[14px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              {order.orderNumber}
+                            </button>
+                            {isQuoteReq && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                QUOTE
+                              </span>
+                            )}
                           </div>
-                          <p className="font-bold text-slate-900 dark:text-white mt-0.5">{order.customer?.name}</p>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Ordered: {orderTimeText || '—'}
+                          </div>
                         </div>
-                        <div className="text-right font-mono">
-                          <div className="font-black text-slate-900 dark:text-white">{fmtINR(order.grandTotal)}</div>
-                          <div className="text-[10px] text-slate-400">{order.items?.length || 0} item(s)</div>
+                        <div className="text-right shrink-0">
+                          <div className="font-black text-[15px] text-slate-900 dark:text-white tabular-nums">
+                            {fmtINR(order.grandTotal)}
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            GST {fmtINR(order.gstAmount)}
+                          </div>
                         </div>
                       </div>
 
+                      {/* Row 2: Customer + Items/Stock */}
+                      <div className="flex items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-white truncate">{order.customer?.name}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {order.customer?.phone || '—'} {order.portalAccount?.username ? `• @${order.portalAccount.username}` : ''}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-200">
+                            {stock.itemCount} item{stock.itemCount === 1 ? '' : 's'}, {stock.formattedQty} {stock.unitLabel}
+                          </div>
+                          {stock.shortCount > 0 ? (
+                            <span className="inline-flex mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70">
+                              {stock.shortCount} item{stock.shortCount === 1 ? '' : 's'} short
+                            </span>
+                          ) : stock.hasTrackedProducts ? (
+                            <span className="inline-flex mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
+                              All in stock
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {/* Row 3: Stage + Payment (with payment time) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <div>
+                          <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
+                            {st.label}
+                          </span>
+                          <StageProgressBar status={order.status} />
+                        </div>
+
+                        <div className="space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openManualPaymentModal(order)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${paySt.cls}`}
+                          >
+                            {isPaid && order.paymentLocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                            <span>{isPaid ? (order.paymentLocked ? 'Paid, locked' : 'Paid') : paySt.label}</span>
+                          </button>
+                          {(payMethod || order.paymentReference) && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {payMethod}{payMethod && order.paymentReference ? ' • ' : ''}{order.paymentReference || ''}
+                            </div>
+                          )}
+                          {paidTimeText && (
+                            <div className="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400">
+                              Paid: {paidTimeText}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 4: Charges & Dispatch Meta */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="tabular-nums">
+                          Packing {fmtINR(order.packingCharges)} • Delivery {fmtINR(order.deliveryCharges)}
+                        </span>
+                        <span>
+                          {dispatch.dateText} • {dispatch.transporterText}
+                        </span>
+                      </div>
+
+                      {/* Row 5: Actions */}
                       <div className="flex items-center flex-wrap gap-1.5 pt-1">
-                        <Button size="sm" variant="outline" onClick={() => setViewingOrder(order)} className="h-7 px-2 text-[10.5px]">
-                          <Eye className="w-3 h-3 mr-1" /> View
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setViewingOrder(order)}
+                          className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          View
                         </Button>
+                        {isPaid && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => downloadPaymentInvoicePdf(order)}
+                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                            title="Download archived locked Payment Invoice PDF"
+                          >
+                            Download
+                          </Button>
+                        )}
                         {['ORDER_PLACED', 'REQUESTED'].includes(order.status) && (
-                          isQuoteReq ? (
-                            <Button
-                              size="sm"
-                              onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                              className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
-                            >
-                              <Send className="w-3 h-3 mr-1" /> Convert to Quote
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                              className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
-                            >
-                              <CheckCircle2 className="w-3 h-3 mr-1" /> Convert to SO
-                            </Button>
-                          )
+                          <Button
+                            size="sm"
+                            onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=${isQuoteReq ? 'QUOTATION' : 'STANDARD'}&from=/customer-portal-admin`)}
+                            className="h-8 px-3.5 rounded-lg text-[11.5px] bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
+                          >
+                            {isQuoteReq ? 'Convert Quote' : 'Convert SO'}
+                          </Button>
                         )}
                         {order.status === 'QUOTATION_SENT' && (
                           <Button
                             size="sm"
                             onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                            className="h-7 px-2 text-[10.5px] bg-indigo-600 text-white font-bold"
+                            className="h-8 px-3.5 rounded-lg text-[11.5px] bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
                           >
-                            <Send className="w-3 h-3 mr-1" /> Re-Quote
+                            Re-Quote
                           </Button>
                         )}
                         {order.status === 'QUOTATION_ACCEPTED' && (
                           <Button
                             size="sm"
                             onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                            className="h-7 px-2 text-[10.5px] bg-purple-600 text-white font-bold"
+                            className="h-8 px-3.5 rounded-lg text-[11.5px] bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
                           >
-                            <CheckCircle2 className="w-3 h-3 mr-1" /> Raise SO
+                            Raise SO
                           </Button>
                         )}
                         {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) || (order.status === 'INVOICED' && !order.outForDeliveryAt) ? (
@@ -595,9 +1058,9 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                             size="sm"
                             variant="outline"
                             onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
-                            className="h-7 px-2 text-[10.5px] border-sky-200 text-sky-700 font-bold"
+                            className="h-8 px-2.5 rounded-lg text-[11.5px] border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 font-semibold cursor-pointer"
                           >
-                            <Truck className="w-3 h-3 mr-1" /> Out for Delivery
+                            <Truck className="w-3.5 h-3.5 mr-1" /> Dispatch
                           </Button>
                         ) : null}
                         {['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status) && (
@@ -610,32 +1073,18 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                               tone: 'emerald',
                               onConfirm: () => updateStatusMut.mutate({ id: order.id, status: 'DELIVERED' })
                             })}
-                            className="h-7 px-2 text-[10.5px] bg-teal-600 text-white font-bold"
+                            className="h-8 px-3 rounded-lg text-[11.5px] bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer"
                           >
-                            <CheckCircle2 className="w-3 h-3 mr-1" /> Mark Delivered
-                          </Button>
-                        )}
-                        <Button size="sm" variant="outline" onClick={() => openManualPaymentModal(order)} className="h-7 px-2 text-[10.5px]">
-                          <CreditCard className="w-3 h-3 mr-1" /> Payment
-                        </Button>
-                        {['PAID', 'SUCCESS'].includes(order.paymentStatus) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => downloadPaymentInvoicePdf(order)}
-                            className="h-7 px-2 text-[10.5px] border-emerald-300 text-emerald-700 font-bold"
-                            title="Download archived locked Payment Invoice PDF"
-                          >
-                            <Download className="w-3 h-3 mr-1" /> Pay PDF
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Delivered
                           </Button>
                         )}
                         {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
                           <Button
                             size="sm"
                             onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
-                            className="h-7 px-2 text-[10.5px] bg-emerald-600 text-white font-bold"
+                            className="h-8 px-3.5 rounded-lg text-[11.5px] bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
                           >
-                            <Receipt className="w-3 h-3 mr-1" /> Invoice (/sales/order)
+                            Invoice
                           </Button>
                         )}
                       </div>
@@ -645,149 +1094,199 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
               </div>
 
               {/* Desktop Table View (>= 1024px) */}
-              <div className="hidden lg:block w-full overflow-hidden">
-                <Table containerClassName="none" className="w-full table-fixed text-[11px] border-collapse">
-                  <colgroup>
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '14%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '25%' }} />
-                  </colgroup>
-                  <TableHeader className="bg-slate-50/90 dark:bg-slate-950/70 text-[10px] font-bold uppercase text-slate-500">
-                    <TableRow>
-                      <TableHead className="h-8 px-2">Order #</TableHead>
-                      <TableHead className="h-8 px-2">Customer</TableHead>
-                      <TableHead className="h-8 px-2">Charges &amp; Tax</TableHead>
-                      <TableHead className="h-8 px-2 text-right">Grand Total</TableHead>
-                      <TableHead className="h-8 px-2 text-center">Workflow Stage</TableHead>
-                      <TableHead className="h-8 px-2 text-center">Payment Status</TableHead>
-                      <TableHead className="h-8 px-2 text-center">Manage Actions</TableHead>
+              <div className="hidden lg:block w-full overflow-x-auto">
+                <Table containerClassName="none" className="w-full min-w-[1080px] text-[12px] border-collapse">
+                  <TableHeader className="bg-[#F6F7FC] dark:bg-slate-950/75 border-b border-slate-200/80 dark:border-slate-800">
+                    <TableRow className="hover:bg-transparent">
+                      {[
+                        { key: 'order', label: 'Order', width: 'w-[14%]' },
+                        { key: 'customer', label: 'Customer', width: 'w-[13%]' },
+                        { key: 'stock', label: 'Items and stock', width: 'w-[12.5%]' },
+                        { key: 'amount', label: 'Amount', width: 'w-[10.5%]' },
+                        { key: 'stage', label: 'Stage', width: 'w-[11%]' },
+                        { key: 'payment', label: 'Payment', width: 'w-[13.5%]' },
+                        { key: 'dispatch', label: 'Dispatch', width: 'w-[10.5%]' }
+                      ].map((col) => (
+                        <TableHead key={col.key} className={`h-10 px-3 text-[11.5px] font-bold text-slate-600 dark:text-slate-300 ${col.width} whitespace-nowrap`}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.key)}
+                            className="inline-flex items-center hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                          >
+                            <span>{col.label}</span>
+                            <SortIcon active={sortBy === col.key} dir={sortDir} />
+                          </button>
+                        </TableHead>
+                      ))}
+                      <TableHead className="h-10 px-3 text-[11.5px] font-bold text-slate-500 dark:text-slate-400 w-[15%] whitespace-nowrap">
+                        Actions
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredOrders.map((order) => {
-                      const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600' };
-                      const paySt = PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.UNPAID;
-                      const isPaid = ['PAID', 'SUCCESS'].includes(order.paymentStatus);
+                  <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/90">
+                    {filteredOrders.map(({ order, stock, dispatch, paidAt }) => {
+                      const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+                      const rawPay = String(order.paymentStatus || 'UNPAID').toUpperCase();
+                      const paySt = PAYMENT_BADGE[rawPay] || PAYMENT_BADGE.UNPAID;
+                      const isPaid = Boolean(order.paymentLocked) || ['PAID', 'SUCCESS'].includes(rawPay);
                       const isQuoteReq = String(order.orderType || 'ORDER').toUpperCase() === 'QUOTATION';
+                      const payMethod = order.paymentChannel || order.paymentMethod || order.paymentModeSelection || '';
+                      const orderTimeText = fmtDateTimeIST(order.createdAt);
+                      const paidTimeText = paidAt ? fmtDateTimeIST(paidAt) : '';
 
                       return (
-                        <TableRow key={order.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                          <TableCell className="px-2 py-1.5 min-w-0">
+                        <TableRow key={order.id} className="hover:bg-slate-50/75 dark:hover:bg-slate-800/30 align-top">
+                          {/* Order */}
+                          <TableCell className="px-3 py-3.5 align-middle">
                             <button
                               type="button"
                               onClick={() => setViewingOrder(order)}
-                              className="font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline truncate block max-w-full cursor-pointer"
+                              className="font-mono font-bold text-[13px] text-[#4F46E5] dark:text-indigo-400 hover:underline block text-left cursor-pointer"
                             >
                               {order.orderNumber}
                             </button>
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <span className={`px-1 py-0.2 rounded text-[8px] font-black border ${isQuoteReq ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
-                                {isQuoteReq ? 'QUOTE' : 'SO'}
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 whitespace-nowrap">
+                              {orderTimeText || '—'}
+                            </div>
+                            {isQuoteReq && (
+                              <span className="inline-flex mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                QUOTE
                               </span>
-                              <span className="text-[9px] text-slate-400 truncate">
-                                {new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' })}
+                            )}
+                          </TableCell>
+
+                          {/* Customer */}
+                          <TableCell className="px-3 py-3.5 align-middle">
+                            <div className="font-extrabold text-[12.5px] text-slate-900 dark:text-white leading-snug">
+                              {order.customer?.name || '—'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {order.customer?.phone || '—'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                              @{order.portalAccount?.username || 'portal'}
+                            </div>
+                          </TableCell>
+
+                          {/* Items and stock */}
+                          <TableCell className="px-3 py-3.5 align-middle">
+                            <div className="font-semibold text-[12.5px] text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                              {stock.itemCount} item{stock.itemCount === 1 ? '' : 's'}, {stock.formattedQty} {stock.unitLabel}
+                            </div>
+                            {stock.shortCount > 0 ? (
+                              <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/70 whitespace-nowrap">
+                                {stock.shortCount} item{stock.shortCount === 1 ? '' : 's'} short
                               </span>
+                            ) : stock.hasTrackedProducts ? (
+                              <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70 whitespace-nowrap">
+                                All in stock
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 mt-0.5 block">No items</span>
+                            )}
+                          </TableCell>
+
+                          {/* Amount */}
+                          <TableCell className="px-3 py-3.5 align-middle tabular-nums">
+                            <div className="font-black text-[13px] text-slate-900 dark:text-white whitespace-nowrap">
+                              {fmtINR(order.grandTotal)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug whitespace-nowrap">
+                              <div>GST {fmtINR(order.gstAmount)}</div>
+                              <div>Packing {fmtINR(order.packingCharges)}</div>
+                              <div>Delivery {fmtINR(order.deliveryCharges)}</div>
                             </div>
                           </TableCell>
 
-                          <TableCell className="px-2 py-1.5 min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-white truncate">{order.customer?.name}</div>
-                            <div className="text-[9.5px] text-slate-400 truncate">
-                              @{order.portalAccount?.username || 'portal'} • {order.items?.length || 0} item(s)
-                            </div>
-                          </TableCell>
-
-                          <TableCell className="px-2 py-1.5 min-w-0 text-[9.5px] font-mono text-slate-600 dark:text-slate-300">
-                            <div className="truncate">GST: {fmtINR(order.gstAmount)}</div>
-                            <div className="truncate text-slate-400">
-                              Pkg: ₹{Number(order.packingCharges || 0).toFixed(0)} • Del: ₹{Number(order.deliveryCharges || 0).toFixed(0)}
-                            </div>
-                          </TableCell>
-
-                          <TableCell className="px-2 py-1.5 text-right font-mono font-black text-slate-900 dark:text-white truncate">
-                            {fmtINR(order.grandTotal)}
-                          </TableCell>
-
-                          <TableCell className="px-1.5 py-1.5 text-center">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border max-w-full truncate ${st.cls}`}>
+                          {/* Stage */}
+                          <TableCell className="px-3 py-3.5 align-middle">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border whitespace-nowrap ${st.cls}`}>
                               {st.label}
                             </span>
+                            <StageProgressBar status={order.status} />
                           </TableCell>
 
-                          <TableCell className="px-1.5 py-1.5 text-center min-w-0">
+                          {/* Payment */}
+                          <TableCell className="px-3 py-3.5 align-middle">
                             <button
                               type="button"
                               onClick={() => openManualPaymentModal(order)}
                               title={isPaid ? 'PAID (Locked permanently) — click to view payment audit trail' : 'Click to record / verify payment status'}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold border cursor-pointer max-w-full truncate ${paySt.cls}`}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border cursor-pointer whitespace-nowrap ${paySt.cls}`}
                             >
-                              {isPaid ? (
-                                <Lock className="w-2.5 h-2.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-                              ) : (
-                                <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-500" />
-                              )}
-                              <span className="truncate">{isPaid ? 'PAID • LOCKED' : paySt.label}</span>
+                              {isPaid && order.paymentLocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                              <span>{isPaid ? (order.paymentLocked ? 'Paid, locked' : 'Paid') : paySt.label}</span>
                             </button>
-                            {(order.paymentChannel || order.paymentModeSelection) && (
-                              <div className="text-[8.5px] font-mono text-slate-400 mt-0.5 truncate">
-                                {order.paymentChannel || order.paymentModeSelection} {order.paymentReference ? `• ${order.paymentReference}` : ''}
-                              </div>
-                            )}
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                              {payMethod && <div>{payMethod}</div>}
+                              {order.paymentReference && (
+                                <div className="font-mono text-[10.5px] truncate max-w-[165px]" title={order.paymentReference}>
+                                  {order.paymentReference}
+                                </div>
+                              )}
+                              {paidTimeText && (
+                                <div className="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5 whitespace-nowrap">
+                                  Paid {paidTimeText}
+                                </div>
+                              )}
+                            </div>
                           </TableCell>
 
-                          <TableCell className="px-2 py-1.5 text-center">
-                            <div className="flex items-center justify-center gap-1 flex-wrap">
-                              <Button size="sm" variant="outline" onClick={() => setViewingOrder(order)} className="h-6.5 px-1.5 text-[10px]">
-                                <Eye className="w-3 h-3" />
+                          {/* Dispatch */}
+                          <TableCell className="px-3 py-3.5 align-middle">
+                            <div className="font-medium text-[12px] text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                              {dispatch.dateText}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug truncate max-w-[140px]" title={dispatch.transporterText}>
+                              {dispatch.transporterText}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug truncate max-w-[140px]" title={dispatch.vehicleText}>
+                              {dispatch.vehicleText}
+                            </div>
+                          </TableCell>
+
+                          {/* Actions */}
+                          <TableCell className="px-3 py-3.5 align-middle">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setViewingOrder(order)}
+                                className="h-8 px-3 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                View
                               </Button>
+
                               {isPaid && (
                                 <Button
                                   size="sm"
                                   variant="outline"
                                   onClick={() => downloadPaymentInvoicePdf(order)}
-                                  className="h-6.5 px-1.5 text-[10px] border-emerald-300 text-emerald-700 dark:text-emerald-300"
+                                  className="h-8 px-3 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                                   title="Download archived locked Payment Invoice PDF"
                                 >
-                                  <Download className="w-3 h-3" />
+                                  Download
                                 </Button>
                               )}
 
                               {['ORDER_PLACED', 'REQUESTED'].includes(order.status) && (
-                                isQuoteReq ? (
-                                  <Button
-                                    size="sm"
-                                    onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2.5 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-                                    title="Convert quotation request & send quote in /sales/order"
-                                  >
-                                    <Send className="w-3 h-3 mr-1" />
-                                    Quote
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                                    className="h-6.5 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
-                                    title="Convert to Sales Order in /sales/order & run live stock check"
-                                  >
-                                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                                    Convert SO
-                                  </Button>
-                                )
+                                <Button
+                                  size="sm"
+                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=${isQuoteReq ? 'QUOTATION' : 'STANDARD'}&from=/customer-portal-admin`)}
+                                  className="h-8 px-3.5 rounded-lg text-[12px] bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold shadow-2xs cursor-pointer"
+                                  title={isQuoteReq ? 'Convert quotation request & send quote in /sales/order' : 'Convert to Sales Order in /sales/order & run live stock check'}
+                                >
+                                  {isQuoteReq ? 'Convert Quote' : 'Convert SO'}
+                                </Button>
                               )}
 
                               {order.status === 'QUOTATION_SENT' && (
                                 <Button
                                   size="sm"
                                   onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=QUOTATION&from=/customer-portal-admin`)}
-                                  className="h-6.5 px-2.5 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                                  className="h-8 px-3.5 rounded-lg text-[12px] bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold shadow-2xs cursor-pointer"
                                   title="Update & re-send quote in /sales/order"
                                 >
-                                  <Send className="w-3 h-3 mr-1" />
                                   Re-Quote
                                 </Button>
                               )}
@@ -796,24 +1295,34 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                 <Button
                                   size="sm"
                                   onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=STANDARD&from=/customer-portal-admin`)}
-                                  className="h-6.5 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                                  className="h-8 px-3.5 rounded-lg text-[12px] bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold shadow-2xs cursor-pointer"
                                   title="Raise Sales Order in /sales/order"
                                 >
-                                  <CheckCircle2 className="w-3 h-3 mr-1" />
                                   Raise SO
                                 </Button>
                               )}
 
-                              {(['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED'].includes(order.status) || (order.status === 'INVOICED' && !order.outForDeliveryAt)) && (
+                              {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'COURIER_SCHEDULED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
+                                  className="h-8 px-3.5 rounded-lg text-[12px] bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold shadow-2xs cursor-pointer"
+                                  title="Raise Tax Invoice in /sales/order"
+                                >
+                                  Invoice
+                                </Button>
+                              )}
+
+                              {(['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'COURIER_SCHEDULED'].includes(order.status) || (order.status === 'INVOICED' && !order.outForDeliveryAt)) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
                                   onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
-                                  className="h-6.5 px-2 text-[10px] border-sky-200 text-sky-700 font-bold"
+                                  className="h-8 w-8 p-0 rounded-lg border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 cursor-pointer"
                                   title="Allocate lot, enter delivery details & mark Out for Delivery"
+                                  aria-label="Dispatch details and lot allocation"
                                 >
-                                  <Truck className="w-3 h-3 mr-1" />
-                                  Dispatch/Lot
+                                  <Truck className="w-3.5 h-3.5" />
                                 </Button>
                               )}
 
@@ -823,10 +1332,11 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                     size="sm"
                                     variant="outline"
                                     onClick={() => openDeliveryModal(order, 'OUT_FOR_DELIVERY')}
-                                    className="h-6.5 px-1.5 text-[9.5px] border-sky-200 text-sky-700"
+                                    className="h-8 w-8 p-0 rounded-lg border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 cursor-pointer"
                                     title="Edit vehicle / LR / lot details"
+                                    aria-label="Edit dispatch details"
                                   >
-                                    <Truck className="w-3 h-3" />
+                                    <Truck className="w-3.5 h-3.5" />
                                   </Button>
                                   <Button
                                     size="sm"
@@ -837,24 +1347,13 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                                       tone: 'emerald',
                                       onConfirm: () => updateStatusMut.mutate({ id: order.id, status: 'DELIVERED' })
                                     })}
-                                    className="h-6.5 px-2 text-[10px] bg-teal-600 hover:bg-teal-700 text-white font-bold"
+                                    className="h-8 px-2.5 rounded-lg text-[11.5px] bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer"
+                                    title="Mark as Delivered"
                                   >
-                                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                     Delivered
                                   </Button>
                                 </>
-                              )}
-
-                              {['ORDER_RECEIVED', 'WAITING_FOR_DISPATCH', 'ON_PRODUCTION', 'SALES_ORDER_RAISED', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'].includes(order.status) && !order.erpInvoiceId && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => navigate(`/sales/order?portalOrderId=${order.id}&mode=INVOICE&from=/customer-portal-admin`)}
-                                  className="h-6.5 px-2 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                                  title="Raise Tax Invoice in /sales/order"
-                                >
-                                  <Receipt className="w-3 h-3 mr-1" />
-                                  Invoice
-                                </Button>
                               )}
                             </div>
                           </TableCell>
