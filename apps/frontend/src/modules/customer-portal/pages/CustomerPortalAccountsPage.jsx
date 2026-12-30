@@ -399,12 +399,12 @@ export default function CustomerPortalAccountsPage() {
         {/* Toolbar */}
         <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
             <Input
               value={accountSearch}
               onChange={(e) => setAccountSearch(e.target.value)}
               placeholder="Search name, phone, email, username"
-              className="h-9 pl-8.5 text-[12.5px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
+              className="h-9 pl-9 pr-3 text-[12.5px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
             />
           </div>
 
