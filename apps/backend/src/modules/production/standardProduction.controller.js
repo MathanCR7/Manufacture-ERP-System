@@ -1816,9 +1816,17 @@ class StandardProductionController {
         });
       }
     } catch (err) {
+      const status = Number(err?.statusCode || 0);
+      if (status >= 400 && status < 500) {
+        console.warn('[StandardProduction] Allocation validation rejected:', err.message);
+        if (!res.headersSent) {
+          return res.status(status).json({ error: err.message, errors: err.errors });
+        }
+        return;
+      }
       console.error('Error saving mould allocations:', err);
-      if (err.statusCode && !res.headersSent) {
-        return res.status(err.statusCode).json({ error: err.message, errors: err.errors });
+      if (status && !res.headersSent) {
+        return res.status(status).json({ error: err.message, errors: err.errors });
       }
       next(err);
     }

@@ -1841,8 +1841,16 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER']), async (req,
   } catch (error) {
     if (error instanceof z.ZodError) {
       const formatted = formatZodError(error);
-      console.error('\n[ZOD VALIDATION ERROR IN POST PRODUCT]:', formatted, error.errors);
+      console.warn('[ZOD VALIDATION IN POST PRODUCT]:', formatted);
       return res.status(400).json({ error: formatted, details: error.errors });
+    }
+    const msg = String(error?.message || '');
+    const isClientValidation =
+      (Number(error?.statusCode) >= 400 && Number(error?.statusCode) < 500) ||
+      /already in use|already exists|duplicate|required|invalid|must be|not found/i.test(msg);
+    if (isClientValidation) {
+      console.warn('[PRODUCT CREATE VALIDATION]:', msg);
+      return res.status(Number(error?.statusCode) || 400).json({ error: msg || 'Failed to create product' });
     }
     console.error('\n[PRODUCT CREATE ERROR]:', error);
     return res.status(400).json({ error: error.message || 'Failed to create product' });
@@ -2103,11 +2111,19 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async (re
   } catch (error) {
     if (error instanceof z.ZodError) {
       const formatted = formatZodError(error);
-      console.error('\n[ZOD VALIDATION ERROR IN PUT PRODUCT]:', formatted, error.errors);
+      console.warn('[ZOD VALIDATION IN PUT PRODUCT]:', formatted);
       return res.status(400).json({ error: formatted, details: error.errors });
     }
     if (error.message && error.message.includes('not found')) {
       return res.status(404).json({ error: error.message });
+    }
+    const msg = String(error?.message || '');
+    const isClientValidation =
+      (Number(error?.statusCode) >= 400 && Number(error?.statusCode) < 500) ||
+      /already in use|already exists|duplicate|required|invalid|must be/i.test(msg);
+    if (isClientValidation) {
+      console.warn('[PRODUCT UPDATE VALIDATION]:', msg);
+      return res.status(Number(error?.statusCode) || 400).json({ error: msg || 'Failed to update product' });
     }
     console.error('\n[PRODUCT UPDATE ERROR]:', error);
     return res.status(400).json({ error: error.message || 'Failed to update product' });
