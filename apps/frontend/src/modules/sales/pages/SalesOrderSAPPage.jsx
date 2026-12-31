@@ -816,7 +816,7 @@ export default function SalesOrderPage() {
   const [loadingTaxCode, setLoadingTaxCode] = useState('EXEMPT');
   const [packingCharges, setPackingCharges] = useState(0);
   const [packingPercent, setPackingPercent] = useState(0);
-  const [packingTaxCode, setPackingTaxCode] = useState('EXEMPT');
+  const [packingTaxCode, setPackingTaxCode] = useState('SCG18');
   const [otherCharges, setOtherCharges] = useState(0);
   const [otherPercent, setOtherPercent] = useState(0);
   const [otherTaxCode, setOtherTaxCode] = useState('EXEMPT');
@@ -3562,14 +3562,18 @@ export default function SalesOrderPage() {
         if (po.packingCharges != null && Number(po.packingCharges) > 0) {
           setPackingCharges(Number(po.packingCharges));
         }
-        if (po.packingGstRate != null) {
+        if (po.packingGstRate != null && Number(po.packingGstRate) > 0) {
           setPackingTaxCode(taxCodeForGst(Number(po.packingGstRate), interState));
+        } else {
+          setPackingTaxCode(taxCodeForGst(18, interState));
         }
         if (po.deliveryCharges != null && Number(po.deliveryCharges) > 0) {
           setFreight(Number(po.deliveryCharges));
         }
-        if (po.deliveryGstRate != null) {
+        if (po.deliveryCharges != null && Number(po.deliveryCharges) > 0 && po.deliveryGstRate != null && Number(po.deliveryGstRate) > 0) {
           setFreightTaxCode(taxCodeForGst(Number(po.deliveryGstRate), interState));
+        } else {
+          setFreightTaxCode(taxCodeForGst(18, interState));
         }
         if (po.otherCharges != null && Number(po.otherCharges) > 0) {
           setOtherCharges(Number(po.otherCharges));

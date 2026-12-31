@@ -5272,8 +5272,69 @@ async function getMyTaxInvoiceData(req, res, next) {
       invoiceTerms: company?.invoiceTerms || company?.termsAndConditions || taxSettings?.invoiceTerms || taxSettings?.termsAndConditions || undefined
     };
 
-    // Never expose internal ERP staff notes
+    // Extract ONLY safe structured invoice metadata tags needed by the official Tax Invoice PDF
+    // (mirroring GET /api/orders/:id hydration without ever exposing raw internalNote/staff comments).
     const safeOrder = { ...erpOrder };
+    const rawInternalNote = String(erpOrder.internalNote || '');
+    let parsedAnc = null;
+    if (rawInternalNote.includes('[[ANCILLARY_TAX_CODES:')) {
+      const ancMatch = rawInternalNote.match(/\[\[ANCILLARY_TAX_CODES:(.*?)\]\]/s);
+      if (ancMatch && ancMatch[1]) {
+        try {
+          const parsed = JSON.parse(ancMatch[1]);
+          if (parsed && typeof parsed === 'object') {
+            parsedAnc = parsed;
+          }
+        } catch (_) {}
+      }
+    }
+    const buyerStateCode = String(erpOrder.placeOfSupply || erpOrder.buyerStateCode || (erpOrder.customer?.gstin ? String(erpOrder.customer.gstin).slice(0, 2) : '') || '33');
+    const sellerStateCode = String(erpOrder.sellerStateCode || mergedSettings.stateCode || '33');
+    const isInterStateInvoice =
+      sellerStateCode !== buyerStateCode ||
+      erpOrder.taxType === 'Inter-State' ||
+      erpOrder.taxType === 'INTER_STATE' ||
+      (Number(erpOrder.igst || 0) > 0 && Number(erpOrder.cgst || 0) === 0);
+    const defaultAncTaxCode = isInterStateInvoice ? 'IGST18' : 'SCG18';
+
+    const freightTaxCode = parsedAnc?.freightTaxCode || (erpOrder.freightGst ? defaultAncTaxCode : 'EXEMPT');
+    const loadingTaxCode = parsedAnc?.loadingTaxCode || (erpOrder.loadingGst ? defaultAncTaxCode : 'EXEMPT');
+    const packingTaxCode = parsedAnc?.packingTaxCode || (erpOrder.packingGst ? defaultAncTaxCode : 'EXEMPT');
+    const otherTaxCode = parsedAnc?.otherTaxCode || (erpOrder.otherGst ? defaultAncTaxCode : 'EXEMPT');
+
+    safeOrder.freightTaxCode = freightTaxCode;
+    safeOrder.loadingTaxCode = loadingTaxCode;
+    safeOrder.packingTaxCode = packingTaxCode;
+    safeOrder.otherTaxCode = otherTaxCode;
+    safeOrder.ancillaryTaxCodes = {
+      ...(parsedAnc || {}),
+      freightTaxCode,
+      loadingTaxCode,
+      packingTaxCode,
+      otherTaxCode
+    };
+
+    if (rawInternalNote.includes('[[PAYMENT_DETAILS:')) {
+      const payMatch = rawInternalNote.match(/\[\[PAYMENT_DETAILS:(.*?)\]\]/s);
+      if (payMatch && payMatch[1]) {
+        try {
+          const parsedPay = JSON.parse(payMatch[1]);
+          if (parsedPay && typeof parsedPay === 'object') {
+            safeOrder.paymentDetails = parsedPay;
+          }
+        } catch (_) {}
+      }
+    }
+    if (rawInternalNote.includes('[[TERMS_AND_CONDITIONS:')) {
+      const termsMatch = rawInternalNote.match(/\[\[TERMS_AND_CONDITIONS:(.*?)\]\]/s);
+      if (termsMatch && termsMatch[1]) {
+        try {
+          safeOrder.termsAndConditions = decodeURIComponent(termsMatch[1]);
+        } catch (_) {
+          safeOrder.termsAndConditions = termsMatch[1];
+        }
+      }
+    }
     delete safeOrder.internalNote;
 
     res.setHeader('Cache-Control', 'no-store');
