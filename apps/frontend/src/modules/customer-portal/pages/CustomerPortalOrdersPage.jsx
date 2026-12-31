@@ -281,44 +281,44 @@ function OrderAccordionCard({
         }}
         className={`w-full text-left cursor-pointer select-none transition-colors ${
           isGridClosed
-            ? 'p-4 flex flex-col justify-between gap-3 h-[calc(100%-4px)] hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
-            : 'px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+            ? 'p-3 flex flex-col justify-between gap-2 h-[calc(100%-4px)] hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+            : 'px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
         }`}
       >
         {isGridClosed ? (
           <>
             {/* Attractive Compact 3-Column Grid Card (Closed) */}
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
+                    className={`w-7.5 h-7.5 rounded-lg flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
                   >
-                    <StageIcon className="w-4 h-4" />
+                    <StageIcon className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="font-mono font-black text-[12.5px] text-[#0F1E33] dark:text-white truncate">
+                    <div className="font-mono font-black text-[11.5px] text-[#0F1E33] dark:text-white truncate">
                       {order.orderNumber}
                     </div>
-                    <div className="text-[10px] font-semibold text-slate-400">
+                    <div className="text-[9.5px] font-semibold text-slate-400">
                       Customer Order · {itemCount} item{itemCount === 1 ? '' : 's'}
                     </div>
                   </div>
                 </div>
                 <span
-                  className="w-7 h-7 rounded-lg bg-[#E8F0FA] group-hover:bg-indigo-100 dark:bg-slate-800 dark:group-hover:bg-indigo-950/60 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
+                  className="w-6 h-6 rounded-md bg-[#E8F0FA] group-hover:bg-indigo-100 dark:bg-slate-800 dark:group-hover:bg-indigo-950/60 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
                   aria-hidden="true"
                 >
-                  <ChevronDown className="w-4 h-4" />
+                  <ChevronDown className="w-3.5 h-3.5" />
                 </span>
               </div>
 
-              <div className="flex items-center flex-wrap gap-1.5">
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusPillCls}`}>
+              <div className="flex items-center flex-wrap gap-1">
+                <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${statusPillCls}`}>
                   {statusLabel}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border inline-flex items-center gap-1 ${
                     paid
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                       : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
@@ -331,62 +331,62 @@ function OrderAccordionCard({
 
               <MiniProgressDots status={order.status} miniBarClass={accent.miniBar} />
 
-              <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-500 dark:text-slate-400">
                 <span className="truncate">Placed {formatPlacedDate(order.createdAt, true)}</span>
                 {order.lrNo && (
-                  <span className="font-mono text-[9.5px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 px-1.5 py-0.5 rounded shrink-0">
+                  <span className="font-mono text-[9px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 px-1.5 py-0.5 rounded shrink-0">
                     LR: {order.lrNo}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               <div>
-                <div className="text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                <div className="text-[8.5px] uppercase font-bold tracking-wider text-slate-400">
                   Total Payable
                 </div>
-                <div className="text-lg font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
+                <div className="text-[15px] font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
                   {fmtINR(order.grandTotal)}
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-indigo-600 text-slate-700 group-hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:group-hover:bg-indigo-600 text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors shrink-0">
-                Details <ArrowRight className="w-3 h-3" />
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 group-hover:bg-indigo-600 text-slate-700 group-hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:group-hover:bg-indigo-600 text-[10px] font-bold inline-flex items-center gap-1 transition-colors shrink-0">
+                Details <ArrowRight className="w-2.5 h-2.5" />
               </span>
             </div>
           </>
         ) : (
           <>
             {/* Wide Horizontal Bar (List View & Track Mode & Expanded Header) */}
-            <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <div
-                className={`w-9 h-9 rounded-xl hidden sm:flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
+                className={`w-7.5 h-7.5 rounded-lg hidden sm:flex items-center justify-center shrink-0 shadow-xs ${accent.iconTone}`}
               >
-                <StageIcon className="w-4 h-4" />
+                <StageIcon className="w-3.5 h-3.5" />
               </div>
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[11.5px]">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center flex-wrap gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-[#E8F0FA] dark:bg-sky-950/60 text-[#1E3A5F] dark:text-sky-300 font-mono font-extrabold text-[10.5px]">
                     {order.orderNumber}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[10.5px]">
+                  <span className="px-2 py-0.5 rounded-full bg-[#EEF3F9] dark:bg-slate-800 text-[#1E3A5F] dark:text-slate-300 font-bold text-[9.5px]">
                     Customer Order
                   </span>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${statusPillCls}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${statusPillCls}`}>
                     {statusLabel}
                   </span>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1 ${
+                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 ${
                       paid
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                         : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/80'
                     }`}
                   >
-                    {paid && <CheckCircle2 className="w-3 h-3" />}
+                    {paid && <CheckCircle2 className="w-2.5 h-2.5" />}
                     {paid ? 'Payment: Paid' : 'Payment: Unpaid'}
                   </span>
                 </div>
-                <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
                   <span>Placed {formatPlacedDate(order.createdAt)}</span>
                   <span>· {itemCount} item{itemCount === 1 ? '' : 's'}</span>
                   {order.paymentChannel && <span>· Paid via {order.paymentChannel}</span>}
@@ -409,25 +409,25 @@ function OrderAccordionCard({
               </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+            <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0">
               {!isExpanded && (
-                <div className="hidden lg:block w-24">
+                <div className="hidden lg:block w-22">
                   <MiniProgressDots status={order.status} miniBarClass={accent.miniBar} />
                 </div>
               )}
               <div className="text-left sm:text-right">
-                <div className="text-[9.5px] uppercase font-bold tracking-wider text-slate-400">
+                <div className="text-[8.5px] uppercase font-bold tracking-wider text-slate-400">
                   Total Payable
                 </div>
-                <div className="text-lg font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
+                <div className="text-[15px] font-black font-mono text-[#0F1E33] dark:text-white leading-tight">
                   {fmtINR(order.grandTotal)}
                 </div>
               </div>
               <span
-                className="w-8 h-8 rounded-lg bg-[#E8F0FA] hover:bg-[#DCE7F7] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
+                className="w-7 h-7 rounded-lg bg-[#E8F0FA] hover:bg-[#DCE7F7] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#1E3A5F] dark:text-sky-300 flex items-center justify-center shrink-0 transition-colors"
                 title={isExpanded ? 'Close details' : 'Open details'}
               >
-                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </span>
             </div>
           </>
@@ -445,7 +445,7 @@ function OrderAccordionCard({
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
           >
-            <div className="p-3.5 sm:p-4 space-y-3.5 bg-slate-50/40 dark:bg-slate-950/30">
+            <div className="p-2.5 sm:p-3 space-y-2.5 bg-slate-50/40 dark:bg-slate-950/30">
               {/* Full Courier & Shipment Tracking Details Card (when saved by ERP) */}
               {courier && (
                 <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-50/85 via-sky-50/60 to-indigo-50/40 dark:from-cyan-950/35 dark:via-sky-950/25 dark:to-indigo-950/20 p-3.5 sm:p-4 space-y-3">
@@ -1044,9 +1044,9 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
   }, []);
 
   return (
-    <div className="flex-1 w-full space-y-3.5">
+    <div className="flex-1 w-full space-y-2.5">
       {highlightedOrderId && (
-        <div className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-[11px] text-[#2F588C] dark:text-sky-300">
+        <div className="px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-[10.5px] text-[#2F588C] dark:text-sky-300">
           <span>Showing selected order from search</span>
           <button
             type="button"
@@ -1060,7 +1060,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
 
       {/* Compact Live KPI Strip (My Orders only) */}
       {!isTrackMode && !ordersLoading && myOrders.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
           {[
             {
               label: 'Total Orders',
@@ -1095,21 +1095,21 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
             return (
               <div
                 key={kpi.label}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex items-center gap-3"
+                className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 px-3 py-2 shadow-2xs flex items-center gap-2.5"
               >
                 <div
-                  className={`w-9 h-9 rounded-xl bg-gradient-to-br ${kpi.tone} text-white flex items-center justify-center shrink-0 shadow-xs`}
+                  className={`w-7.5 h-7.5 rounded-lg bg-gradient-to-br ${kpi.tone} text-white flex items-center justify-center shrink-0 shadow-xs`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0 leading-tight">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400 truncate">
                     {kpi.label}
                   </div>
-                  <div className="text-base sm:text-lg font-black font-mono text-[#0F1E33] dark:text-white truncate mt-0.5">
+                  <div className="text-[15px] sm:text-base font-black font-mono text-[#0F1E33] dark:text-white truncate mt-0.5">
                     {kpi.value}
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">{kpi.sub}</div>
+                  <div className="text-[9px] text-slate-400 truncate">{kpi.sub}</div>
                 </div>
               </div>
             );
@@ -1118,7 +1118,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
       )}
 
       {/* Info Banner */}
-      <div className="px-3.5 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-emerald-900 dark:text-emerald-200">
+      <div className="px-3 py-1.5 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[10px] text-emerald-900 dark:text-emerald-200">
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
           <span>
@@ -1171,7 +1171,7 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`h-8 px-3 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`h-7 px-2.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-all cursor-pointer ${
                     active
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
@@ -1274,8 +1274,8 @@ export default function CustomerPortalOrdersPage({ mode = 'orders' }) {
         <div
           className={
             isTrackMode || viewMode === 'list'
-              ? 'space-y-3'
-              : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch'
+              ? 'space-y-2'
+              : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 items-stretch'
           }
         >
           {filteredMyOrders.map((order) => (

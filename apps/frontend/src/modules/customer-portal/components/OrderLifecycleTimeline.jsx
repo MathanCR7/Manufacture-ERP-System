@@ -140,11 +140,11 @@ export default function OrderLifecycleTimeline({ order, variant = 'full' }) {
   if (variant === 'compact') {
     const pct = Math.min(100, Math.round((stageRank / 6) * 100));
     return (
-      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-        <div className="text-[11.5px] font-bold text-slate-900 dark:text-white">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+        <div className="text-[10.5px] font-bold text-slate-900 dark:text-white">
           {order.orderNumber} progress
         </div>
-        <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+        <div className="w-full h-1 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
           <div
             className="h-full rounded-full bg-[#35639B] dark:bg-sky-400 transition-all duration-500"
             style={{ width: `${pct}%` }}
@@ -225,13 +225,13 @@ export default function OrderLifecycleTimeline({ order, variant = 'full' }) {
           return (
             <div key={step.rank} className="flex-1 flex flex-col items-center relative px-1">
               {idx < steps.length - 1 && (
-                <div className={`h-0.5 w-full absolute top-4 left-1/2 -z-0 ${lineCls}`} />
+                <div className={`h-0.5 w-full absolute top-3.5 left-1/2 -z-0 ${lineCls}`} />
               )}
               <div
-                className={`w-8 h-8 rounded-full border flex items-center justify-center z-10 transition-all ${circleCls}`}
+                className={`w-7 h-7 rounded-full border flex items-center justify-center z-10 transition-all ${circleCls}`}
                 title={step.label}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-3.5 h-3.5" />
               </div>
               <span
                 className={`text-[10px] font-bold mt-1.5 text-center leading-tight ${

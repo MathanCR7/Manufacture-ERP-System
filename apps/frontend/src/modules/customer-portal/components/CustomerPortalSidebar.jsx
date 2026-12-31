@@ -278,7 +278,7 @@ export default function CustomerPortalSidebar() {
                     to={dashboardItem.path}
                     onClick={() => handleItemNavigate(dashboardItem)}
                     aria-current={dashActive ? 'page' : undefined}
-                    className={`group/btn relative flex items-center rounded-lg transition-colors duration-150 ${
+                    className={`group/btn relative flex items-center rounded-lg transition-colors duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 ${
                       sidebarCollapsed ? 'h-9 w-9 justify-center' : 'w-full gap-2 px-2 py-1.5'
                     } ${
                       dashActive
@@ -430,7 +430,7 @@ export default function CustomerPortalSidebar() {
                                 to={item.path}
                                 onClick={() => handleItemNavigate(item)}
                                 aria-current={active ? 'page' : undefined}
-                                className={`group/btn relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-[11.5px] transition-colors duration-150 ${
+                                className={`group/btn relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-[11.5px] transition-colors duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 ${
                                   active
                                     ? 'font-semibold text-indigo-700 dark:text-indigo-300'
                                     : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'

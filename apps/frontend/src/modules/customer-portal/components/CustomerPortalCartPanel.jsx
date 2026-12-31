@@ -55,20 +55,20 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
           ? 'h-full'
           : isPage
             ? 'rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden'
-            : 'max-h-[calc(100vh-5.5rem)]'
+            : 'max-h-[calc(100vh-4.25rem)]'
       }`}
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
-        <h3 className="font-extrabold text-[14px] tracking-tight text-slate-900 dark:text-white truncate">
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+        <h3 className="font-extrabold text-[12.5px] tracking-tight text-slate-900 dark:text-white truncate">
           Your Cart ({cartTotals.count} {cartTotals.count === 1 ? 'unit' : 'units'})
         </h3>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {liveCart.length > 0 && (
             <button
               type="button"
               onClick={clearCart}
-              className="text-[11.5px] font-bold text-[#DC2626] dark:text-rose-400 hover:underline cursor-pointer"
+              className="text-[10.5px] font-bold text-[#DC2626] dark:text-rose-400 hover:underline cursor-pointer"
             >
               Clear
             </button>
@@ -77,17 +77,17 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
+              className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
               title={isDrawer ? 'Close cart' : 'Collapse cart'}
             >
-              {isDrawer ? <X className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
+              {isDrawer ? <X className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
             </button>
           )}
         </div>
       </div>
 
       {/* Scrollable Items + Address/Notes */}
-      <div className={`flex-1 overflow-y-auto px-4 py-1 ${isPage ? '' : 'min-h-0'}`}>
+      <div className={`flex-1 overflow-y-auto px-3 py-1 ${isPage ? '' : 'min-h-0'}`}>
         {liveCart.length === 0 ? (
           <div className="py-12 text-center text-slate-400 space-y-2.5">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center">
@@ -127,15 +127,15 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: 18 }}
                     transition={{ duration: 0.16 }}
-                    className={`py-2.5 flex items-center justify-between gap-2.5 ${
-                      isBelowMoq ? 'bg-rose-50/75 dark:bg-rose-950/30 -mx-4 px-4' : ''
+                    className={`py-2 flex items-center justify-between gap-2 ${
+                      isBelowMoq ? 'bg-rose-50/75 dark:bg-rose-950/30 -mx-3 px-3' : ''
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-[12.5px] text-slate-900 dark:text-white truncate leading-snug">
+                      <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate leading-snug">
                         {item.name}
                       </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono leading-snug mt-0.5">
+                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono leading-snug mt-0.5">
                         {fmtCompactINR(item.salePrice)} × {curQty} •{' '}
                         <strong className="text-slate-700 dark:text-slate-200">
                           {fmtCompactINR(lineAmt)}
@@ -187,30 +187,30 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
         )}
 
         {liveCart.length > 0 && (
-          <div className="space-y-3 pt-3.5 pb-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-1">
+          <div className="space-y-2 pt-2.5 pb-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <Label className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
                   Registered Delivery Address
                 </Label>
-                <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-slate-400">
+                <span className="inline-flex items-center gap-0.5 text-[8.5px] font-bold text-slate-400">
                   <Lock className="w-2.5 h-2.5" /> Admin Managed
                 </span>
               </div>
-              <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
+              <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-snug">
                 {deliveryAddress || 'Address not set — contact HORECA Admin'}
               </p>
             </div>
 
             <div>
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <Label className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
                 Order / Packing Notes
               </Label>
               <Input
                 value={customerNote}
                 onChange={(e) => setCustomerNote(e.target.value)}
                 placeholder="Packing or unloading instructions..."
-                className="h-9 text-[11.5px] mt-1 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-8 text-[10.5px] mt-1 rounded-lg border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
           </div>
@@ -219,7 +219,7 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
 
       {/* Footer Totals & Submit Button (Order Only) */}
       {liveCart.length > 0 && (
-        <div className="px-4 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/70 space-y-3 shrink-0">
+        <div className="px-3 py-2.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/70 space-y-2 shrink-0">
           <CustomerPortalBillingBreakdown
             breakdown={cartTotals.breakdown}
             compact
@@ -229,9 +229,9 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
           />
 
           {belowMoqItems.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start justify-between gap-2 text-[10px] text-rose-800 dark:text-rose-200">
+            <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start justify-between gap-2 text-[9.5px] text-rose-800 dark:text-rose-200">
               <div className="flex items-start gap-1.5 min-w-0">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span>
                   <strong>{belowMoqItems.length}</strong>{' '}
                   {belowMoqItems.length === 1 ? 'item is' : 'items are'} below minimum order quantity. Reach MOQ to proceed.
@@ -240,7 +240,7 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
               <button
                 type="button"
                 onClick={handleFixAllMoq}
-                className="shrink-0 px-2 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[9.5px] font-bold cursor-pointer"
+                className="shrink-0 px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-bold cursor-pointer"
               >
                 Fix All
               </button>
@@ -250,11 +250,11 @@ export default function CustomerPortalCartPanel({ variant = 'sidebar', onClose }
           <Button
             disabled={submitCartMut.isPending || belowMoqItems.length > 0}
             onClick={() => openOrderConfirm()}
-            className="w-full h-10 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[12.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full h-8.5 rounded-full bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-[11.5px] shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {belowMoqItems.length > 0 ? 'Reach Minimum Qty to Order' : 'Proceed to Payment'}
           </Button>
-          <p className="text-[9.5px] text-slate-600 dark:text-slate-400 leading-snug text-center">
+          <p className="text-[9px] text-slate-600 dark:text-slate-400 leading-snug text-center">
             {(() => {
               const parts = [];
               if (allowedPaymentModes.includes('CASHFREE_ONLINE')) parts.push('UPI, QR, card, net banking');

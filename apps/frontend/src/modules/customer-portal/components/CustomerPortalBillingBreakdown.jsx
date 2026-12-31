@@ -41,15 +41,15 @@ export default function CustomerPortalBillingBreakdown({
     showCurrencySuffix ? `${fmtRoundOff(val)} INR` : fmtRoundOff(val);
 
   const rowCls = compact
-    ? 'flex items-center justify-between gap-2 text-[11px] leading-snug'
-    : 'flex items-center justify-between gap-3 text-[11.5px] sm:text-xs leading-snug';
+    ? 'flex items-center justify-between gap-2 text-[10px] leading-snug'
+    : 'flex items-center justify-between gap-2.5 text-[10.5px] sm:text-[11px] leading-snug';
 
   return (
     <div
       className={
         compact
-          ? 'space-y-1.5'
-          : 'rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 p-3 sm:p-3.5 space-y-1.5'
+          ? 'space-y-1'
+          : 'rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 p-2.5 sm:p-3 space-y-1'
       }
     >
       {subtitle && (
@@ -103,8 +103,8 @@ export default function CustomerPortalBillingBreakdown({
         <span className="font-mono whitespace-nowrap">{curRound(roundOff)}</span>
       </div>
 
-      <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-        <span className={`${compact ? 'text-[13px]' : 'text-[13.5px]'} font-extrabold text-slate-900 dark:text-white`}>
+      <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800">
+        <span className={`${compact ? 'text-[11.5px]' : 'text-[12px]'} font-extrabold text-slate-900 dark:text-white`}>
           {labelGrandTotal}:
         </span>
         {animateTotal ? (
@@ -113,13 +113,13 @@ export default function CustomerPortalBillingBreakdown({
             initial={{ scale: 1.05 }}
             animate={{ scale: 1 }}
             transition={{ duration: 0.18 }}
-            className={`${compact ? 'text-[18px]' : 'text-[16px] sm:text-[18px]'} font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight whitespace-nowrap`}
+            className={`${compact ? 'text-[15px]' : 'text-[14.5px] sm:text-[16px]'} font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight whitespace-nowrap`}
           >
             {cur(grandTotal)}
           </motion.span>
         ) : (
           <span
-            className={`${compact ? 'text-[16px]' : 'text-[15px] sm:text-[17px]'} font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight whitespace-nowrap`}
+            className={`${compact ? 'text-[14.5px]' : 'text-[14px] sm:text-[15.5px]'} font-black font-mono text-[#064635] dark:text-emerald-400 tracking-tight whitespace-nowrap`}
           >
             {cur(grandTotal)}
           </span>

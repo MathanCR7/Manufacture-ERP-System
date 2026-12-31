@@ -201,14 +201,14 @@ export default function CustomerPortalModals() {
               transition={{ duration: 0.18 }}
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
             >
-              <div className="px-4 py-3.5 bg-gradient-to-r from-[#064635] to-[#0D7A5F] text-white flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5 text-emerald-200" />
+              <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#064635] to-[#0D7A5F] text-white flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7.5 h-7.5 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-emerald-200" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-black text-sm truncate">Select Payment Method</h3>
-                    <p className="text-[10.5px] text-emerald-100 truncate">
+                    <h3 className="font-black text-[12.5px] truncate">Select Payment Method</h3>
+                    <p className="text-[9.5px] text-emerald-100 truncate">
                       {cartTotals.lineCount} product(s) • {cartTotals.count} unit(s) • Zero extra payment charge
                     </p>
                   </div>
@@ -217,15 +217,15 @@ export default function CustomerPortalModals() {
                   type="button"
                   disabled={cfProcessing}
                   onClick={() => setCheckoutModalOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer disabled:opacity-40"
+                  className="p-1 rounded-lg hover:bg-white/15 cursor-pointer disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-4 overflow-y-auto space-y-3.5 flex-1 min-h-0">
+              <div className="p-3 overflow-y-auto space-y-2.5 flex-1 min-h-0">
                 {/* Summary */}
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-3">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-2.5">
                   <CustomerPortalBillingBreakdown
                     breakdown={cartTotals.breakdown}
                     compact
@@ -426,13 +426,13 @@ export default function CustomerPortalModals() {
                 )}
               </div>
 
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col-reverse sm:flex-row justify-end gap-2 shrink-0">
+              <div className="px-3.5 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col-reverse sm:flex-row justify-end gap-2 shrink-0">
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={cfProcessing}
                   onClick={() => setCheckoutModalOpen(false)}
-                  className="h-9 text-xs cursor-pointer"
+                  className="h-8 text-[11px] cursor-pointer"
                 >
                   Back to Cart
                 </Button>
@@ -440,7 +440,7 @@ export default function CustomerPortalModals() {
                   size="sm"
                   disabled={cfProcessing || (selectedPaymentMode === 'CASHFREE_ONLINE' && !cfConfigured)}
                   onClick={confirmCheckoutOrder}
-                  className="h-9 px-5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 text-white font-bold text-xs cursor-pointer"
+                  className="h-8 px-4 rounded-lg bg-[#064635] hover:bg-[#0B5D47] dark:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
                 >
                   {cfProcessing ? (
                     <span className="inline-flex items-center gap-1.5">

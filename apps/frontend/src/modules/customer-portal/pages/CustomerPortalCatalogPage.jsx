@@ -176,13 +176,13 @@ export default function CustomerPortalCatalogPage() {
   };
 
   return (
-    <div ref={catalogTopRef} className="flex-1 flex w-full min-h-0 relative lg:gap-4 items-start">
-      <div className="flex-1 min-w-0 flex flex-col space-y-3">
+    <div ref={catalogTopRef} className="flex-1 flex w-full min-h-0 relative lg:gap-2.5 items-start">
+      <div className="flex-1 min-w-0 flex flex-col space-y-2.5">
         {/* Filter & Wrapped Categories Panel (uses Universal Search in Header) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs space-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {searchTerm.trim() ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[11px] font-bold text-[#2F588C] dark:text-sky-300">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[10.5px] font-bold text-[#2F588C] dark:text-sky-300">
                 <Search className="w-3 h-3" />
                 Search: &ldquo;{searchTerm}&rdquo;
                 <button
@@ -195,7 +195,7 @@ export default function CustomerPortalCatalogPage() {
                 </button>
               </span>
             ) : (
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+              <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
                 {filteredProducts.length} / {products.length} products • Min. order qty applies
               </span>
             )}
@@ -204,7 +204,7 @@ export default function CustomerPortalCatalogPage() {
               <SearchableSelect
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="h-8 px-2 text-[11px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-7 px-2 text-[10.5px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
                 <option value="popular">Sort: Top Selling</option>
                 <option value="rating">Sort: Top Rated</option>
@@ -217,7 +217,7 @@ export default function CustomerPortalCatalogPage() {
               <button
                 type="button"
                 onClick={() => setShowPriceFilter((v) => !v)}
-                className={`h-8 px-2.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                className={`h-7 px-2 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
                   showPriceFilter || minPrice || maxPrice
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -228,31 +228,31 @@ export default function CustomerPortalCatalogPage() {
               </button>
 
               {/* Grid / List View Switcher */}
-              <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800">
+              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
-                  className={`h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                  className={`h-6 px-2 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                     viewMode === 'grid'
                       ? 'bg-[#064635] text-white shadow-2xs dark:bg-emerald-600'
                       : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                   title="Grid Card View"
                 >
-                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <LayoutGrid className="w-3 h-3" />
                   <span className="hidden sm:inline">Grid</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
-                  className={`h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                  className={`h-6 px-2 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                     viewMode === 'list'
                       ? 'bg-[#064635] text-white shadow-2xs dark:bg-emerald-600'
                       : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                   title="Wholesale Order Sheet (List View)"
                 >
-                  <List className="w-3.5 h-3.5" />
+                  <List className="w-3 h-3" />
                   <span className="hidden sm:inline">List</span>
                 </button>
               </div>
@@ -264,9 +264,9 @@ export default function CustomerPortalCatalogPage() {
                     setCartPopupVisible(false);
                     setCartCollapsed(false);
                   }}
-                  className="hidden lg:inline-flex h-8 px-2.5 rounded-xl bg-[#064635] hover:bg-[#0B5D47] text-white text-[11px] font-bold items-center gap-1 cursor-pointer shadow-xs"
+                  className="hidden lg:inline-flex h-7 px-2.5 rounded-lg bg-[#064635] hover:bg-[#0B5D47] text-white text-[10.5px] font-bold items-center gap-1 cursor-pointer shadow-xs"
                 >
-                  <PanelRightOpen className="w-3.5 h-3.5" />
+                  <PanelRightOpen className="w-3 h-3" />
                   <span>Show Cart ({cartTotals.count})</span>
                 </button>
               )}
@@ -363,7 +363,7 @@ export default function CustomerPortalCatalogPage() {
                   setCategoryId('ALL');
                   setSubcategoryId('ALL');
                 }}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
                   categoryId === 'ALL'
                     ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
                     : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
@@ -392,7 +392,7 @@ export default function CustomerPortalCatalogPage() {
                       setCategoryId(active ? 'ALL' : cat.id);
                       setSubcategoryId('ALL');
                     }}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1 ${
                       active
                         ? `${catTheme.activeBg} shadow-xs`
                         : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/70'
@@ -491,10 +491,10 @@ export default function CustomerPortalCatalogPage() {
           </div>
         ) : viewMode === 'grid' ? (
           <div
-            className={`grid gap-2.5 ${
+            className={`grid gap-2 ${
               cartCollapsed
-                ? 'grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
-                : 'grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
             }`}
           >
             {paginatedProducts.map((prod) => {
@@ -510,7 +510,7 @@ export default function CustomerPortalCatalogPage() {
                   layout="position"
                   animate={isFlashing ? { scale: [1, 1.03, 1] } : {}}
                   transition={{ duration: 0.22 }}
-                  className={`bg-white dark:bg-slate-900 rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition-all border border-t-[3px] ${catTheme.topBorder} ${
+                  className={`bg-white dark:bg-slate-900 rounded-xl p-2.5 flex flex-col justify-between gap-2 transition-all border border-t-[3px] ${catTheme.topBorder} ${
                     inCart
                       ? 'border-[#064635] dark:border-emerald-500 ring-1 ring-[#064635]/40 dark:ring-emerald-500/40 shadow-sm'
                       : 'border-slate-200/90 dark:border-slate-800 hover:shadow-md'
@@ -624,19 +624,19 @@ export default function CustomerPortalCatalogPage() {
             })}
           </div>
         ) : (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xs overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
             <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-[11px] border-collapse">
-                <thead className="bg-emerald-50/70 dark:bg-slate-950/80 text-[10px] font-bold uppercase text-emerald-900 dark:text-emerald-300 border-b border-emerald-100 dark:border-slate-800">
+              <table className="w-full text-[10.5px] border-collapse">
+                <thead className="bg-emerald-50/70 dark:bg-slate-950/80 text-[9.5px] font-bold uppercase text-emerald-900 dark:text-emerald-300 border-b border-emerald-100 dark:border-slate-800">
                   <tr>
-                    <th className="py-2.5 px-3 text-left">SKU Code</th>
-                    <th className="py-2.5 px-2 text-left">Category</th>
-                    <th className="py-2.5 px-2 text-left">Product</th>
-                    <th className="py-2.5 px-2 text-center">Min Order</th>
-                    <th className="py-2.5 px-2 text-right">Rate</th>
-                    <th className="py-2.5 px-2 text-center">Wishlist</th>
-                    <th className="py-2.5 px-2 text-center w-28">Quantity</th>
-                    <th className="py-2.5 px-3 text-right w-24">Amount</th>
+                    <th className="py-2 px-2.5 text-left">SKU Code</th>
+                    <th className="py-2 px-2 text-left">Category</th>
+                    <th className="py-2 px-2 text-left">Product</th>
+                    <th className="py-2 px-2 text-center">Min Order</th>
+                    <th className="py-2 px-2 text-right">Rate</th>
+                    <th className="py-2 px-2 text-center">Wishlist</th>
+                    <th className="py-2 px-2 text-center w-24">Quantity</th>
+                    <th className="py-2 px-2.5 text-right w-20">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -658,21 +658,21 @@ export default function CustomerPortalCatalogPage() {
                             : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/30'
                         }`}
                       >
-                        <td className="py-2 px-3 font-mono text-[10.5px] font-extrabold text-[#064635] dark:text-emerald-300 whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 font-mono text-[10px] font-extrabold text-[#064635] dark:text-emerald-300 whitespace-nowrap">
                           {prod.code}
                         </td>
-                        <td className="py-2 px-2 text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-[10px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {prod.categoryName}
                         </td>
-                        <td className="py-2 px-2 min-w-[175px]">
-                          <div className="flex items-center gap-2.5">
-                            <span className={`w-1.5 h-7 rounded-full shrink-0 ${catTheme.bar}`} />
+                        <td className="py-1.5 px-2 min-w-[155px]">
+                          <div className="flex items-center gap-2">
+                            <span className={`w-1 h-5.5 rounded-full shrink-0 ${catTheme.bar}`} />
                             <div className="min-w-0 leading-tight">
-                              <div className="font-extrabold text-[11.5px] text-slate-900 dark:text-white truncate">
+                              <div className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
                                 {prod.name}
                               </div>
                               {prod.subcategoryName && (
-                                <div className={`text-[9.5px] font-semibold truncate ${catTheme.text}`}>
+                                <div className={`text-[9px] font-semibold truncate ${catTheme.text}`}>
                                   {prod.subcategoryName}
                                 </div>
                               )}
@@ -881,18 +881,18 @@ export default function CustomerPortalCatalogPage() {
         )}
       </div>
 
-      {/* Desktop Collapsible Floating Cart */}
+      {/* Desktop Collapsible Floating Cart (compact 300px rail for 100% zoom) */}
       <AnimatePresence initial={false}>
         {!cartCollapsed && (
           <motion.aside
             key="desktop-cart"
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 344, opacity: 1 }}
+            animate={{ width: 300, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: 'easeInOut' }}
-            className="hidden lg:flex flex-col shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm sticky top-0 max-h-[calc(100vh-5.5rem)] overflow-hidden"
+            className="hidden lg:flex flex-col shrink-0 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm sticky top-0 max-h-[calc(100vh-4.25rem)] overflow-hidden"
           >
-            <div className="w-[344px] flex flex-col min-h-0 max-h-[calc(100vh-5.5rem)]">
+            <div className="w-[300px] flex flex-col min-h-0 max-h-[calc(100vh-4.25rem)]">
               <CustomerPortalCartPanel
                 variant="sidebar"
                 onClose={() => {
