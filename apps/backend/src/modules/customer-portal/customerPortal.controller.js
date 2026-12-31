@@ -188,15 +188,26 @@ async function markPortalOrderPaidAtomic({
   req = null
 }) {
   const expectedTotal = round2(order.grandTotal || 0);
-  const alreadyPaid = isPaidPaymentStatus(order.paymentStatus) || Boolean(order.paymentLocked);
   const methodCode = verifyResult.paymentMethod || 'CASHFREE_ONLINE';
   const channelLabel = verifyResult.paymentGroup || 'ONLINE';
   const paidAt = verifyResult.paymentTime ? new Date(verifyResult.paymentTime) : (order.paidAt || new Date());
   const validPaidAt = Number.isNaN(paidAt.getTime()) ? new Date() : paidAt;
   const reference = verifyResult.bankReference || verifyResult.cfPaymentId || order.cashfreeOrderId;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const updatedOrder = alreadyPaid
+  const { updated, alreadyPaid } = await prisma.$transaction(async (tx) => {
+    // Row lock serializes concurrent /verify and webhook requests so PAID events never duplicate
+    let lockedAlreadyPaid = isPaidPaymentStatus(order.paymentStatus) || Boolean(order.paymentLocked);
+    if (typeof tx.$queryRawUnsafe === 'function') {
+      const lockRows = await tx.$queryRawUnsafe(
+        `SELECT "id", "payment_status", "payment_locked" FROM "customer_portal_orders" WHERE "id" = $1 FOR UPDATE`,
+        order.id
+      ).catch(() => []);
+      if (Array.isArray(lockRows) && lockRows[0]) {
+        lockedAlreadyPaid = isPaidPaymentStatus(lockRows[0].payment_status) || Boolean(lockRows[0].payment_locked);
+      }
+    }
+
+    const updatedOrder = lockedAlreadyPaid
       ? await tx.customerPortalOrder.findUnique({ where: { id: order.id }, include: { items: true } })
       : await tx.customerPortalOrder.update({
           where: { id: order.id },
@@ -228,7 +239,7 @@ async function markPortalOrderPaidAtomic({
         });
 
     let savedPayment = null;
-    if (tx.customerPortalPayment && typeof tx.customerPortalPayment.upsert === 'function') {
+    if (!lockedAlreadyPaid && tx.customerPortalPayment && typeof tx.customerPortalPayment.upsert === 'function') {
       if (paymentRecord?.id) {
         savedPayment = await tx.customerPortalPayment.update({
           where: { id: paymentRecord.id },
@@ -276,7 +287,7 @@ async function markPortalOrderPaidAtomic({
 
     // Sync PAID permanently into any linked ERP Sales Order & Invoice
     const erpSyncIds = [order.erpSalesOrderId, order.erpInvoiceId].filter(Boolean);
-    if (erpSyncIds.length > 0) {
+    if (!lockedAlreadyPaid && erpSyncIds.length > 0) {
       await tx.customerOrder.updateMany({
         where: { id: { in: erpSyncIds } },
         data: {
@@ -292,7 +303,7 @@ async function markPortalOrderPaidAtomic({
       portalOrderId: order.id,
       paymentId: savedPayment?.id || paymentRecord?.id || null,
       orderNumber: order.orderNumber,
-      eventType: alreadyPaid ? 'CASHFREE_DUPLICATE_PAID_EVENT' : (source === 'CASHFREE_WEBHOOK' ? 'CASHFREE_WEBHOOK_PAID' : 'CASHFREE_VERIFY_PAID'),
+      eventType: lockedAlreadyPaid ? 'CASHFREE_DUPLICATE_PAID_EVENT' : (source === 'CASHFREE_WEBHOOK' ? 'CASHFREE_WEBHOOK_PAID' : 'CASHFREE_VERIFY_PAID'),
       source,
       previousStatus: order.paymentStatus,
       nextStatus: 'PAID',
@@ -302,7 +313,7 @@ async function markPortalOrderPaidAtomic({
       ipAddress,
       userAgent,
       reference,
-      message: alreadyPaid
+      message: lockedAlreadyPaid
         ? `Duplicate PAID confirmation ignored (already locked PAID) for ${order.orderNumber}.`
         : `Payment of ₹${expectedTotal.toFixed(2)} verified via ${source} (${verifyResult.methodSummary || channelLabel}). Status locked to PAID.`,
       metadata: {
@@ -314,7 +325,7 @@ async function markPortalOrderPaidAtomic({
       }
     });
 
-    return updatedOrder;
+    return { updated: updatedOrder, alreadyPaid: lockedAlreadyPaid };
   });
 
   if (!alreadyPaid) {
@@ -1649,12 +1660,14 @@ async function createPortalOrder(req, res, next) {
       });
     }
 
+    const safeCustomerNote = String(customerNote || '').slice(0, 1000);
+
     const prep = await preparePortalOrderDraft({
       items,
       isInterState,
       requestedDeliveryDate,
       deliveryMode,
-      customerNote,
+      customerNote: safeCustomerNote,
       customerPortal: req.customerPortal
     });
     if (!prep.ok) {
@@ -2594,12 +2607,17 @@ async function initiateOnlineCheckout(req, res, next) {
       });
     }
 
+    const ALLOWED_CHANNELS = new Set(['UPI', 'QR', 'DEBIT_CARD', 'CREDIT_CARD', 'NET_BANKING', 'APP', 'ONLINE']);
+    const rawChannel = String(preferredChannel || 'UPI').trim().toUpperCase();
+    const safePreferredChannel = ALLOWED_CHANNELS.has(rawChannel) ? rawChannel : 'ONLINE';
+    const safeCustomerNote = String(customerNote || '').slice(0, 1000);
+
     const prep = await preparePortalOrderDraft({
       items,
       isInterState,
       requestedDeliveryDate,
       deliveryMode,
-      customerNote,
+      customerNote: safeCustomerNote,
       customerPortal: req.customerPortal
     });
     if (!prep.ok) {
@@ -2665,7 +2683,7 @@ async function initiateOnlineCheckout(req, res, next) {
       session.cfOrderId || null,
       session.paymentSessionId,
       session.env,
-      String(preferredChannel || 'UPI').toUpperCase(),
+      safePreferredChannel,
       financials.subtotal,
       financials.discountAmount,
       financials.gstAmount,
@@ -2681,7 +2699,7 @@ async function initiateOnlineCheckout(req, res, next) {
       authoritativeAddress,
       parsedReqDeliveryDate,
       cleanDeliveryMode,
-      customerNote || '',
+      safeCustomerNote,
       JSON.stringify(financials.items),
       stockCheckMeta ? JSON.stringify(stockCheckMeta) : null,
       ipAddress,
@@ -2859,8 +2877,8 @@ async function verifyOnlineCheckout(req, res, next) {
       });
     }
 
-    // Rare lag where order_status is PAID before /payments returns cf_payment_id — keep PENDING, do NOT place order yet
-    if (result.paid && !result.cfPaymentId) {
+    // Rare lag or transient /payments fetch failure where order_status is PAID before cf_payment_id is verified
+    if (result.pendingPaymentId || (result.paid && !result.cfPaymentId)) {
       await recordPaymentEvent(prisma, {
         portalOrderId: null,
         orderNumber: intent.cashfree_order_id,
@@ -3174,7 +3192,7 @@ async function verifyPortalPayment(req, res, next) {
       });
     }
 
-    if (result.paid) {
+    if (result.paid && result.cfPaymentId) {
       const { order: paidOrder } = await markPortalOrderPaidAtomic({
         order,
         paymentRecord,
@@ -3192,6 +3210,16 @@ async function verifyPortalPayment(req, res, next) {
         cfPaymentId: result.cfPaymentId,
         bankReference: result.bankReference,
         methodSummary: result.methodSummary
+      });
+    }
+
+    if (result.pendingPaymentId || (result.paid && !result.cfPaymentId)) {
+      return res.json({
+        success: false,
+        status: 'PENDING',
+        orderStatus: result.orderStatus,
+        failureReason: 'Payment confirmation is still synchronizing with Cashfree. Please click Re-Check Payment Status shortly.',
+        order: sanitizeOrderForCustomer(order, { source: 'PORTAL' })
       });
     }
 
@@ -3254,7 +3282,10 @@ async function handleCashfreeWebhook(req, res) {
 
   const signature = req.headers['x-webhook-signature'];
   const timestamp = req.headers['x-webhook-timestamp'];
-  const rawBody = req.rawBody || JSON.stringify(req.body || {});
+  if (typeof req.rawBody !== 'string' || !req.rawBody) {
+    return res.status(401).json({ error: 'Invalid webhook signature', reason: 'MISSING_RAW_BODY' });
+  }
+  const rawBody = req.rawBody;
   const { ipAddress, userAgent } = getClientMeta(req);
 
   const sigCheck = cashfreeService.verifyWebhookSignature({ rawBody, signature, timestamp });
@@ -3478,7 +3509,7 @@ async function handleCashfreeWebhook(req, res) {
       const mismatch = !cashfreeService.amountsMatchExact(paidAmount, expectedTotal);
       verifyResult = {
         env: cashfreeService.getCashfreeEnv(),
-        paid: !mismatch,
+        paid: !mismatch && Boolean(cfPayData.cf_payment_id),
         amountMismatch: mismatch,
         orderStatus: 'PAID',
         cfOrderId: cfOrderData.cf_order_id ? String(cfOrderData.cf_order_id) : null,
@@ -3526,7 +3557,7 @@ async function handleCashfreeWebhook(req, res) {
       return res.status(200).json({ received: true, amountMismatch: true });
     }
 
-    if (verifyResult.paid) {
+    if (verifyResult.paid && verifyResult.cfPaymentId) {
       await markPortalOrderPaidAtomic({
         order,
         paymentRecord,
@@ -4393,9 +4424,19 @@ async function updateManualPaymentAdmin(req, res, next) {
 
     const { ipAddress, userAgent } = getClientMeta(req);
     const total = Number(portalOrder.grandTotal || 0);
-    const normalizedStatus = String(paymentStatus).toUpperCase();
+    const ALLOWED_MANUAL_STATUSES = new Set(['PAID', 'PARTIAL', 'UNPAID', 'PENDING', 'FAILED']);
+    const normalizedStatus = String(paymentStatus || '').trim().toUpperCase();
+    if (!ALLOWED_MANUAL_STATUSES.has(normalizedStatus)) {
+      return res.status(400).json({ error: 'Invalid payment status. Allowed: PAID, PARTIAL, UNPAID, PENDING, FAILED.' });
+    }
     const isPaid = isPaidPaymentStatus(normalizedStatus);
-    const nextPaidAmount = paidAmount !== undefined && paidAmount !== ''
+    if (paidAmount !== undefined && paidAmount !== '' && paidAmount !== null) {
+      const parsedPaid = Number(paidAmount);
+      if (!Number.isFinite(parsedPaid) || parsedPaid < 0) {
+        return res.status(400).json({ error: 'Paid amount must be a valid non-negative number.' });
+      }
+    }
+    const nextPaidAmount = paidAmount !== undefined && paidAmount !== '' && paidAmount !== null
       ? Number(paidAmount)
       : (isPaid ? total : (normalizedStatus === 'UNPAID' || normalizedStatus === 'FAILED' ? 0 : Number(portalOrder.paidAmount || 0)));
 

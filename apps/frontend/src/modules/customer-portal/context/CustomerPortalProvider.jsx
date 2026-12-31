@@ -808,6 +808,8 @@ export default function CustomerPortalProvider({ children }) {
       });
 
       const cashfree = await loadCashfreeSdk(session.env || 'sandbox');
+      // Release lock while Cashfree's hosted modal is open so user is never trapped if popup stalls
+      setCfProcessing(false);
       const checkoutResult = await cashfree.checkout({
         paymentSessionId: session.paymentSessionId,
         redirectTarget: '_modal'

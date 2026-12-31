@@ -116,6 +116,18 @@ app.use(['/uploads', '/api/uploads'], (req, res, next) => {
 
     const relPath = reqPath.replace(/^\/+/, '');
     const cleanRelPath = relPath.replace(/^uploads\/?/, '');
+    const normalizedRelLower = cleanRelPath.replace(/\\/g, '/').toLowerCase();
+
+    // Sensitive Payment Invoice PDFs must ONLY be served via authenticated API routes
+    if (normalizedRelLower === 'payment-invoices' || normalizedRelLower.startsWith('payment-invoices/') || normalizedRelLower.includes('/payment-invoices/')) {
+      try {
+        const logger = require('./utilities/logger');
+        const ip = String(req.ip || req.headers?.['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+        logger.warn(`PROTECTED_UPLOAD_BLOCKED ${req.method} ${req.originalUrl || req.url} 403`, { ip, path: req.originalUrl || req.url, statusCode: 403 }, 'security');
+      } catch (_) {}
+      return res.status(403).json({ error: 'Payment Invoice PDFs require authentication.' });
+    }
+
     const directPath = path.resolve(uploadsDir, relPath);
     const cleanDirectPath = path.resolve(uploadsDir, cleanRelPath);
 

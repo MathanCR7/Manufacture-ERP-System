@@ -3579,14 +3579,32 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
       where: { id },
       select: { internalNote: true, quotationNote: true, type: true, orderMode: true, isSample: true, paymentStatus: true, amountPaid: true }
     });
+    if (!existingOrder) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
     const isSample = isSampleOrderDoc(existingOrder);
 
+    if (!isSample && amountPaid !== undefined && amountPaid !== '' && amountPaid !== null) {
+      const parsedAmountPaid = Number(amountPaid);
+      if (!Number.isFinite(parsedAmountPaid) || parsedAmountPaid < 0) {
+        return res.status(400).json({ error: 'Paid amount must be a valid non-negative number.' });
+      }
+    }
+
     if (!isSample) {
+      let linkedPortalLocked = false;
+      if (prisma.customerPortalOrder?.findFirst) {
+        const linkedPortal = await prisma.customerPortalOrder.findFirst({
+          where: { OR: [{ erpInvoiceId: id }, { erpSalesOrderId: id }] },
+          select: { paymentLocked: true, paymentStatus: true }
+        }).catch(() => null);
+        linkedPortalLocked = Boolean(linkedPortal && (linkedPortal.paymentLocked || isPaidPaymentStatus(linkedPortal.paymentStatus)));
+      }
       const lockCheck = assertPaymentStatusNotDowngraded({
-        currentStatus: existingOrder?.paymentStatus,
-        currentLocked: isPaidPaymentStatus(existingOrder?.paymentStatus),
+        currentStatus: existingOrder.paymentStatus,
+        currentLocked: isPaidPaymentStatus(existingOrder.paymentStatus) || linkedPortalLocked,
         nextStatus: paymentStatus,
-        currentPaidAmount: existingOrder?.amountPaid,
+        currentPaidAmount: existingOrder.amountPaid,
         nextPaidAmount: amountPaid
       });
       if (!lockCheck.allowed) {

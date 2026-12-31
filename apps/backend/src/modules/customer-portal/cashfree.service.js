@@ -247,6 +247,7 @@ async function verifyCashfreeOrder(cashfreeOrderId, expectedAmount = null) {
   }
 
   try {
+    let paymentsFetchFailed = false;
     const [orderRes, paymentsRes] = await Promise.all([
       axios.get(`${getBaseUrl()}/orders/${encodeURIComponent(cashfreeOrderId)}`, {
         headers: getAuthHeaders(),
@@ -255,17 +256,23 @@ async function verifyCashfreeOrder(cashfreeOrderId, expectedAmount = null) {
       axios.get(`${getBaseUrl()}/orders/${encodeURIComponent(cashfreeOrderId)}/payments`, {
         headers: getAuthHeaders(),
         timeout: 15000
-      }).catch(() => ({ data: [] }))
+      }).catch(() => {
+        paymentsFetchFailed = true;
+        return { data: [] };
+      })
     ]);
 
     const orderData = orderRes.data || {};
     const paymentsList = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
-    const successPayment = paymentsList.find((p) => String(p?.payment_status || '').toUpperCase() === 'SUCCESS');
+    const successPayment = paymentsList.find(
+      (p) => String(p?.payment_status || '').toUpperCase() === 'SUCCESS' && Boolean(p?.cf_payment_id)
+    );
     const latestPayment = successPayment || paymentsList[0] || null;
 
     const orderStatus = String(orderData.order_status || 'ACTIVE').toUpperCase();
     const reportedAmount = successPayment?.payment_amount ?? orderData.order_amount ?? 0;
-    const statusIsPaid = orderStatus === 'PAID' && Boolean(successPayment || Number(orderData.order_amount) > 0);
+    const hasVerifiedPaymentId = Boolean(successPayment?.cf_payment_id);
+    const statusIsPaid = orderStatus === 'PAID' && hasVerifiedPaymentId && !paymentsFetchFailed;
     const amountMismatch = expectedAmount !== null && statusIsPaid && !amountsMatchExact(reportedAmount, expectedAmount);
 
     const methodInfo = summarizePaymentMethod(latestPayment || {});
@@ -277,6 +284,7 @@ async function verifyCashfreeOrder(cashfreeOrderId, expectedAmount = null) {
       configured: true,
       env: getCashfreeEnv(),
       paid: statusIsPaid && !amountMismatch,
+      pendingPaymentId: orderStatus === 'PAID' && (!hasVerifiedPaymentId || paymentsFetchFailed),
       amountMismatch,
       expectedAmount: expectedAmount !== null ? Number(Number(expectedAmount).toFixed(2)) : null,
       orderStatus,
