@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Save, X, AlertCircle, Loader2, PlusSquare } from 'lucide-react';
+import { Save, X, AlertCircle, Loader2, PlusSquare, Star } from 'lucide-react';
 import { MAX_LAYOUT_NAME_LENGTH, MAX_SAVED_LAYOUTS } from './sidebarLayoutUtils';
 
 /**
@@ -10,6 +10,8 @@ import { MAX_LAYOUT_NAME_LENGTH, MAX_SAVED_LAYOUTS } from './sidebarLayoutUtils'
 const SidebarSaveLayoutModalInner = ({
   onClose,
   initialName = '',
+  initialIsDefault = false,
+  currentDefaultName = null,
   suggestedName = 'Layout 1',
   editingExisting = false,
   savedCount = 0,
@@ -20,6 +22,7 @@ const SidebarSaveLayoutModalInner = ({
   onSaveAsNew,
 }) => {
   const [name, setName] = useState(initialName || '');
+  const [setAsDefault, setSetAsDefault] = useState(Boolean(initialIsDefault));
   const [localError, setLocalError] = useState('');
   const inputRef = useRef(null);
 
@@ -63,7 +66,7 @@ const SidebarSaveLayoutModalInner = ({
       setLocalError(`Maximum of ${maxLayouts} saved layouts reached. Delete one first.`);
       return;
     }
-    onSave?.(trimmed);
+    onSave?.(trimmed, setAsDefault);
   };
 
   const handleSaveAsNewClick = () => {
@@ -72,7 +75,7 @@ const SidebarSaveLayoutModalInner = ({
       setLocalError(`Maximum of ${maxLayouts} saved layouts reached. Delete one first.`);
       return;
     }
-    onSaveAsNew?.(trimmed);
+    onSaveAsNew?.(trimmed, setAsDefault);
   };
 
   return (
@@ -159,6 +162,44 @@ const SidebarSaveLayoutModalInner = ({
             </p>
           </div>
 
+          {/* Default Layout Toggle (Only ONE layout can be default at a time) */}
+          <label
+            className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
+              setAsDefault
+                ? 'border-amber-300 bg-amber-50/80 dark:border-amber-700/70 dark:bg-amber-950/30'
+                : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:bg-slate-800'
+            } ${saving ? 'pointer-events-none opacity-60' : ''}`}
+          >
+            <input
+              type="checkbox"
+              checked={setAsDefault}
+              disabled={saving}
+              onChange={(e) => setSetAsDefault(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-amber-500 focus:ring-amber-400 dark:border-slate-600"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <Star
+                  className={`h-3.5 w-3.5 flex-shrink-0 transition-colors ${
+                    setAsDefault
+                      ? 'fill-amber-400 text-amber-500'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
+                Set as default layout
+              </span>
+              <span className="mt-0.5 block text-[10.5px] leading-snug text-slate-500 dark:text-slate-400">
+                {setAsDefault
+                  ? currentDefaultName && currentDefaultName !== initialName
+                    ? `Only one default allowed. Replaces "${currentDefaultName}".`
+                    : 'Only one layout can be default at a time.'
+                  : initialIsDefault
+                  ? 'Unchecking resets built-in "Default" as the default layout.'
+                  : 'Starred layout appears as your default. You can also click the star icon anytime.'}
+              </span>
+            </span>
+          </label>
+
           {shownError && (
             <div
               role="alert"
@@ -220,7 +261,7 @@ const SidebarSaveLayoutModal = (props) => (
   <AnimatePresence>
     {props.open && (
       <SidebarSaveLayoutModalInner
-        key={`${props.editingExisting ? 'edit' : 'new'}:${props.initialName || ''}`}
+        key={`${props.editingExisting ? 'edit' : 'new'}:${props.initialName || ''}:${props.initialIsDefault ? '1' : '0'}`}
         {...props}
       />
     )}

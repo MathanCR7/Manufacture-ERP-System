@@ -18,6 +18,7 @@ function formatLayoutRow(row) {
     name: row.name,
     layout: row.layout,
     isActive: Boolean(row.isActive),
+    isDefault: Boolean(row.isDefault),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   };
@@ -63,10 +64,12 @@ async function listLayouts(req, res, next) {
 
     const formatted = rows.map(formatLayoutRow);
     const active = formatted.find((l) => l.isActive) || null;
+    const defaultRow = formatted.find((l) => l.isDefault) || null;
 
     return res.json({
       layouts: formatted,
       activeLayoutId: active ? active.id : null,
+      defaultLayoutId: defaultRow ? defaultRow.id : null,
       count: formatted.length,
       maxLayouts: MAX_SAVED_LAYOUTS,
       maxNameLength: MAX_LAYOUT_NAME_LENGTH
@@ -82,7 +85,9 @@ async function createLayout(req, res, next) {
     const userId = getAuthenticatedUserId(req);
     if (!userId) return res.status(401).json({ error: 'Authentication required.' });
 
-    const { name: rawName, layout: rawLayout, setActive = true } = req.body || {};
+    const { name: rawName, layout: rawLayout, setActive = true, setDefault = false } = req.body || {};
+    const shouldSetActive = setActive !== false;
+    const shouldSetDefault = setDefault === true;
 
     const layoutCheck = validateLayoutPayload(rawLayout);
     if (!layoutCheck.ok) {
@@ -130,10 +135,17 @@ async function createLayout(req, res, next) {
         };
       }
 
-      if (setActive) {
+      if (shouldSetActive) {
         await tx.userLayout.updateMany({
           where: { userId, isActive: true },
           data: { isActive: false }
+        });
+      }
+
+      if (shouldSetDefault) {
+        await tx.userLayout.updateMany({
+          where: { userId, isDefault: true },
+          data: { isDefault: false }
         });
       }
 
@@ -142,7 +154,8 @@ async function createLayout(req, res, next) {
           userId,
           name: nameCheck.value,
           layout: layoutCheck.value,
-          isActive: Boolean(setActive)
+          isActive: shouldSetActive,
+          isDefault: shouldSetDefault
         }
       });
 
@@ -175,7 +188,7 @@ async function updateLayout(req, res, next) {
     if (!userId) return res.status(401).json({ error: 'Authentication required.' });
 
     const { id } = req.params;
-    const { name: rawName, layout: rawLayout, setActive } = req.body || {};
+    const { name: rawName, layout: rawLayout, setActive, setDefault } = req.body || {};
 
     let validatedLayout;
     if (rawLayout !== undefined) {
@@ -189,7 +202,7 @@ async function updateLayout(req, res, next) {
     const result = await withUserLayoutLock(userId, async (tx) => {
       const allMine = await tx.userLayout.findMany({
         where: { userId },
-        select: { id: true, name: true, isActive: true }
+        select: { id: true, name: true, isActive: true, isDefault: true }
       });
       const target = allMine.find((r) => r.id === id);
       if (!target) {
@@ -238,6 +251,16 @@ async function updateLayout(req, res, next) {
         updateData.isActive = false;
       }
 
+      if (setDefault === true) {
+        await tx.userLayout.updateMany({
+          where: { userId, isDefault: true, id: { not: id } },
+          data: { isDefault: false }
+        });
+        updateData.isDefault = true;
+      } else if (setDefault === false) {
+        updateData.isDefault = false;
+      }
+
       const updated = await tx.userLayout.update({
         where: { id },
         data: updateData
@@ -272,7 +295,7 @@ async function deleteLayout(req, res, next) {
     const result = await withUserLayoutLock(userId, async (tx) => {
       const target = await tx.userLayout.findFirst({
         where: { id, userId },
-        select: { id: true, name: true, isActive: true }
+        select: { id: true, name: true, isActive: true, isDefault: true }
       });
       if (!target) {
         return {
@@ -290,7 +313,9 @@ async function deleteLayout(req, res, next) {
           deletedId: id,
           deletedName: target.name,
           wasActive: Boolean(target.isActive),
+          wasDefault: Boolean(target.isDefault),
           activeLayoutId: target.isActive ? null : undefined,
+          defaultLayoutId: target.isDefault ? null : undefined,
           count: remaining,
           maxLayouts: MAX_SAVED_LAYOUTS
         }
@@ -366,10 +391,74 @@ async function setActiveLayout(req, res, next) {
   }
 }
 
+async function setDefaultLayout(req, res, next) {
+  try {
+    await ensureUserLayoutsSchema();
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+
+    const { layoutId = null } = req.body || {};
+
+    const result = await withUserLayoutLock(userId, async (tx) => {
+      if (layoutId === null || layoutId === '') {
+        await tx.userLayout.updateMany({
+          where: { userId, isDefault: true },
+          data: { isDefault: false }
+        });
+        return {
+          status: 200,
+          body: { defaultLayoutId: null }
+        };
+      }
+
+      if (typeof layoutId !== 'string') {
+        return {
+          status: 400,
+          body: { error: 'layoutId must be a string or null.', code: 'INVALID_LAYOUT_ID' }
+        };
+      }
+
+      const target = await tx.userLayout.findFirst({
+        where: { id: layoutId, userId },
+        select: { id: true, name: true }
+      });
+      if (!target) {
+        return {
+          status: 404,
+          body: { error: 'Layout not found.', code: 'NOT_FOUND' }
+        };
+      }
+
+      await tx.userLayout.updateMany({
+        where: { userId, isDefault: true, id: { not: layoutId } },
+        data: { isDefault: false }
+      });
+
+      const updated = await tx.userLayout.update({
+        where: { id: layoutId },
+        data: { isDefault: true }
+      });
+
+      return {
+        status: 200,
+        body: {
+          defaultLayoutId: updated.id,
+          layout: formatLayoutRow(updated)
+        }
+      };
+    });
+
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   listLayouts,
   createLayout,
   updateLayout,
   deleteLayout,
-  setActiveLayout
+  setActiveLayout,
+  setDefaultLayout
 };

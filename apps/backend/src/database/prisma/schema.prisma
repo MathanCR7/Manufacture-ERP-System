@@ -5033,6 +5033,7 @@ model UserLayout {
   name      String   @db.VarChar(10)
   layout    Json
   isActive  Boolean  @default(false) @map("is_active")
+  isDefault Boolean  @default(false) @map("is_default")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

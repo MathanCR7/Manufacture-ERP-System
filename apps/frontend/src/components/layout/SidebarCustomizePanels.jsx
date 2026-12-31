@@ -11,6 +11,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Info,
+  Star,
 } from 'lucide-react';
 import { MAX_SAVED_LAYOUTS } from './sidebarLayoutUtils';
 
@@ -87,8 +88,10 @@ export function SidebarLayoutToolbar({
 export function SidebarSavedLayoutsList({
   layouts = [],
   activeLayoutId = null,
+  defaultLayoutId = null,
   isEditMode = false,
   onSelectLayout,
+  onSetDefaultLayout,
   onEditLayout,
   onDeleteLayout,
   onToggleEdit,
@@ -147,68 +150,123 @@ export function SidebarSavedLayoutsList({
         />
       </div>
 
-      <div className="flex flex-wrap gap-1">
-        {/* Default Layout (cannot be renamed or deleted, does not count toward 3) */}
-        <button
-          type="button"
-          disabled={isEditMode}
-          onClick={() => onSelectLayout?.(null)}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
-            activeLayoutId === null
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs dark:border-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-          title="Default menu layout"
-        >
-          {activeLayoutId === null && <Check className="h-2.5 w-2.5" />}
-          <span>Default</span>
-        </button>
+      <div className="flex flex-nowrap items-stretch gap-1.5 overflow-visible pt-1">
+        {/* Built-in Default Layout (cannot be renamed or deleted, does not count toward 3) */}
+        <div className="relative flex min-w-0 max-w-[74px] flex-1">
+          <button
+            type="button"
+            disabled={isEditMode}
+            onClick={() => onSelectLayout?.(null)}
+            className={`flex min-h-[36px] w-full min-w-0 flex-col items-center justify-center rounded-md border px-1 pb-1 pt-1.5 text-[9.5px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+              activeLayoutId === null
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs dark:border-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+            title="Apply built-in Default layout"
+          >
+            <span className="flex max-w-full items-center gap-0.5 leading-tight">
+              {activeLayoutId === null && <Check className="h-2.5 w-2.5 flex-shrink-0" />}
+              <span className="truncate">Default</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isEditMode}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (defaultLayoutId !== null) onSetDefaultLayout?.(null);
+            }}
+            aria-label={defaultLayoutId === null ? 'Default is your default layout' : 'Set Default as default layout'}
+            title={defaultLayoutId === null ? 'Default layout' : 'Set Default as default'}
+            className={`absolute -right-1 -top-1 z-10 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+              defaultLayoutId === null
+                ? 'border-amber-300 bg-amber-50 text-amber-500 shadow-2xs dark:border-amber-600 dark:bg-amber-950/90 dark:text-amber-400'
+                : 'border-slate-200 bg-white text-slate-300 hover:border-amber-300 hover:text-amber-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-500 dark:hover:border-amber-500 dark:hover:text-amber-400'
+            }`}
+          >
+            <Star
+              className={`h-2 w-2 ${defaultLayoutId === null ? 'fill-amber-400 text-amber-500' : ''}`}
+            />
+          </button>
+        </div>
 
         {layouts.map((lay) => {
           const isSelected = activeLayoutId === lay.id;
+          const isDefault = defaultLayoutId === lay.id;
           const confirming = confirmDeleteId === lay.id;
           return (
-            <div
-              key={lay.id}
-              className={`inline-flex items-center gap-0.5 rounded-lg border pl-2 pr-1 py-0.5 text-[10.5px] transition-all ${
-                isSelected
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs dark:border-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
-                  : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
-              } ${isEditMode ? 'opacity-65' : ''}`}
-            >
-              <button
-                type="button"
-                disabled={isEditMode}
-                onClick={() => onSelectLayout?.(lay.id)}
-                className="inline-flex items-center gap-1 font-semibold disabled:cursor-not-allowed"
-                title={`Apply "${lay.name}"`}
+            <div key={lay.id} className="relative flex min-w-0 max-w-[82px] flex-1">
+              <div
+                className={`flex min-h-[36px] w-full min-w-0 flex-col items-center justify-center rounded-md border px-1 pb-0.5 pt-1.5 text-[9.5px] transition-all ${
+                  isSelected
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs dark:border-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
+                } ${isEditMode ? 'opacity-65' : ''}`}
               >
-                {isSelected && <Check className="h-2.5 w-2.5 flex-shrink-0" />}
-                <span className="max-w-[74px] truncate">{lay.name}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={isEditMode}
+                  onClick={() => onSelectLayout?.(lay.id)}
+                  className="flex w-full min-w-0 items-center justify-center gap-0.5 font-semibold leading-tight disabled:cursor-not-allowed"
+                  title={`Apply "${lay.name}"${isDefault ? ' (Default)' : ''}`}
+                >
+                  {isSelected && <Check className="h-2.5 w-2.5 flex-shrink-0" />}
+                  <span className="truncate">{lay.name}</span>
+                </button>
+                <div className="mt-0.5 flex items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isEditMode}
+                    onClick={() => onEditLayout?.(lay.id)}
+                    title={`Edit "${lay.name}"`}
+                    aria-label={`Edit ${lay.name}`}
+                    className="rounded p-px text-slate-400 transition-colors hover:bg-indigo-100 hover:text-indigo-600 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:hover:bg-indigo-900/50 dark:hover:text-indigo-300"
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isEditMode}
+                    onClick={() => handleDeleteClick(lay.id)}
+                    title={confirming ? `Click again to confirm deleting "${lay.name}"` : `Delete "${lay.name}"`}
+                    aria-label={confirming ? `Confirm delete ${lay.name}` : `Delete ${lay.name}`}
+                    className={`rounded p-px transition-colors disabled:cursor-not-allowed ${
+                      confirming
+                        ? 'bg-rose-600 text-white hover:bg-rose-700'
+                        : 'text-slate-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/70 dark:hover:text-rose-400'
+                    }`}
+                  >
+                    <Trash2 className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={isEditMode}
-                onClick={() => onEditLayout?.(lay.id)}
-                title={`Edit "${lay.name}"`}
-                aria-label={`Edit ${lay.name}`}
-                className="rounded p-0.5 text-slate-400 transition-colors hover:bg-indigo-100 hover:text-indigo-600 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:hover:bg-indigo-900/50 dark:hover:text-indigo-300"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-              </button>
-              <button
-                type="button"
-                disabled={isEditMode}
-                onClick={() => handleDeleteClick(lay.id)}
-                title={confirming ? `Click again to confirm deleting "${lay.name}"` : `Delete "${lay.name}"`}
-                aria-label={confirming ? `Confirm delete ${lay.name}` : `Delete ${lay.name}`}
-                className={`rounded p-0.5 transition-colors disabled:cursor-not-allowed ${
-                  confirming
-                    ? 'bg-rose-600 text-white hover:bg-rose-700'
-                    : 'text-slate-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/70 dark:hover:text-rose-400'
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSetDefaultLayout?.(isDefault ? null : lay.id);
+                }}
+                aria-label={
+                  isDefault
+                    ? `${lay.name} is your default layout. Click to reset default.`
+                    : `Set ${lay.name} as default layout`
+                }
+                title={
+                  isDefault
+                    ? `"${lay.name}" is default (click to reset)`
+                    : `Set "${lay.name}" as default`
+                }
+                className={`absolute -right-1 -top-1 z-10 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isDefault
+                    ? 'border-amber-300 bg-amber-50 text-amber-500 shadow-2xs dark:border-amber-600 dark:bg-amber-950/90 dark:text-amber-400'
+                    : 'border-slate-200 bg-white text-slate-300 hover:border-amber-300 hover:text-amber-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-500 dark:hover:border-amber-500 dark:hover:text-amber-400'
                 }`}
               >
-                <Trash2 className="h-2.5 w-2.5" />
+                <Star
+                  className={`h-2 w-2 ${isDefault ? 'fill-amber-400 text-amber-500' : ''}`}
+                />
               </button>
             </div>
           );

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS "user_layouts" (
   "name" VARCHAR(10) NOT NULL,
   "layout" JSONB NOT NULL,
   "is_active" BOOLEAN NOT NULL DEFAULT false,
+  "is_default" BOOLEAN NOT NULL DEFAULT false,
   "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "user_layouts_pkey" PRIMARY KEY ("id"),
@@ -20,7 +21,8 @@ CREATE TABLE IF NOT EXISTS "user_layouts" (
 const INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS "user_layouts_user_id_idx" ON "user_layouts"("user_id");`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "user_layouts_user_lower_name_idx" ON "user_layouts"("user_id", LOWER("name"));`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "user_layouts_one_active_per_user_idx" ON "user_layouts"("user_id") WHERE "is_active" = true;`
+  `CREATE UNIQUE INDEX IF NOT EXISTS "user_layouts_one_active_per_user_idx" ON "user_layouts"("user_id") WHERE "is_active" = true;`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "user_layouts_one_default_per_user_idx" ON "user_layouts"("user_id") WHERE "is_default" = true;`
 ];
 
 /**
@@ -44,6 +46,16 @@ async function ensureUserLayoutsSchema(prisma = defaultPrisma, force = false) {
     const colSet = new Set(Array.isArray(existing) ? existing.map((r) => r.column_name) : []);
     if (colSet.size === 0) {
       await prisma.$executeRawUnsafe(CREATE_USER_LAYOUTS_TABLE_SQL);
+      applied += 1;
+    } else if (!colSet.has('is_default')) {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "user_layouts" ADD COLUMN IF NOT EXISTS "is_default" BOOLEAN NOT NULL DEFAULT false;`
+      ).catch((err) => {
+        const msg = String(err?.message || '');
+        if (!msg.includes('42501') && !msg.toLowerCase().includes('must be owner')) {
+          throw err;
+        }
+      });
       applied += 1;
     }
 

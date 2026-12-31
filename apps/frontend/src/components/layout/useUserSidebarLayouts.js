@@ -9,6 +9,7 @@ import { MAX_SAVED_LAYOUTS } from './sidebarLayoutUtils';
 export function useUserSidebarLayouts(enabled = true) {
   const [layouts, setLayouts] = useState([]);
   const [activeLayoutId, setActiveLayoutId] = useState(null);
+  const [defaultLayoutId, setDefaultLayoutId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null); // { tone: 'success'|'error'|'info', text }
   const timerRef = useRef(null);
@@ -40,6 +41,7 @@ export function useUserSidebarLayouts(enabled = true) {
       const { data } = await api.get('/layouts');
       setLayouts(Array.isArray(data?.layouts) ? data.layouts : []);
       setActiveLayoutId(data?.activeLayoutId || null);
+      setDefaultLayoutId(data?.defaultLayoutId || null);
     } catch {
       // Fail gracefully to Default layout without blocking ERP navigation
     } finally {
@@ -56,6 +58,7 @@ export function useUserSidebarLayouts(enabled = true) {
         if (cancelled) return;
         setLayouts(Array.isArray(data?.layouts) ? data.layouts : []);
         setActiveLayoutId(data?.activeLayoutId || null);
+        setDefaultLayoutId(data?.defaultLayoutId || null);
       })
       .catch(() => {
         // Fail gracefully to Default layout without blocking ERP navigation
@@ -88,21 +91,54 @@ export function useUserSidebarLayouts(enabled = true) {
     [layouts, showStatus]
   );
 
+  const setDefaultLayout = useCallback(
+    async (layoutId) => {
+      const nextId = layoutId || null;
+      const targetName = nextId
+        ? layouts.find((l) => l.id === nextId)?.name || 'layout'
+        : 'Default';
+      try {
+        await api.put('/layouts/default', { layoutId: nextId });
+        setDefaultLayoutId(nextId);
+        setLayouts((prev) =>
+          prev.map((l) => ({ ...l, isDefault: nextId ? l.id === nextId : false }))
+        );
+        showStatus(`"${targetName}" set as default`, 'success', 2800);
+        return { ok: true };
+      } catch (err) {
+        const msg = err.response?.data?.error || 'Failed to update default layout.';
+        showStatus(msg, 'error', 0);
+        return { ok: false, error: msg };
+      }
+    },
+    [layouts, showStatus]
+  );
+
   const createNewLayout = useCallback(
-    async (name, layoutPayload) => {
+    async (name, layoutPayload, { setDefault = false } = {}) => {
       try {
         const { data } = await api.post('/layouts', {
           name,
           layout: layoutPayload,
           setActive: true,
+          setDefault: Boolean(setDefault),
         });
         const created = data.layout;
         setLayouts((prev) => [
-          ...prev.map((l) => ({ ...l, isActive: false })),
+          ...prev.map((l) => ({
+            ...l,
+            isActive: false,
+            isDefault: created.isDefault ? false : l.isDefault,
+          })),
           created,
         ]);
         setActiveLayoutId(created.id);
-        showStatus(`Saved "${created.name}"`, 'success', 3200);
+        if (created.isDefault) setDefaultLayoutId(created.id);
+        showStatus(
+          created.isDefault ? `Saved "${created.name}" as default` : `Saved "${created.name}"`,
+          'success',
+          3200
+        );
         return { ok: true, layout: created };
       } catch (err) {
         const code = err.response?.data?.code;
@@ -120,21 +156,39 @@ export function useUserSidebarLayouts(enabled = true) {
   );
 
   const updateExistingLayout = useCallback(
-    async (id, name, layoutPayload) => {
+    async (id, name, layoutPayload, { setDefault } = {}) => {
       try {
-        const { data } = await api.put(`/layouts/${id}`, {
+        const body = {
           name,
           layout: layoutPayload,
           setActive: true,
-        });
+        };
+        if (typeof setDefault === 'boolean') {
+          body.setDefault = setDefault;
+        }
+        const { data } = await api.put(`/layouts/${id}`, body);
         const updated = data.layout;
         setLayouts((prev) =>
-          prev.map((l) =>
-            l.id === id ? updated : { ...l, isActive: false }
-          )
+          prev.map((l) => {
+            if (l.id === id) return updated;
+            return {
+              ...l,
+              isActive: false,
+              isDefault: updated.isDefault ? false : l.isDefault,
+            };
+          })
         );
         setActiveLayoutId(updated.id);
-        showStatus(`Saved "${updated.name}"`, 'success', 3200);
+        if (updated.isDefault) {
+          setDefaultLayoutId(updated.id);
+        } else if (defaultLayoutId === id) {
+          setDefaultLayoutId(null);
+        }
+        showStatus(
+          updated.isDefault ? `Saved "${updated.name}" as default` : `Saved "${updated.name}"`,
+          'success',
+          3200
+        );
         return { ok: true, layout: updated };
       } catch (err) {
         const code = err.response?.data?.code;
@@ -146,7 +200,7 @@ export function useUserSidebarLayouts(enabled = true) {
         return { ok: false, code, error: msg };
       }
     },
-    [showStatus]
+    [defaultLayoutId, showStatus]
   );
 
   const deleteSavedLayout = useCallback(
@@ -157,26 +211,35 @@ export function useUserSidebarLayouts(enabled = true) {
         if (data?.wasActive || activeLayoutId === id) {
           setActiveLayoutId(null);
         }
+        if (data?.wasDefault || defaultLayoutId === id) {
+          setDefaultLayoutId(null);
+        }
         showStatus(`Deleted "${data?.deletedName || 'layout'}"`, 'success', 3000);
-        return { ok: true, wasActive: Boolean(data?.wasActive) };
+        return {
+          ok: true,
+          wasActive: Boolean(data?.wasActive),
+          wasDefault: Boolean(data?.wasDefault),
+        };
       } catch (err) {
         const msg = err.response?.data?.error || 'Failed to delete layout.';
         showStatus(msg, 'error', 0);
         return { ok: false, error: msg };
       }
     },
-    [activeLayoutId, showStatus]
+    [activeLayoutId, defaultLayoutId, showStatus]
   );
 
   return {
     layouts,
     activeLayoutId,
+    defaultLayoutId,
     loading,
     statusMessage,
     showStatus,
     clearStatus: () => setStatusMessage(null),
     fetchLayouts,
     switchActiveLayout,
+    setDefaultLayout,
     createNewLayout,
     updateExistingLayout,
     deleteSavedLayout,

@@ -334,10 +334,12 @@ const SidebarNav = ({
   const {
     layouts: savedLayouts,
     activeLayoutId,
+    defaultLayoutId,
     statusMessage,
     showStatus,
     clearStatus,
     switchActiveLayout,
+    setDefaultLayout,
     createNewLayout,
     updateExistingLayout,
     deleteSavedLayout,
@@ -925,14 +927,19 @@ const SidebarNav = ({
     setSaveModalOpen(true);
   }, []);
 
-  const handleSavePrimary = useCallback(async (rawName) => {
+  const handleSavePrimary = useCallback(async (rawName, setDefault = false) => {
     setSavingLayout(true);
     setSaveModalError('');
     const payload = sanitizeLayoutForSave(draftLayout, baseSections, groupMap);
     try {
       const result = editingLayoutId
-        ? await updateExistingLayout(editingLayoutId, rawName || savedLayouts.find((l) => l.id === editingLayoutId)?.name || '', payload)
-        : await createNewLayout(rawName, payload);
+        ? await updateExistingLayout(
+            editingLayoutId,
+            rawName || savedLayouts.find((l) => l.id === editingLayoutId)?.name || '',
+            payload,
+            { setDefault: Boolean(setDefault) }
+          )
+        : await createNewLayout(rawName, payload, { setDefault: Boolean(setDefault) });
 
       if (!result.ok) {
         setSaveModalError(result.error || 'Save failed.');
@@ -948,12 +955,12 @@ const SidebarNav = ({
     }
   }, [draftLayout, baseSections, groupMap, editingLayoutId, savedLayouts, updateExistingLayout, createNewLayout]);
 
-  const handleSaveAsNew = useCallback(async (rawName) => {
+  const handleSaveAsNew = useCallback(async (rawName, setDefault = false) => {
     setSavingLayout(true);
     setSaveModalError('');
     const payload = sanitizeLayoutForSave(draftLayout, baseSections, groupMap);
     try {
-      const result = await createNewLayout(rawName, payload);
+      const result = await createNewLayout(rawName, payload, { setDefault: Boolean(setDefault) });
       if (!result.ok) {
         setSaveModalError(result.error || 'Save failed.');
         return;
@@ -971,6 +978,11 @@ const SidebarNav = ({
   const editingLayoutObj = useMemo(
     () => (editingLayoutId ? savedLayouts.find((l) => l.id === editingLayoutId) || null : null),
     [editingLayoutId, savedLayouts]
+  );
+
+  const defaultLayoutObj = useMemo(
+    () => (defaultLayoutId ? savedLayouts.find((l) => l.id === defaultLayoutId) || null : null),
+    [defaultLayoutId, savedLayouts]
   );
 
   // Choose ONE unique key to own the shared-element gliding active pill
@@ -1134,8 +1146,10 @@ const SidebarNav = ({
           <SidebarSavedLayoutsList
             layouts={savedLayouts}
             activeLayoutId={activeLayoutId}
+            defaultLayoutId={defaultLayoutId}
             isEditMode={isEditMode}
             onSelectLayout={switchActiveLayout}
+            onSetDefaultLayout={setDefaultLayout}
             onEditLayout={handleEditSavedLayout}
             onDeleteLayout={deleteSavedLayout}
             onToggleEdit={handleToggleEdit}
@@ -1922,6 +1936,8 @@ const SidebarNav = ({
           }
         }}
         initialName={editingLayoutObj?.name || ''}
+        initialIsDefault={Boolean(editingLayoutObj?.isDefault)}
+        currentDefaultName={defaultLayoutObj?.name || null}
         suggestedName={getNextDefaultLayoutName(savedLayouts)}
         editingExisting={Boolean(editingLayoutObj)}
         savedCount={savedLayouts.length}
