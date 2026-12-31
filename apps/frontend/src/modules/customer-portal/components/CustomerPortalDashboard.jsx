@@ -173,39 +173,39 @@ export default function CustomerPortalDashboard({
   const gridColor = isDark ? '#1E293B' : '#E8EEF5';
 
   return (
-    <div className="space-y-4">
-      {/* 4 COLORED KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+    <div className="space-y-2.5">
+      {/* 4 COLORED KPI CARDS (compact 100%-zoom sizing) */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
         {kpiCards.map((card) => (
           <button
             key={card.id}
             type="button"
             onClick={card.onClick}
-            className={`${card.bg} text-white rounded-2xl px-4 py-3.5 text-left shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer`}
+            className={`${card.bg} text-white rounded-xl px-3 py-2 text-left shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer`}
           >
-            <div className="text-[11px] font-medium text-white/85">{card.title}</div>
-            <div className="text-[22px] font-extrabold font-mono tracking-tight leading-tight mt-1">
+            <div className="text-[10px] font-medium text-white/85 leading-tight">{card.title}</div>
+            <div className="text-[17px] sm:text-[18px] font-extrabold font-mono tracking-tight leading-tight mt-0.5">
               {card.value}
             </div>
-            <div className="text-[10.5px] text-white/80 mt-1 truncate">{card.sub}</div>
+            <div className="text-[9.5px] text-white/80 mt-0.5 truncate">{card.sub}</div>
           </button>
         ))}
       </div>
 
       {/* 2-COLUMN CHARTS ROW */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <h3 className="text-[12px] font-extrabold text-slate-900 dark:text-white">
               Monthly purchases
             </h3>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+            <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
               Last 6 months • Live
             </span>
           </div>
-          <div className="h-[220px] w-full">
+          <div className="h-[145px] lg:h-[155px] xl:h-[170px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyPurchases} margin={{ top: 18, right: 16, left: -8, bottom: 2 }}>
+              <AreaChart data={monthlyPurchases} margin={{ top: 14, right: 12, left: -12, bottom: 0 }}>
                 <defs>
                   <linearGradient id="cpPurchaseGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#5D8ED0" stopOpacity={0.35} />
@@ -215,12 +215,12 @@ export default function CustomerPortalDashboard({
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                 <XAxis
                   dataKey="month"
-                  tick={{ fill: axisColor, fontSize: 11 }}
+                  tick={{ fill: axisColor, fontSize: 10 }}
                   axisLine={{ stroke: gridColor }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: axisColor, fontSize: 10 }}
+                  tick={{ fill: axisColor, fontSize: 9.5 }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) => (v > 0 ? fmtShortINR(v) : '₹0')}
@@ -228,33 +228,33 @@ export default function CustomerPortalDashboard({
                 <Tooltip
                   formatter={(value) => [fmtINR(value), 'Purchases']}
                   contentStyle={{
-                    borderRadius: '12px',
+                    borderRadius: '10px',
                     borderColor: isDark ? '#334155' : '#E2E8F0',
                     backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-                    fontSize: '11.5px'
+                    fontSize: '10.5px'
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="total"
                   stroke="#4C7DBE"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   fill="url(#cpPurchaseGrad)"
                   dot={{
-                    r: 4,
+                    r: 3.5,
                     fill: '#4C7DBE',
-                    strokeWidth: 2,
+                    strokeWidth: 1.5,
                     stroke: isDark ? '#0F172A' : '#FFFFFF'
                   }}
-                  activeDot={{ r: 6, fill: '#325A8B' }}
+                  activeDot={{ r: 5, fill: '#325A8B' }}
                   label={({ x, y, value }) =>
                     value > 0 ? (
                       <text
                         x={x}
-                        y={y - 10}
+                        y={y - 8}
                         textAnchor="middle"
                         fill={isDark ? '#CBD5E1' : '#334155'}
-                        fontSize={10}
+                        fontSize={9}
                         fontWeight={600}
                       >
                         {fmtShortINR(value)}
@@ -267,23 +267,23 @@ export default function CustomerPortalDashboard({
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <h3 className="text-[12px] font-extrabold text-slate-900 dark:text-white">
               Order status
             </h3>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+            <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
               Live
             </span>
           </div>
 
           {statusData.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-xs text-slate-400 py-8">
+            <div className="flex-1 flex items-center justify-center text-[11px] text-slate-400 py-6">
               No orders yet
             </div>
           ) : (
-            <div className="flex-1 flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center justify-center gap-4">
-              <div className="w-[156px] h-[156px] shrink-0">
+            <div className="flex-1 flex flex-col sm:flex-row lg:flex-row items-center justify-center gap-3">
+              <div className="w-[120px] h-[120px] xl:w-[132px] xl:h-[132px] shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -292,8 +292,8 @@ export default function CustomerPortalDashboard({
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={44}
-                      outerRadius={68}
+                      innerRadius={34}
+                      outerRadius={54}
                       paddingAngle={2}
                       stroke="none"
                     >
@@ -303,23 +303,23 @@ export default function CustomerPortalDashboard({
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        borderRadius: '10px',
+                        borderRadius: '8px',
                         borderColor: isDark ? '#334155' : '#E2E8F0',
                         backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-                        fontSize: '11px'
+                        fontSize: '10.5px'
                       }}
                     />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="space-y-2 text-[11.5px] min-w-[130px]">
+              <div className="space-y-1.5 text-[10.5px] min-w-[112px]">
                 {statusData.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center gap-2 text-slate-700 dark:text-slate-300"
+                    className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300"
                   >
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: item.color }}
                     />
                     <span className="truncate">{item.name}:</span>
@@ -335,34 +335,34 @@ export default function CustomerPortalDashboard({
       </div>
 
       {/* RECENT ORDERS + PROGRESS | NOTIFICATIONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+            <h3 className="text-[12px] font-extrabold text-slate-900 dark:text-white">
               Recent orders
             </h3>
             <button
               type="button"
               onClick={() => onNavigateView('orders')}
-              className="text-[11px] font-bold text-[#325A8B] dark:text-sky-400 hover:underline cursor-pointer"
+              className="text-[10px] font-bold text-[#325A8B] dark:text-sky-400 hover:underline cursor-pointer"
             >
               View all ({myOrders.length})
             </button>
           </div>
 
           {recentOrders.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
+            <div className="py-5 text-center text-[11px] text-slate-400">
               No orders yet. Click &ldquo;+ Add Order&rdquo; to place your first B2B order.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[12px] border-collapse">
+              <table className="w-full text-[11px] border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 text-[10.5px] text-slate-400 dark:text-slate-500">
-                    <th className="py-2 text-left font-semibold">Order</th>
-                    <th className="py-2 text-left font-semibold">Date</th>
-                    <th className="py-2 text-left font-semibold">Status</th>
-                    <th className="py-2 text-right font-semibold">Total</th>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-[9.5px] text-slate-400 dark:text-slate-500">
+                    <th className="py-1 text-left font-semibold">Order</th>
+                    <th className="py-1 text-left font-semibold">Date</th>
+                    <th className="py-1 text-left font-semibold">Status</th>
+                    <th className="py-1 text-right font-semibold">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -376,21 +376,21 @@ export default function CustomerPortalDashboard({
                         onClick={() => onSelectOrder(ord)}
                         className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
                       >
-                        <td className="py-2.5 pr-2 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        <td className="py-1.5 pr-2 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                           {ord.orderNumber}
                         </td>
-                        <td className="py-2.5 pr-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-1.5 pr-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {new Date(ord.createdAt).toLocaleDateString('en-IN', {
                             day: '2-digit',
                             month: 'short'
                           })}
                         </td>
-                        <td className="py-2.5 pr-2 whitespace-nowrap">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${pillCls}`}>
+                        <td className="py-1.5 pr-2 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${pillCls}`}>
                             {label}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                        <td className="py-1.5 text-right font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                           {fmtINR(ord.grandTotal)}
                         </td>
                       </tr>
@@ -404,24 +404,24 @@ export default function CustomerPortalDashboard({
           <OrderLifecycleTimeline order={featuredOrder} variant="compact" />
         </div>
 
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs flex flex-col justify-between gap-2.5">
+          <div className="space-y-2">
+            <h3 className="text-[12px] font-extrabold text-slate-900 dark:text-white">
               Notifications
             </h3>
             {notifications.length === 0 ? (
-              <p className="text-xs text-slate-400">You are all caught up.</p>
+              <p className="text-[11px] text-slate-400">You are all caught up.</p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-1.5">
                 {notifications.slice(0, 5).map((n) => (
                   <button
                     key={n.id}
                     type="button"
                     onClick={() => (n.order ? onSelectOrder(n.order) : onNavigateView('orders'))}
-                    className="w-full text-left flex items-start gap-2.5 text-[11.5px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                    className="w-full text-left flex items-start gap-2 text-[10.5px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   >
                     <span
-                      className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${
+                      className={`w-2 h-2 rounded-full mt-1 shrink-0 ${
                         n.tone === 'rose'
                           ? 'bg-[#D15B6C]'
                           : n.tone === 'emerald'
@@ -436,21 +436,21 @@ export default function CustomerPortalDashboard({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => onNavigateView('add_order')}
-              className="h-9 px-4 rounded-xl bg-[#325A8B] hover:bg-[#274870] text-white text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              className="h-7.5 px-3 rounded-lg bg-[#325A8B] hover:bg-[#274870] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3" />
               <span>Add Order</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateView('cart')}
-              className="h-9 px-4 rounded-xl border border-[#325A8B]/40 dark:border-sky-700 text-[#2C5282] dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-7.5 px-3 rounded-lg border border-[#325A8B]/40 dark:border-sky-700 text-[#2C5282] dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <ShoppingCart className="w-3.5 h-3.5" />
+              <ShoppingCart className="w-3 h-3" />
               <span>View cart ({cartTotals.count})</span>
             </button>
           </div>
@@ -458,42 +458,42 @@ export default function CustomerPortalDashboard({
       </div>
 
       {/* PRODUCTS BY CATEGORY */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+          <h3 className="text-[12px] font-extrabold text-slate-900 dark:text-white">
             Products by category ({products.length})
           </h3>
           <button
             type="button"
             onClick={() => onNavigateView('catalog')}
-            className="text-[11px] font-bold text-[#325A8B] dark:text-sky-400 hover:underline cursor-pointer"
+            className="text-[10px] font-bold text-[#325A8B] dark:text-sky-400 hover:underline cursor-pointer"
           >
             Browse catalog
           </button>
         </div>
 
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5">
           {categoryBars.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => onSelectCategory(cat.id)}
-              className="w-full flex items-center gap-3 text-left group cursor-pointer"
+              className="w-full flex items-center gap-2 text-left group cursor-pointer"
               title={`Filter Products by ${cat.name}`}
             >
-              <span className="w-[100px] sm:w-[118px] text-[11.5px] font-medium text-slate-600 dark:text-slate-300 group-hover:text-[#325A8B] dark:group-hover:text-sky-300 truncate shrink-0">
+              <span className="w-[96px] sm:w-[112px] text-[10.5px] font-medium text-slate-600 dark:text-slate-300 group-hover:text-[#325A8B] dark:group-hover:text-sky-300 truncate shrink-0">
                 {cat.name}
               </span>
-              <div className="flex-1 flex items-center gap-2 min-w-0">
+              <div className="flex-1 flex items-center gap-1.5 min-w-0">
                 {cat.count > 0 ? (
                   <div
-                    className="h-3.5 rounded-full bg-[#6897D2] group-hover:bg-[#3B6EA8] dark:bg-[#4A7BB8] dark:group-hover:bg-sky-400 transition-all"
+                    className="h-2.5 rounded-full bg-[#6897D2] group-hover:bg-[#3B6EA8] dark:bg-[#4A7BB8] dark:group-hover:bg-sky-400 transition-all"
                     style={{ width: `${Math.max(3, cat.pct)}%` }}
                   />
                 ) : (
-                  <div className="h-3.5 w-1 rounded-full bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-2.5 w-1 rounded-full bg-slate-200 dark:bg-slate-700" />
                 )}
-                <span className="text-[11.5px] font-bold font-mono text-slate-800 dark:text-slate-200 shrink-0">
+                <span className="text-[10.5px] font-bold font-mono text-slate-800 dark:text-slate-200 shrink-0">
                   {cat.count}
                 </span>
               </div>

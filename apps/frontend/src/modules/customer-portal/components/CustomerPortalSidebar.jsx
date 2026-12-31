@@ -32,12 +32,12 @@ const BADGE_POP = {
 function MiniIconBadge({ icon: Icon, toneClass, size = 'sm', active = false }) {
   const boxClass =
     size === 'md'
-      ? 'h-7 w-7 rounded-lg'
+      ? 'h-6 w-6 rounded-md'
       : size === 'top'
-        ? 'h-6 w-6 rounded-lg'
-        : 'h-5 w-5 rounded-md';
+        ? 'h-5.5 w-5.5 rounded-md'
+        : 'h-4.5 w-4.5 rounded';
   const iconClass =
-    size === 'md' ? 'h-4 w-4' : size === 'top' ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5';
+    size === 'md' ? 'h-3.5 w-3.5' : size === 'top' ? 'h-3 w-3' : 'h-3 w-3';
 
   return (
     <span
@@ -187,7 +187,7 @@ export default function CustomerPortalSidebar() {
       {/* Desktop Collapsible Animated Sidebar */}
       <motion.aside
         initial={false}
-        animate={{ width: sidebarCollapsed ? 72 : 248 }}
+        animate={{ width: sidebarCollapsed ? 60 : 206 }}
         transition={{ duration: 0.24, ease: ACCORDION_EASE }}
         className="hidden lg:flex flex-col shrink-0 h-screen relative z-40 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 select-none shadow-xs"
       >
@@ -197,16 +197,16 @@ export default function CustomerPortalSidebar() {
           onClick={() => navigate(PORTAL_ROUTES.store)}
           title={PORTAL_BRAND_NAME}
           aria-label="Go to Dashboard"
-          className={`h-14 sm:h-16 shrink-0 border-b border-slate-200/80 dark:border-slate-800 flex items-center cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-4'
+          className={`h-11 sm:h-12 shrink-0 border-b border-slate-200/80 dark:border-slate-800 flex items-center cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
+            sidebarCollapsed ? 'justify-center px-1.5' : 'gap-2 px-3'
           }`}
         >
           <motion.div
             whileHover={{ rotate: -6, scale: 1.06 }}
             transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-            className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25"
+            className="w-7.5 h-7.5 rounded-lg bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25"
           >
-            <Store className="w-4.5 h-4.5 stroke-[2.2]" />
+            <Store className="w-4 h-4 stroke-[2.2]" />
           </motion.div>
           <AnimatePresence initial={false}>
             {!sidebarCollapsed && (
@@ -218,10 +218,10 @@ export default function CustomerPortalSidebar() {
                 transition={{ duration: 0.16 }}
                 className="min-w-0 text-left leading-tight overflow-hidden"
               >
-                <div className="font-black text-[15px] tracking-wide uppercase bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 bg-clip-text text-transparent truncate">
+                <div className="font-black text-[13px] tracking-wide uppercase bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 bg-clip-text text-transparent truncate">
                   {PORTAL_BRAND_NAME}
                 </div>
-                <div className="text-[9px] font-bold tracking-[0.14em] uppercase text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                <div className="text-[8px] font-bold tracking-[0.12em] uppercase text-slate-400 dark:text-slate-500 truncate mt-0.5">
                   {PORTAL_BRAND_TAGLINE}
                 </div>
               </motion.div>
@@ -240,22 +240,22 @@ export default function CustomerPortalSidebar() {
           }}
           title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3 top-[52px] z-50 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow text-slate-500 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 flex items-center justify-center cursor-pointer transition-colors"
+          className="absolute -right-2.5 top-[38px] z-50 w-5 h-5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow text-slate-500 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 flex items-center justify-center cursor-pointer transition-colors"
         >
           {sidebarCollapsed ? (
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-3 h-3" />
           ) : (
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-3 h-3" />
           )}
         </motion.button>
 
         {/* Scrollable Navigation Tree */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2.5 space-y-2.5 scrollbar-thin">
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-2 px-2 space-y-1.5 scrollbar-thin">
           {/* Overview: Dashboard Standalone Link */}
           {dashboardItem && (
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {!sidebarCollapsed && (
-                <div className="px-2.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                <div className="px-2 text-[8.5px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
                   Overview
                 </div>
               )}
@@ -278,8 +278,8 @@ export default function CustomerPortalSidebar() {
                     to={dashboardItem.path}
                     onClick={() => handleItemNavigate(dashboardItem)}
                     aria-current={dashActive ? 'page' : undefined}
-                    className={`group/btn relative flex items-center rounded-xl transition-colors duration-150 ${
-                      sidebarCollapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
+                    className={`group/btn relative flex items-center rounded-lg transition-colors duration-150 ${
+                      sidebarCollapsed ? 'h-9 w-9 justify-center' : 'w-full gap-2 px-2 py-1.5'
                     } ${
                       dashActive
                         ? 'font-semibold text-indigo-700 dark:text-indigo-300'
@@ -290,10 +290,10 @@ export default function CustomerPortalSidebar() {
                       <motion.span
                         layoutId="cpSidebarActivePill"
                         transition={SPRING_PILL}
-                        className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                        className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
                       />
                     )}
-                    <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                    <span className="relative z-10 flex items-center gap-2 min-w-0">
                       <MiniIconBadge
                         icon={dashboardItem.icon}
                         toneClass={dashboardItem.toneClass}
@@ -301,7 +301,7 @@ export default function CustomerPortalSidebar() {
                         active={dashActive}
                       />
                       {!sidebarCollapsed && (
-                        <span className="text-[13px] truncate">{dashboardItem.label}</span>
+                        <span className="text-[11.5px] truncate">{dashboardItem.label}</span>
                       )}
                     </span>
                     {sidebarCollapsed && dashActive && (
@@ -342,8 +342,8 @@ export default function CustomerPortalSidebar() {
                     }
                   }}
                   aria-expanded={sidebarCollapsed ? undefined : isExpanded}
-                  className={`group/btn relative flex items-center rounded-xl border transition-all duration-200 cursor-pointer ${
-                    sidebarCollapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
+                  className={`group/btn relative flex items-center rounded-lg border transition-all duration-200 cursor-pointer ${
+                    sidebarCollapsed ? 'h-9 w-9 justify-center' : 'w-full gap-2 px-2 py-1.5'
                   } ${
                     hasActiveChild
                       ? 'border-indigo-100 bg-indigo-50/90 text-indigo-700 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/10 dark:text-indigo-300'
@@ -362,7 +362,7 @@ export default function CustomerPortalSidebar() {
                   {!sidebarCollapsed && (
                     <>
                       <span
-                        className={`flex-1 truncate text-left text-[13px] ${
+                        className={`flex-1 truncate text-left text-[11.5px] ${
                           hasActiveChild || isExpanded ? 'font-semibold' : 'font-medium'
                         }`}
                       >
@@ -373,7 +373,7 @@ export default function CustomerPortalSidebar() {
                           <motion.span
                             key={`gb-${group.id}`}
                             {...BADGE_POP}
-                            className="mr-0.5 shrink-0 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                            className="mr-0.5 shrink-0 rounded-full bg-indigo-100 px-1.5 py-0.2 text-[9px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
                           >
                             {groupBadgeCount}
                           </motion.span>
@@ -408,7 +408,7 @@ export default function CustomerPortalSidebar() {
                       transition={{ duration: 0.26, ease: ACCORDION_EASE }}
                       className="w-full overflow-hidden"
                     >
-                      <div className="ml-[20px] mt-1 space-y-0.5 border-l border-slate-200 pl-3 pb-1 dark:border-slate-800">
+                      <div className="ml-[16px] mt-0.5 space-y-0.5 border-l border-slate-200 pl-2.5 pb-0.5 dark:border-slate-800">
                         {group.items.map((item, idx) => {
                           const active = isActive(item);
                           const badgeCount = item.badgeKey ? navBadges[item.badgeKey] || 0 : 0;
@@ -430,7 +430,7 @@ export default function CustomerPortalSidebar() {
                                 to={item.path}
                                 onClick={() => handleItemNavigate(item)}
                                 aria-current={active ? 'page' : undefined}
-                                className={`group/btn relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] transition-colors duration-150 ${
+                                className={`group/btn relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-[11.5px] transition-colors duration-150 ${
                                   active
                                     ? 'font-semibold text-indigo-700 dark:text-indigo-300'
                                     : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
@@ -440,17 +440,17 @@ export default function CustomerPortalSidebar() {
                                   <motion.span
                                     layoutId="cpSidebarActivePill"
                                     transition={SPRING_PILL}
-                                    className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                                    className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-xs dark:border-indigo-900/40 dark:bg-indigo-500/15"
                                   />
                                 )}
                                 {active && (
                                   <motion.span
                                     layoutId="cpSidebarTreeDot"
                                     transition={SPRING_PILL}
-                                    className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900"
+                                    className="absolute -left-[14px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-indigo-600 ring-2 ring-white dark:bg-indigo-400 dark:ring-slate-900"
                                   />
                                 )}
-                                <span className="relative z-10 flex min-w-0 items-center gap-2">
+                                <span className="relative z-10 flex min-w-0 items-center gap-1.5">
                                   <MiniIconBadge
                                     icon={item.icon}
                                     toneClass={item.toneClass}
@@ -464,7 +464,7 @@ export default function CustomerPortalSidebar() {
                                     <motion.span
                                       key={`ib-${item.id}`}
                                       {...BADGE_POP}
-                                      className={`relative z-10 shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums ${
+                                      className={`relative z-10 shrink-0 rounded-full px-1.5 py-0.2 text-[9px] font-bold tabular-nums ${
                                         item.id === 'wishlist'
                                           ? 'bg-rose-500 text-white'
                                           : item.id === 'cart'
@@ -491,17 +491,17 @@ export default function CustomerPortalSidebar() {
 
         {/* Bottom Subtle Account Chip */}
         {!sidebarCollapsed && (
-          <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
-            <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center gap-2 min-w-0">
-              <span className="relative flex h-2 w-2 shrink-0">
+          <div className="p-2 border-t border-slate-100 dark:border-slate-800 shrink-0">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center gap-2 min-w-0">
+              <span className="relative flex h-1.5 w-1.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
               </span>
               <div className="min-w-0 leading-tight">
-                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200 truncate">
                   {customer?.name || 'Customer'}
                 </div>
-                <div className="text-[9.5px] text-slate-400 truncate">
+                <div className="text-[8.5px] text-slate-400 truncate">
                   {PORTAL_BRAND_NAME} • Live
                 </div>
               </div>

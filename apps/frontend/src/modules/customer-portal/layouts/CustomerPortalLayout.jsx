@@ -16,7 +16,7 @@ export default function CustomerPortalLayout() {
         <CustomerPortalSidebar />
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <CustomerPortalHeader />
-          <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 pb-20 lg:pb-6 flex flex-col">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-2.5 lg:p-3 pb-16 lg:pb-3 flex flex-col">
             <Outlet />
           </main>
         </div>
