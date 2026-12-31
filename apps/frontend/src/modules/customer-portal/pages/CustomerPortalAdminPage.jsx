@@ -19,8 +19,11 @@ import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import { Pagination } from '@/components/ui/Pagination';
 import PortalOrderSummaryModal from '@/modules/customer-portal/components/PortalOrderSummaryModal';
 import PortalAccountModal from '@/modules/customer-portal/components/PortalAccountModal';
+
+const ORDERS_PER_PAGE = 15;
 
 const DELIVERY_MODES = [
   'Road Transport',
@@ -220,6 +223,7 @@ export default function CustomerPortalAdminPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('order'); // 'order' | 'customer' | 'stock' | 'amount' | 'stage' | 'payment' | 'dispatch'
   const [sortDir, setSortDir] = useState('desc');
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Modals State
   const [viewingOrder, setViewingOrder] = useState(null);
@@ -326,6 +330,7 @@ export default function CustomerPortalAdminPage() {
       setSortBy(col);
       setSortDir(col === 'customer' ? 'asc' : 'desc');
     }
+    setCurrentPage(1);
   };
 
   const clearOrderFilters = () => {
@@ -333,6 +338,7 @@ export default function CustomerPortalAdminPage() {
     setStatusFilter('ALL');
     setPaymentFilter('ALL');
     setStockFilter('ALL');
+    setCurrentPage(1);
   };
 
   const filteredOrders = useMemo(() => {
@@ -412,6 +418,13 @@ export default function CustomerPortalAdminPage() {
       return (aTs - bTs) * factor;
     });
   }, [enrichedOrders, statusFilter, paymentFilter, stockFilter, searchTerm, sortBy, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safePage - 1) * ORDERS_PER_PAGE;
+    return filteredOrders.slice(start, start + ORDERS_PER_PAGE);
+  }, [filteredOrders, safePage]);
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
@@ -653,6 +666,7 @@ export default function CustomerPortalAdminPage() {
             onClick={() => {
               setPaymentFilter('ALL');
               setStatusFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal));
+              setCurrentPage(1);
             }}
             className={`text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] ${k.topBorder} rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
               k.active ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
@@ -669,6 +683,7 @@ export default function CustomerPortalAdminPage() {
           onClick={() => {
             setStatusFilter('ALL');
             setPaymentFilter((prev) => (prev === 'PAID' ? 'ALL' : 'PAID'));
+            setCurrentPage(1);
           }}
           className={`col-span-2 md:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#4F46E5] dark:border-t-indigo-500 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
             paymentFilter === 'PAID' ? 'ring-2 ring-indigo-500/40 border-indigo-300 dark:border-indigo-700' : ''
@@ -694,7 +709,10 @@ export default function CustomerPortalAdminPage() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
               <Input
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Search order no., customer, phone, ref"
                 className="h-9 pl-9 pr-3 text-[12.5px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
@@ -703,7 +721,10 @@ export default function CustomerPortalAdminPage() {
             <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 shrink-0">
               <SearchableSelect
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[165px]"
                 aria-label="Filter by workflow stage"
               >
@@ -723,7 +744,10 @@ export default function CustomerPortalAdminPage() {
 
               <SearchableSelect
                 value={paymentFilter}
-                onChange={(e) => setPaymentFilter(e.target.value)}
+                onChange={(e) => {
+                  setPaymentFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[130px]"
                 aria-label="Filter by payment status"
               >
@@ -737,7 +761,10 @@ export default function CustomerPortalAdminPage() {
 
               <SearchableSelect
                 value={stockFilter}
-                onChange={(e) => setStockFilter(e.target.value)}
+                onChange={(e) => {
+                  setStockFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[115px]"
                 aria-label="Filter by stock status"
               >
@@ -786,7 +813,7 @@ export default function CustomerPortalAdminPage() {
             <>
               {/* Mobile & Tablet Cards (< 1024px) */}
               <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredOrders.map(({ order, stock, dispatch, paidAt }) => {
+                {paginatedOrders.map(({ order, stock, dispatch, paidAt }) => {
                   const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
                   const rawPay = String(order.paymentStatus || 'UNPAID').toUpperCase();
                   const paySt = PAYMENT_BADGE[rawPay] || PAYMENT_BADGE.UNPAID;
@@ -1013,7 +1040,7 @@ export default function CustomerPortalAdminPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/90">
-                    {filteredOrders.map(({ order, stock, dispatch, paidAt }) => {
+                    {paginatedOrders.map(({ order, stock, dispatch, paidAt }) => {
                       const st = STATUS_BADGE[order.status] || { label: order.status, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
                       const rawPay = String(order.paymentStatus || 'UNPAID').toUpperCase();
                       const paySt = PAYMENT_BADGE[rawPay] || PAYMENT_BADGE.UNPAID;
@@ -1251,6 +1278,19 @@ export default function CustomerPortalAdminPage() {
                     })}
                   </TableBody>
                 </Table>
+              </div>
+
+              {/* Reusable Pagination (15 orders per page) */}
+              <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 px-2 py-1">
+                <Pagination
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  totalRecords={filteredOrders.length}
+                  pageSize={ORDERS_PER_PAGE}
+                  onPageChange={(page) =>
+                    setCurrentPage(Math.max(1, Math.min(Number(page) || 1, totalPages)))
+                  }
+                />
               </div>
             </>
           )}
