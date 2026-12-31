@@ -23,7 +23,10 @@ import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import { Pagination } from '@/components/ui/Pagination';
 import PortalAccountModal from '@/modules/customer-portal/components/PortalAccountModal';
+
+const ACCOUNTS_PER_PAGE = 15;
 
 const ACCESS_RANK = {
   ACTIVE: 1,
@@ -80,6 +83,7 @@ export default function CustomerPortalAccountsPage() {
   const [accessFilter, setAccessFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'NO_LOGIN' | 'DISABLED'
   const [sortBy, setSortBy] = useState('customer'); // 'customer' | 'type' | 'contact' | 'username' | 'orders' | 'access'
   const [sortDir, setSortDir] = useState('asc');
+  const [currentPage, setCurrentPage] = useState(1);
   const [copiedId, setCopiedId] = useState('');
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [editingAccountRow, setEditingAccountRow] = useState(null);
@@ -134,12 +138,14 @@ export default function CustomerPortalAccountsPage() {
       setSortBy(col);
       setSortDir(col === 'orders' ? 'desc' : 'asc');
     }
+    setCurrentPage(1);
   };
 
   const clearFilters = () => {
     setAccountSearch('');
     setTypeFilter('ALL');
     setAccessFilter('ALL');
+    setCurrentPage(1);
   };
 
   const filteredAccounts = useMemo(() => {
@@ -182,6 +188,13 @@ export default function CustomerPortalAccountsPage() {
       return String(a.name || '').localeCompare(String(b.name || '')) * factor;
     });
   }, [accounts, typeFilter, accessFilter, accountSearch, sortBy, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / ACCOUNTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedAccounts = useMemo(() => {
+    const start = (safePage - 1) * ACCOUNTS_PER_PAGE;
+    return filteredAccounts.slice(start, start + ACCOUNTS_PER_PAGE);
+  }, [filteredAccounts, safePage]);
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['cp-admin-accounts'] });
@@ -372,9 +385,10 @@ export default function CustomerPortalAccountsPage() {
             <button
               key={k.label}
               type="button"
-              onClick={() =>
-                setAccessFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal))
-              }
+              onClick={() => {
+                setAccessFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal));
+                setCurrentPage(1);
+              }}
               className={`text-left border border-t-[3px] ${k.topBorder} rounded-lg px-2.5 py-2 sm:px-3 sm:py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
                 isActive
                   ? k.tintWhenActive
@@ -398,6 +412,7 @@ export default function CustomerPortalAccountsPage() {
             setAccessFilter('ALL');
             setSortBy('orders');
             setSortDir('desc');
+            setCurrentPage(1);
           }}
           className="col-span-2 md:col-span-2 lg:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#0369A1] dark:border-t-sky-500 rounded-lg px-2.5 py-2 sm:px-3 sm:py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0"
         >
@@ -418,7 +433,10 @@ export default function CustomerPortalAccountsPage() {
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
             <Input
               value={accountSearch}
-              onChange={(e) => setAccountSearch(e.target.value)}
+              onChange={(e) => {
+                setAccountSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Search name, phone, email, username"
               className="h-8 pl-8 pr-2.5 text-[11px] rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950"
             />
@@ -427,7 +445,10 @@ export default function CustomerPortalAccountsPage() {
           <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap lg:flex-nowrap gap-1.5 w-full lg:w-auto lg:shrink-0">
             <SearchableSelect
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="h-8 w-full sm:w-auto px-2.5 text-[11px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[96px]"
               aria-label="Filter by customer type"
             >
@@ -439,7 +460,10 @@ export default function CustomerPortalAccountsPage() {
 
             <SearchableSelect
               value={accessFilter}
-              onChange={(e) => setAccessFilter(e.target.value)}
+              onChange={(e) => {
+                setAccessFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="h-8 w-full sm:w-auto px-2.5 text-[11px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[104px]"
               aria-label="Filter by portal access status"
             >
@@ -457,6 +481,7 @@ export default function CustomerPortalAccountsPage() {
                   const [nextCol, nextDir] = String(e.target.value).split(':');
                   if (nextCol) setSortBy(nextCol);
                   if (nextDir) setSortDir(nextDir);
+                  setCurrentPage(1);
                 }}
                 className="h-8 w-full sm:w-auto px-2.5 text-[11px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[128px]"
                 aria-label="Sort customer accounts"
@@ -501,7 +526,7 @@ export default function CustomerPortalAccountsPage() {
           <>
             {/* Mobile & Tablet Cards (< 1024px) — 1 col on mobile, 2 cols on tablet */}
             <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 md:divide-y-0 md:grid md:grid-cols-2 md:gap-2 md:p-2.5 md:bg-slate-50/40 dark:md:bg-slate-950/25">
-              {filteredAccounts.map((acc) => {
+              {paginatedAccounts.map((acc) => {
                 const accessSt = getAccessStatus(acc);
                 const hasPortal = Boolean(acc.portalAccount);
                 const modes = acc.portalAccount?.allowedPaymentModes || [];
@@ -642,7 +667,7 @@ export default function CustomerPortalAccountsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/90">
-                  {filteredAccounts.map((acc) => {
+                  {paginatedAccounts.map((acc) => {
                     const accessSt = getAccessStatus(acc);
                     const hasPortal = Boolean(acc.portalAccount);
                     const modes = acc.portalAccount?.allowedPaymentModes || [];
@@ -766,6 +791,19 @@ export default function CustomerPortalAccountsPage() {
                   })}
                 </TableBody>
               </Table>
+            </div>
+
+            {/* Reusable Pagination (15 accounts per page) */}
+            <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 px-2 py-1">
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalRecords={filteredAccounts.length}
+                pageSize={ACCOUNTS_PER_PAGE}
+                onPageChange={(page) =>
+                  setCurrentPage(Math.max(1, Math.min(Number(page) || 1, totalPages)))
+                }
+              />
             </div>
           </>
         )}
