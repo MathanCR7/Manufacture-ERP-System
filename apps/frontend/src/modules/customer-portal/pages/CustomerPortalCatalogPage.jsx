@@ -16,7 +16,12 @@ import {
   SlidersHorizontal,
   Heart,
   Sparkles,
-  X
+  X,
+  RotateCcw,
+  History,
+  ChevronDown,
+  ChevronUp,
+  Check
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +31,7 @@ import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import EmeraldPillStepper from '../components/EmeraldPillStepper';
 import CustomerPortalCartPanel from '../components/CustomerPortalCartPanel';
 import {
+  ORDER_STATUS_META,
   fmtINR,
   fmtCompactINR,
   getCategoryTheme,
@@ -85,11 +91,56 @@ export default function CustomerPortalCatalogPage() {
     toggleWishlistMut,
     rateProductMut,
     submitCartMut,
-    openOrderConfirm
+    openOrderConfirm,
+    myOrders = [],
+    handleSelectOrder,
+    navigateToView
   } = useCustomerPortal();
 
   const [showPriceFilter, setShowPriceFilter] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [reorderedMap, setReorderedMap] = useState({});
   const catalogTopRef = useRef(null);
+
+  const productById = useMemo(() => {
+    const map = new Map();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
+  const orderedBeforeCount = useMemo(
+    () => products.filter((p) => Number(p.myOrderCount || 0) > 0).length,
+    [products]
+  );
+
+  // Latest 5 orders strictly scoped to THIS logged-in customer
+  const latestOrderHistory = useMemo(() => (myOrders || []).slice(0, 5), [myOrders]);
+
+  const handleReorder = (order, e) => {
+    e?.stopPropagation?.();
+    const items = Array.isArray(order?.items) ? order.items : [];
+    let addedLines = 0;
+    for (const it of items) {
+      const liveProd = productById.get(it.productId);
+      if (!liveProd) continue;
+      const moq = getMinOrderQty(liveProd);
+      const rawQty = Math.max(1, Math.round(Number(it.quantity || 1)));
+      const qtyToAdd = cartByProductId.has(liveProd.id) ? rawQty : Math.max(moq, rawQty);
+      addToCart(liveProd, qtyToAdd);
+      addedLines += 1;
+    }
+    if (addedLines > 0) {
+      setReorderedMap((prev) => ({ ...prev, [order.id]: addedLines }));
+      setTimeout(() => {
+        setReorderedMap((prev) => {
+          if (!prev[order.id]) return prev;
+          const next = { ...prev };
+          delete next[order.id];
+          return next;
+        });
+      }, 2400);
+    }
+  };
 
   const availableSubcategories = useMemo(() => {
     if (categoryId === 'ALL') return [];
@@ -126,11 +177,23 @@ export default function CustomerPortalCatalogPage() {
       list = list.filter((p) => Number(p.salePrice) <= Number(maxPrice));
     }
 
-    if (quickFilter === 'top_selling') list = list.filter((p) => p.unitsSold > 0);
+    if (quickFilter === 'ordered_before') list = list.filter((p) => Number(p.myOrderCount || 0) > 0);
+    else if (quickFilter === 'top_selling') list = list.filter((p) => p.unitsSold > 0);
     else if (quickFilter === 'top_rated') list = list.filter((p) => p.avgRating > 0);
     else if (quickFilter === 'low_cost') list = list.filter((p) => Number(p.salePrice) > 0);
 
     const effectiveSort = quickFilter === 'low_cost' && sortBy === 'popular' ? 'price_asc' : sortBy;
+
+    const byCustomerHistoryThenPop = (a, b) => {
+      const countDiff = Number(b.myOrderCount || 0) - Number(a.myOrderCount || 0);
+      if (countDiff !== 0) return countDiff;
+      const qtyDiff = Number(b.myTotalQty || 0) - Number(a.myTotalQty || 0);
+      if (qtyDiff !== 0) return qtyDiff;
+      const dateDiff =
+        new Date(b.myLastOrderedAt || 0).getTime() - new Date(a.myLastOrderedAt || 0).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return (Number(b.unitsSold || 0) - Number(a.unitsSold || 0)) || (Number(b.avgRating || 0) - Number(a.avgRating || 0));
+    };
 
     if (effectiveSort === 'price_asc') list.sort((a, b) => a.salePrice - b.salePrice);
     else if (effectiveSort === 'price_desc') list.sort((a, b) => b.salePrice - a.salePrice);
@@ -140,7 +203,7 @@ export default function CustomerPortalCatalogPage() {
           b.avgRating - a.avgRating || b.ratingCount - a.ratingCount || b.unitsSold - a.unitsSold
       );
     } else if (effectiveSort === 'popular') {
-      list.sort((a, b) => b.unitsSold - a.unitsSold || b.avgRating - a.avgRating);
+      list.sort(byCustomerHistoryThenPop);
     } else if (effectiveSort === 'name_asc') list.sort((a, b) => a.name.localeCompare(b.name));
     else if (effectiveSort === 'newest') {
       list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -178,6 +241,121 @@ export default function CustomerPortalCatalogPage() {
   return (
     <div ref={catalogTopRef} className="flex-1 flex w-full min-h-0 relative lg:gap-2.5 items-start">
       <div className="flex-1 min-w-0 flex flex-col space-y-2.5">
+        {/* Compact Latest Order History Strip (Strictly this customer's latest 5 orders) */}
+        {latestOrderHistory.length > 0 && (
+          <div className="bg-gradient-to-r from-emerald-50/90 via-teal-50/50 to-indigo-50/70 dark:from-emerald-950/35 dark:via-slate-900 dark:to-indigo-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-left cursor-pointer min-w-0"
+              >
+                <span className="w-5.5 h-5.5 rounded-md bg-[#064635] dark:bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <History className="w-3 h-3" />
+                </span>
+                <span className="text-[11px] font-extrabold text-slate-900 dark:text-white truncate">
+                  Your Latest Order History ({latestOrderHistory.length} of {myOrders.length})
+                </span>
+                {historyOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                )}
+              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {orderedBeforeCount > 0 && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <RotateCcw className="w-2.5 h-2.5" /> {orderedBeforeCount} previously ordered pinned first
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigateToView('orders')}
+                  className="text-[10px] font-bold text-[#064635] dark:text-emerald-300 hover:underline cursor-pointer"
+                >
+                  View all
+                </button>
+              </div>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {historyOpen && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="overflow-hidden"
+                >
+                  <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
+                    {latestOrderHistory.map((ord) => {
+                      const meta = ORDER_STATUS_META[ord.status];
+                      const pillCls = meta?.pillCls || 'bg-slate-100 text-slate-700';
+                      const addedCount = reorderedMap[ord.id];
+                      const itemCount = Array.isArray(ord.items) ? ord.items.length : 0;
+                      const reorderableCount = (ord.items || []).filter((it) => productById.has(it.productId)).length;
+                      return (
+                        <div
+                          key={ord.id}
+                          onClick={() => handleSelectOrder(ord)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') handleSelectOrder(ord);
+                          }}
+                          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 rounded-lg px-2 py-1.5 flex flex-col justify-between gap-1 cursor-pointer transition-all hover:shadow-xs"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-[9.5px] font-black text-indigo-700 dark:text-indigo-300 truncate">
+                              {ord.orderNumber}
+                            </span>
+                            <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-bold shrink-0 ${pillCls}`}>
+                              {meta?.shortLabel || ord.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[9px] text-slate-500 dark:text-slate-400">
+                            <span>
+                              {new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short'
+                              })}{' '}
+                              · {itemCount} item{itemCount === 1 ? '' : 's'}
+                            </span>
+                            <strong className="font-mono text-[9.5px] text-slate-900 dark:text-white">
+                              {fmtCompactINR(ord.grandTotal)}
+                            </strong>
+                          </div>
+                          {reorderableCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleReorder(ord, e)}
+                              className={`mt-0.5 h-5.5 w-full rounded-md text-[9px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                                addedCount
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-emerald-50 hover:bg-[#064635] text-[#064635] hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white'
+                              }`}
+                            >
+                              {addedCount ? (
+                                <>
+                                  <Check className="w-2.5 h-2.5" /> Added {addedCount} to cart
+                                </>
+                              ) : (
+                                <>
+                                  <RotateCcw className="w-2.5 h-2.5" /> Reorder ({reorderableCount})
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
         {/* Filter & Wrapped Categories Panel (uses Universal Search in Header) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 shadow-2xs space-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -206,7 +384,7 @@ export default function CustomerPortalCatalogPage() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="h-7 px-2 text-[10.5px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
-                <option value="popular">Sort: Top Selling</option>
+                <option value="popular">Sort: Ordered Before &amp; Top</option>
                 <option value="rating">Sort: Top Rated</option>
                 <option value="price_asc">Price: Low → High</option>
                 <option value="price_desc">Price: High → Low</option>
@@ -307,6 +485,9 @@ export default function CustomerPortalCatalogPage() {
           <div className="flex items-center flex-wrap gap-1">
             {[
               { id: 'all', label: 'All Products', icon: Layers },
+              ...(orderedBeforeCount > 0
+                ? [{ id: 'ordered_before', label: `Ordered Before (${orderedBeforeCount})`, icon: RotateCcw }]
+                : []),
               { id: 'top_selling', label: 'Top Selling', icon: Flame },
               { id: 'top_rated', label: 'Top Rated', icon: Star },
               { id: 'low_cost', label: 'Low Cost', icon: TrendingDown }
@@ -543,12 +724,21 @@ export default function CustomerPortalCatalogPage() {
                     </div>
 
                     <div>
-                      <h3 className="font-extrabold text-[12px] text-slate-900 dark:text-white leading-tight line-clamp-2">
+                      <h3 className="font-extrabold text-[11.5px] text-slate-900 dark:text-white leading-tight line-clamp-2">
                         {prod.name}
                       </h3>
-                      <p className={`text-[10px] font-semibold truncate mt-0.5 ${catTheme.text}`}>
+                      <p className={`text-[9.5px] font-semibold truncate mt-0.5 ${catTheme.text}`}>
                         {prod.subcategoryName || prod.categoryName}
                       </p>
+                      {Number(prod.myOrderCount || 0) > 0 && (
+                        <div
+                          className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[8.5px] font-extrabold text-indigo-700 dark:text-indigo-300"
+                          title={`Ordered ${prod.myOrderCount} time(s) • ${prod.myTotalQty} ${prod.uomName} total${prod.myLastOrderedAt ? ` • Last: ${new Date(prod.myLastOrderedAt).toLocaleDateString('en-IN')}` : ''}`}
+                        >
+                          <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                          <span>Ordered before · {prod.myOrderCount}×</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between gap-1 pt-0.5">
@@ -668,8 +858,19 @@ export default function CustomerPortalCatalogPage() {
                           <div className="flex items-center gap-2">
                             <span className={`w-1 h-5.5 rounded-full shrink-0 ${catTheme.bar}`} />
                             <div className="min-w-0 leading-tight">
-                              <div className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
-                                {prod.name}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
+                                  {prod.name}
+                                </span>
+                                {Number(prod.myOrderCount || 0) > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[8.5px] font-extrabold text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
+                                    title={`Ordered ${prod.myOrderCount} time(s) • ${prod.myTotalQty} ${prod.uomName} total${prod.myLastOrderedAt ? ` • Last: ${new Date(prod.myLastOrderedAt).toLocaleDateString('en-IN')}` : ''}`}
+                                  >
+                                    <RotateCcw className="w-2.5 h-2.5 shrink-0" />
+                                    Ordered before · {prod.myOrderCount}×
+                                  </span>
+                                )}
                               </div>
                               {prod.subcategoryName && (
                                 <div className={`text-[9px] font-semibold truncate ${catTheme.text}`}>
@@ -765,7 +966,17 @@ export default function CustomerPortalCatalogPage() {
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span className={`w-1 h-8 rounded-full shrink-0 ${catTheme.bar}`} />
                       <div className="min-w-0 leading-tight">
-                        <div className="font-bold text-[11px] truncate">{prod.name}</div>
+                        <div className="font-bold text-[11px] flex items-center gap-1 min-w-0">
+                          <span className="truncate">{prod.name}</span>
+                          {Number(prod.myOrderCount || 0) > 0 && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[7.5px] font-extrabold text-indigo-700 dark:text-indigo-300 shrink-0"
+                              title={`Ordered before · ${prod.myOrderCount}×`}
+                            >
+                              <RotateCcw className="w-2 h-2" /> {prod.myOrderCount}×
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
                           <span>{prod.code}</span>
                           <span>

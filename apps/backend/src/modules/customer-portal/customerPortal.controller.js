@@ -960,6 +960,102 @@ async function getPortalProfile(req, res, next) {
   }
 }
 
+function isDeliveredOrInvoicedErpOrder(erpOrder) {
+  const docType = String(erpOrder?.type || '').toLowerCase();
+  const rawStatus = String(erpOrder?.status || '').toLowerCase();
+  if (rawStatus.includes('cancel') || rawStatus.includes('reject')) return false;
+  return (
+    docType === 'invoice' ||
+    docType === 'pos' ||
+    rawStatus.includes('delivered') ||
+    rawStatus.includes('invoiced')
+  );
+}
+
+/**
+ * Pure helper: builds strictly customer-scoped repeat-order metrics per productId
+ * from THIS customer's delivered / invoice-converted orders (deduplicating portal <-> ERP links).
+ */
+function buildCustomerOrderedBeforeMap({ portalOrders = [], erpOrders = [] } = {}) {
+  const countedPortal = (portalOrders || []).filter((o) => {
+    const s = String(o?.status || '').toUpperCase();
+    if (s === 'CANCELLED' || s === 'QUOTATION_REJECTED') return false;
+    return s === 'DELIVERED' || s === 'INVOICED' || Boolean(o?.erpInvoiceId);
+  });
+
+  const linkedErpIds = new Set();
+  countedPortal.forEach((o) => {
+    if (o.erpInvoiceId) linkedErpIds.add(o.erpInvoiceId);
+    if (o.erpSalesOrderId) linkedErpIds.add(o.erpSalesOrderId);
+  });
+
+  const convertedParentIds = new Set();
+  const allErpIds = new Set((erpOrders || []).map((o) => o.id));
+  (erpOrders || []).forEach((o) => {
+    if (o.sourceOrderId && allErpIds.has(o.sourceOrderId)) {
+      convertedParentIds.add(o.sourceOrderId);
+    }
+  });
+
+  const unifiedOrders = [];
+  for (const o of countedPortal) {
+    unifiedOrders.push({
+      key: `portal:${o.id}`,
+      orderedAt: o.deliveredAt || o.invoicedAt || o.createdAt || null,
+      items: o.items || []
+    });
+  }
+  for (const o of erpOrders || []) {
+    if (!isDeliveredOrInvoicedErpOrder(o)) continue;
+    if (linkedErpIds.has(o.id) || convertedParentIds.has(o.id)) continue;
+    unifiedOrders.push({
+      key: `erp:${o.id}`,
+      orderedAt: o.createdAt || null,
+      items: o.items || []
+    });
+  }
+
+  // Sort newest first so the first time we encounter a productId sets its latest order info
+  unifiedOrders.sort((a, b) => new Date(b.orderedAt || 0).getTime() - new Date(a.orderedAt || 0).getTime());
+
+  const stats = new Map();
+  for (const ord of unifiedOrders) {
+    const qtyInThisOrder = new Map();
+    for (const it of ord.items) {
+      if (!it?.productId) continue;
+      const q = Number(it.quantity || 0);
+      if (q <= 0) continue;
+      qtyInThisOrder.set(it.productId, (qtyInThisOrder.get(it.productId) || 0) + q);
+    }
+    for (const [productId, ordQty] of qtyInThisOrder.entries()) {
+      let entry = stats.get(productId);
+      if (!entry) {
+        entry = {
+          orderCount: 0,
+          totalQty: 0,
+          lastQty: ordQty,
+          lastOrderedAt: ord.orderedAt ? new Date(ord.orderedAt).toISOString() : null
+        };
+        stats.set(productId, entry);
+      }
+      entry.orderCount += 1;
+      entry.totalQty = Number((entry.totalQty + ordQty).toFixed(2));
+    }
+  }
+  return stats;
+}
+
+function compareByCustomerHistoryThenPopularity(a, b) {
+  const countDiff = Number(b.myOrderCount || 0) - Number(a.myOrderCount || 0);
+  if (countDiff !== 0) return countDiff;
+  const qtyDiff = Number(b.myTotalQty || 0) - Number(a.myTotalQty || 0);
+  if (qtyDiff !== 0) return qtyDiff;
+  const dateDiff =
+    new Date(b.myLastOrderedAt || 0).getTime() - new Date(a.myLastOrderedAt || 0).getTime();
+  if (dateDiff !== 0) return dateDiff;
+  return (Number(b.unitsSold || 0) - Number(a.unitsSold || 0)) || (Number(b.avgRating || 0) - Number(a.avgRating || 0));
+}
+
 async function getPortalCatalog(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
@@ -975,7 +1071,17 @@ async function getPortalCatalog(req, res, next) {
       maxPrice = ''
     } = req.query;
 
-    const [products, categories, subcategories, erpOrderItems, portalOrderItems, ratings, wishlistRows] = await Promise.all([
+    const [
+      products,
+      categories,
+      subcategories,
+      erpOrderItems,
+      portalOrderItems,
+      ratings,
+      wishlistRows,
+      myErpOrders,
+      myPortalOrders
+    ] = await Promise.all([
       prisma.finishedProduct.findMany({
         where: { deletedAt: null },
         include: {
@@ -1008,9 +1114,44 @@ async function getPortalCatalog(req, res, next) {
       prisma.customerPortalWishlist.findMany({
         where: { portalAccountId },
         select: { productId: true }
+      }).catch(() => []),
+      prisma.customerOrder.findMany({
+        where: { customerId, deletedAt: null },
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          sourceOrderId: true,
+          createdAt: true,
+          items: {
+            where: { productId: { not: null }, isPackingCharge: false },
+            select: { productId: true, quantity: true }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      }).catch(() => []),
+      prisma.customerPortalOrder.findMany({
+        where: { customerId },
+        select: {
+          id: true,
+          status: true,
+          erpInvoiceId: true,
+          erpSalesOrderId: true,
+          deliveredAt: true,
+          invoicedAt: true,
+          createdAt: true,
+          items: {
+            select: { productId: true, quantity: true }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
       }).catch(() => [])
     ]);
     const wishlistSet = new Set((wishlistRows || []).map((w) => w.productId));
+    const myOrderedBeforeMap = buildCustomerOrderedBeforeMap({
+      portalOrders: myPortalOrders,
+      erpOrders: myErpOrders
+    });
 
     const soldMap = {};
     for (const row of erpOrderItems) {
@@ -1040,6 +1181,7 @@ async function getPortalCatalog(req, res, next) {
     let enriched = products.map((p) => {
       const stats = ratingStatsMap[p.id];
       const unitsSold = Number(soldMap[p.id] || 0);
+      const myHist = myOrderedBeforeMap.get(p.id) || null;
       // Display authentic customer ratings when present; provide clear zero when unrated
       const avgRating = stats && stats.count > 0 ? Number((stats.sum / stats.count).toFixed(1)) : 0;
       const ratingCount = stats?.count || 0;
@@ -1077,6 +1219,11 @@ async function getPortalCatalog(req, res, next) {
         weightValue: p.weightValue ? Number(p.weightValue) : null,
         weightUnit: p.weightUnit,
         unitsSold,
+        myOrderCount: myHist ? myHist.orderCount : 0,
+        myTotalQty: myHist ? myHist.totalQty : 0,
+        myLastQty: myHist ? myHist.lastQty : 0,
+        myLastOrderedAt: myHist ? myHist.lastOrderedAt : null,
+        hasOrderedBefore: Boolean(myHist && myHist.orderCount > 0),
         avgRating,
         ratingCount,
         myRating: myRatingMap[p.id] || 0,
@@ -1109,7 +1256,9 @@ async function getPortalCatalog(req, res, next) {
     if (maxPrice !== '' && !isNaN(Number(maxPrice))) {
       enriched = enriched.filter((p) => p.salePrice <= Number(maxPrice));
     }
-    if (filter === 'top_selling') {
+    if (filter === 'ordered_before') {
+      enriched = enriched.filter((p) => p.hasOrderedBefore).sort(compareByCustomerHistoryThenPopularity);
+    } else if (filter === 'top_selling') {
       enriched = enriched.filter((p) => p.unitsSold > 0).sort((a, b) => b.unitsSold - a.unitsSold);
     } else if (filter === 'top_rated') {
       enriched = enriched.sort((a, b) => (b.avgRating - a.avgRating) || (b.ratingCount - a.ratingCount));
@@ -1120,13 +1269,14 @@ async function getPortalCatalog(req, res, next) {
     if (sortBy === 'price_asc') enriched.sort((a, b) => a.salePrice - b.salePrice);
     else if (sortBy === 'price_desc') enriched.sort((a, b) => b.salePrice - a.salePrice);
     else if (sortBy === 'rating') enriched.sort((a, b) => (b.avgRating - a.avgRating) || (b.unitsSold - a.unitsSold));
-    else if (sortBy === 'popular') enriched.sort((a, b) => (b.unitsSold - a.unitsSold) || (b.avgRating - a.avgRating));
+    else if (sortBy === 'popular') enriched.sort(compareByCustomerHistoryThenPopularity);
     else if (sortBy === 'name_asc') enriched.sort((a, b) => a.name.localeCompare(b.name));
 
     res.json({
       products: enriched,
       categories,
-      subcategories
+      subcategories,
+      orderedBeforeCount: myOrderedBeforeMap.size
     });
   } catch (err) {
     next(err);
@@ -4088,5 +4238,8 @@ module.exports = {
   buildBillingBreakdown,
   sanitizeOrderForCustomer,
   evaluateOrderStockAvailability,
-  parseOptionalDate
+  parseOptionalDate,
+  isDeliveredOrInvoicedErpOrder,
+  buildCustomerOrderedBeforeMap,
+  compareByCustomerHistoryThenPopularity
 };
