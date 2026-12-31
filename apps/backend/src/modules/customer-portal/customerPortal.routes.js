@@ -32,6 +32,7 @@ router.post('/orders/:id/respond-quotation', customerPortalAuth, controller.resp
 router.post('/orders/:id/payment/initiate', customerPortalAuth, controller.initiatePortalPayment);
 router.post('/orders/:id/payment/verify', customerPortalAuth, controller.verifyPortalPayment);
 router.get('/orders/:id/payment-invoice/pdf', customerPortalAuth, controller.downloadMyPaymentInvoicePdf);
+router.get('/orders/:id/invoice-data', customerPortalAuth, controller.getMyTaxInvoiceData);
 
 // ── ERP Admin Management Routes (Separate Sidebar Module) ──────────────────
 router.get('/admin/accounts', authMiddleware, roleMiddleware(erpAdminRoles), controller.listPortalAccountsAdmin);

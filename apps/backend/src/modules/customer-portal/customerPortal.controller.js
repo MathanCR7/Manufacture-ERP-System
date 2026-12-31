@@ -34,6 +34,7 @@ const {
   getCustomerCodePrefix,
   buildPortalOrderPrefix
 } = require('../../utils/customerOrderIdHelper');
+const { getTaxSettingsData } = require('../setup/tax.controller');
 const { addPortalClient, emitToPortalAccount } = require('./customerPortal.sse');
 
 // Non-blocking startup schema check
@@ -1844,11 +1845,28 @@ async function listMyPortalOrders(req, res, next) {
     ]);
 
     const erpById = new Map((erpOrders || []).map((o) => [o.id, o]));
+    const invoiceBySourceOrderId = new Map();
+    (erpOrders || []).forEach((o) => {
+      if (o.sourceOrderId && String(o.type || '').trim().toLowerCase() === 'invoice') {
+        if (!invoiceBySourceOrderId.has(o.sourceOrderId)) {
+          invoiceBySourceOrderId.set(o.sourceOrderId, o);
+        }
+      }
+    });
+
+    const resolvedInvoiceByPortalId = new Map();
     const linkedErpIds = new Set();
     orders.forEach((ord) => {
       if (ord.erpSalesOrderId) linkedErpIds.add(ord.erpSalesOrderId);
-      if (ord.erpInvoiceId) linkedErpIds.add(ord.erpInvoiceId);
       if (ord.erpQuotationId) linkedErpIds.add(ord.erpQuotationId);
+      const resolvedInvoiceId =
+        ord.erpInvoiceId ||
+        (ord.erpSalesOrderId ? invoiceBySourceOrderId.get(ord.erpSalesOrderId)?.id : null) ||
+        null;
+      if (resolvedInvoiceId) {
+        resolvedInvoiceByPortalId.set(ord.id, resolvedInvoiceId);
+        linkedErpIds.add(resolvedInvoiceId);
+      }
     });
 
     const convertedParentIds = new Set();
@@ -1882,11 +1900,12 @@ async function listMyPortalOrders(req, res, next) {
     });
 
     const sanitizedPortal = orders.map((ord) => {
-      const latestLinkedErpId = ord.erpInvoiceId || ord.erpSalesOrderId || ord.erpQuotationId;
+      const resolvedErpInvoiceId = resolvedInvoiceByPortalId.get(ord.id) || ord.erpInvoiceId || null;
+      const latestLinkedErpId = resolvedErpInvoiceId || ord.erpSalesOrderId || ord.erpQuotationId;
       const linkedErp = latestLinkedErpId ? erpById.get(latestLinkedErpId) : null;
       const shipmentTracking =
         trackingByPortalId.get(ord.id) ||
-        (ord.erpInvoiceId ? trackingByOrderId.get(ord.erpInvoiceId) : null) ||
+        (resolvedErpInvoiceId ? trackingByOrderId.get(resolvedErpInvoiceId) : null) ||
         (ord.erpSalesOrderId ? trackingByOrderId.get(ord.erpSalesOrderId) : null) ||
         (ord.erpQuotationId ? trackingByOrderId.get(ord.erpQuotationId) : null) ||
         null;
@@ -1900,7 +1919,10 @@ async function listMyPortalOrders(req, res, next) {
           note: d.note
         }))
       });
-      return sanitizeOrderForCustomer({ ...ord, statusHistory, shipmentTracking }, { source: 'PORTAL' });
+      return sanitizeOrderForCustomer(
+        { ...ord, erpInvoiceId: resolvedErpInvoiceId, statusHistory, shipmentTracking },
+        { source: 'PORTAL' }
+      );
     });
 
     const unlinkedErp = (erpOrders || [])
@@ -4177,6 +4199,149 @@ async function downloadMyPaymentInvoicePdf(req, res, next) {
   }
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Customer-authenticated endpoint returning the official ERP Tax Invoice payload
+ * strictly when an order belongs to the signed-in customer AND has been converted
+ * into a non-deleted ERP Invoice (NEVER allowed for Sales Orders, Quotations, or POS).
+ */
+async function getMyTaxInvoiceData(req, res, next) {
+  try {
+    await ensureCustomerPortalSchema();
+    const rawId = String(req.params.id || '').trim();
+    const customerId = req.customerPortal?.customerId;
+    if (!customerId) {
+      return res.status(401).json({ error: 'Customer portal authentication required.' });
+    }
+    if (!rawId) {
+      return res.status(400).json({ error: 'Order identifier is required.' });
+    }
+
+    let targetErpInvoiceId = null;
+
+    if (rawId.startsWith('erp-')) {
+      const stripped = rawId.slice(4);
+      if (!UUID_PATTERN.test(stripped)) {
+        return res.status(400).json({ error: 'Invalid invoice identifier.' });
+      }
+      targetErpInvoiceId = stripped;
+    } else {
+      if (!UUID_PATTERN.test(rawId)) {
+        return res.status(400).json({ error: 'Invalid order identifier.' });
+      }
+      const portalOrder = await prisma.customerPortalOrder.findFirst({
+        where: { id: rawId, customerId },
+        select: { id: true, orderNumber: true, erpInvoiceId: true, erpSalesOrderId: true }
+      });
+      if (!portalOrder) {
+        return res.status(404).json({ error: 'Order not found.' });
+      }
+      targetErpInvoiceId = portalOrder.erpInvoiceId || null;
+      if (!targetErpInvoiceId && portalOrder.erpSalesOrderId) {
+        const childInvoice = await prisma.customerOrder.findFirst({
+          where: {
+            sourceOrderId: portalOrder.erpSalesOrderId,
+            customerId,
+            deletedAt: null,
+            type: 'Invoice'
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true }
+        });
+        targetErpInvoiceId = childInvoice?.id || null;
+      }
+      if (!targetErpInvoiceId) {
+        return res.status(403).json({
+          error: 'Tax Invoice is available only after this order is converted into an Invoice.',
+          code: 'INVOICE_NOT_GENERATED'
+        });
+      }
+    }
+
+    const erpOrder = await prisma.customerOrder.findFirst({
+      where: {
+        id: targetErpInvoiceId,
+        customerId,
+        deletedAt: null
+      },
+      include: {
+        customer: true,
+        items: {
+          include: {
+            product: {
+              include: {
+                unit: true,
+                category: true,
+                subcategory: true
+              }
+            },
+            rawMaterial: {
+              include: {
+                category: true
+              }
+            },
+            batchAllocations: true
+          }
+        },
+        deliveries: true,
+        creator: {
+          select: { id: true, name: true, role: true }
+        }
+      }
+    });
+
+    if (!erpOrder) {
+      return res.status(404).json({ error: 'Tax Invoice not found for this account.' });
+    }
+
+    if (String(erpOrder.type || '').trim().toLowerCase() !== 'invoice') {
+      return res.status(403).json({
+        error: 'Tax Invoice is available only after the order is converted into an Invoice.',
+        code: 'NOT_AN_INVOICE'
+      });
+    }
+
+    let company = null;
+    try {
+      if (prisma.companyDetails?.findFirst) {
+        company = await prisma.companyDetails.findFirst({
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }]
+        });
+      }
+    } catch (_) {
+      company = null;
+    }
+    const taxSettings = await getTaxSettingsData().catch(() => ({}));
+
+    const mergedSettings = {
+      companyName: company?.companyName || taxSettings?.companyName || 'VITTA INDUSTRIES',
+      companyAddress: company?.companyAddress || taxSettings?.companyAddress || 'Factory / Registered Office Address',
+      companyGstin: company?.companyGstin || taxSettings?.companyGstin || '',
+      companyPan: company?.companyPan || taxSettings?.companyPan || '',
+      companyMobile: company?.companyMobile || taxSettings?.companyMobile || '',
+      companyEmail: company?.email || company?.companyEmail || taxSettings?.email || taxSettings?.companyEmail || '',
+      stateCode: company?.stateCode || taxSettings?.stateCode || '33',
+      logoUrl: company?.logoUrl || taxSettings?.logoUrl || '',
+      bankName: company?.bankName || taxSettings?.bankName || '',
+      bankAccountNo: company?.bankAccountNo || company?.bankAccountNumber || taxSettings?.bankAccountNo || '',
+      bankIfsc: company?.bankIfsc || company?.bankIfscCode || taxSettings?.bankIfsc || '',
+      bankBranch: company?.bankBranch || taxSettings?.bankBranch || '',
+      termsAndConditions: company?.termsAndConditions || company?.invoiceTerms || taxSettings?.termsAndConditions || taxSettings?.invoiceTerms || undefined,
+      invoiceTerms: company?.invoiceTerms || company?.termsAndConditions || taxSettings?.invoiceTerms || taxSettings?.termsAndConditions || undefined
+    };
+
+    // Never expose internal ERP staff notes
+    const safeOrder = { ...erpOrder };
+    delete safeOrder.internalNote;
+
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ order: safeOrder, companyDetails: mergedSettings });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function downloadPaymentInvoicePdfAdmin(req, res, next) {
   try {
     await ensureCustomerPortalSchema();
@@ -4206,6 +4371,7 @@ module.exports = {
   initiatePortalPayment,
   verifyPortalPayment,
   downloadMyPaymentInvoicePdf,
+  getMyTaxInvoiceData,
   getPaymentConfig,
   connectPortalStream,
   listMyPortalPayments,
