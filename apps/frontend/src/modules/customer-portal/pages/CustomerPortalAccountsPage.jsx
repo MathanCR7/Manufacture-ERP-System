@@ -221,6 +221,21 @@ export default function CustomerPortalAccountsPage() {
         };
       });
       invalidateAll();
+      // Instant same-browser cross-tab push so an open /customer-portal/add-order tab updates in <2ms
+      if (typeof BroadcastChannel !== 'undefined' && Array.isArray(data.allowedPaymentModes)) {
+        try {
+          const bc = new BroadcastChannel('horeca-cp-sync');
+          bc.postMessage({
+            type: 'payment-modes-updated',
+            portalAccountId: data.id,
+            customerId: data.customerId,
+            allowedPaymentModes: data.allowedPaymentModes
+          });
+          bc.close();
+        } catch {
+          // non-blocking
+        }
+      }
       setAccountModalOpen(false);
       setEditingAccountRow(null);
       setModalCreateOnly(false);

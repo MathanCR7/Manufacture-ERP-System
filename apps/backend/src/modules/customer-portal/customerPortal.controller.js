@@ -34,6 +34,7 @@ const {
   getCustomerCodePrefix,
   buildPortalOrderPrefix
 } = require('../../utils/customerOrderIdHelper');
+const { addPortalClient, emitToPortalAccount } = require('./customerPortal.sse');
 
 // Non-blocking startup schema check
 ensureCustomerPortalSchema().catch((err) => {
@@ -1931,6 +1932,7 @@ async function getPaymentConfig(req, res, next) {
     await ensureCashfreePaymentSchema();
     const bankDetails = await getBankTransferDetails();
     const allowedPaymentModes = normalizeAllowedPaymentModes(req.customerPortal?.allowedPaymentModes);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       cashfree: {
         configured: cashfreeService.isCashfreeConfigured(),
@@ -1946,6 +1948,38 @@ async function getPaymentConfig(req, res, next) {
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * Authenticated per-account SSE stream so admin changes (e.g. allowed payment methods)
+ * reflect instantaneously on open customer storefront tabs/devices without page refresh.
+ */
+function connectPortalStream(req, res) {
+  const portalAccountId = req.customerPortal?.portalAccountId;
+  const customerId = req.customerPortal?.customerId;
+  const allowedPaymentModes = normalizeAllowedPaymentModes(req.customerPortal?.allowedPaymentModes);
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
+
+  res.write(`event: connected\n`);
+  res.write(`data: ${JSON.stringify({
+    connected: true,
+    portalAccountId,
+    customerId,
+    allowedPaymentModes,
+    timestamp: new Date().toISOString()
+  })}\n\n`);
+  if (typeof res.flush === 'function') {
+    res.flush();
+  }
+
+  addPortalClient(portalAccountId, res);
 }
 
 async function listMyPortalPayments(req, res, next) {
@@ -2620,6 +2654,20 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       });
     }
 
+    const normalizedModes = normalizeAllowedPaymentModes(account.allowedPaymentModes);
+
+    // Push instantly (<10ms) to any open storefront tab/device for this customer before audit DB writes.
+    try {
+      emitToPortalAccount(account.id, 'payment-modes-updated', {
+        portalAccountId: account.id,
+        customerId: account.customerId,
+        allowedPaymentModes: normalizedModes,
+        updatedAt: new Date().toISOString()
+      });
+    } catch {
+      // non-blocking real-time push
+    }
+
     await emitModuleEvent({
       req,
       action: existingForCustomer ? 'UPDATE' : 'CREATE',
@@ -2629,7 +2677,7 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
         customerId: account.customerId,
         customerName: account.customer.name,
         username: account.username,
-        allowedPaymentModes: normalizeAllowedPaymentModes(account.allowedPaymentModes),
+        allowedPaymentModes: normalizedModes,
         isActive: account.isActive
       },
       notificationType: 'CUSTOMER_PORTAL_ACCOUNT_UPDATED',
@@ -2646,7 +2694,7 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       username: account.username,
       password: decryptAdminPassword(account.passwordEncrypted),
       hasSavedPassword: Boolean(account.passwordEncrypted),
-      allowedPaymentModes: normalizeAllowedPaymentModes(account.allowedPaymentModes),
+      allowedPaymentModes: normalizedModes,
       portalToken: account.portalToken,
       loginUrl: buildPortalLoginUrl(req, account.portalToken),
       isActive: account.isActive
@@ -4009,6 +4057,7 @@ module.exports = {
   verifyPortalPayment,
   downloadMyPaymentInvoicePdf,
   getPaymentConfig,
+  connectPortalStream,
   listMyPortalPayments,
   handleCashfreeWebhook,
 

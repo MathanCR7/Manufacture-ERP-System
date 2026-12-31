@@ -177,7 +177,8 @@ export default function CustomerPortalProvider({ children }) {
   const { data: profileRes } = useQuery({
     queryKey: ['cp-profile'],
     queryFn: () => customerApi.get('/customer-portal/auth/me').then((r) => r.data),
-    enabled: Boolean(token)
+    enabled: Boolean(token),
+    refetchOnWindowFocus: true
   });
 
   const { data: catalogRes, isLoading: catalogLoading } = useQuery({
@@ -204,8 +205,84 @@ export default function CustomerPortalProvider({ children }) {
     queryKey: ['cp-payment-config', account?.id],
     queryFn: () => customerApi.get('/customer-portal/payment-config').then((r) => r.data),
     enabled: Boolean(token),
-    staleTime: 60000
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true
   });
+
+  const accountId = account?.id;
+
+  // Synchronously patch allowedPaymentModes across React Query caches so open modals update in <1 frame
+  const applyAllowedPaymentModes = useCallback(
+    (rawModes, targetAccountId = null) => {
+      if (targetAccountId && accountId && String(targetAccountId) !== String(accountId)) {
+        return;
+      }
+      const validSet = new Set(['CASHFREE_ONLINE', 'COD', 'BANK_TRANSFER']);
+      if (!Array.isArray(rawModes)) return;
+      const normalized = [...new Set(rawModes.map((m) => String(m || '').trim().toUpperCase()).filter((m) => validSet.has(m)))];
+      if (normalized.length === 0) return;
+
+      queryClient.setQueryData(['cp-payment-config', accountId], (prev) =>
+        prev
+          ? { ...prev, allowedPaymentModes: normalized }
+          : { allowedPaymentModes: normalized }
+      );
+      queryClient.setQueryData(['cp-profile'], (prev) =>
+        prev && prev.account
+          ? { ...prev, account: { ...prev.account, allowedPaymentModes: normalized } }
+          : prev
+      );
+      setSelectedPaymentMode((prev) => (prev && normalized.includes(prev) ? prev : null));
+
+      // If cache was not hydrated yet (e.g. missing cashfree/bank metadata), pull full config right away
+      const latestConfig = queryClient.getQueryData(['cp-payment-config', accountId]);
+      if (!latestConfig?.cashfree) {
+        queryClient.invalidateQueries({ queryKey: ['cp-payment-config', accountId] });
+      }
+    },
+    [accountId, queryClient]
+  );
+
+  // Instant cross-device push via SSE + same-browser instant cross-tab sync via BroadcastChannel
+  useEffect(() => {
+    if (!token || !accountId) return undefined;
+
+    const apiBase = String(customerApi.defaults.baseURL || '/api').replace(/\/+$/, '');
+    const streamUrl = `${apiBase}/customer-portal/stream?portalToken=${encodeURIComponent(token)}`;
+    let es = null;
+    if (typeof EventSource !== 'undefined') {
+      es = new EventSource(streamUrl);
+      const handlePayload = (evt) => {
+        try {
+          const data = JSON.parse(evt.data);
+          if (Array.isArray(data?.allowedPaymentModes)) {
+            applyAllowedPaymentModes(data.allowedPaymentModes, data.portalAccountId);
+          }
+        } catch {
+          // ignore malformed event frames
+        }
+      };
+      es.addEventListener('connected', handlePayload);
+      es.addEventListener('payment-modes-updated', handlePayload);
+    }
+
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('horeca-cp-sync');
+      bc.onmessage = (evt) => {
+        const data = evt?.data;
+        if (data?.type === 'payment-modes-updated' && Array.isArray(data.allowedPaymentModes)) {
+          applyAllowedPaymentModes(data.allowedPaymentModes, data.portalAccountId);
+        }
+      };
+    }
+
+    return () => {
+      if (es) es.close();
+      if (bc) bc.close();
+    };
+  }, [token, accountId, applyAllowedPaymentModes]);
 
   const { data: myPayments = [], isLoading: paymentsLoading } = useQuery({
     queryKey: ['cp-my-payments', account?.id],
@@ -529,8 +606,6 @@ export default function CustomerPortalProvider({ children }) {
     }
   });
 
-  const accountId = account?.id;
-
   const verifyOrderPaymentWithServer = useCallback(
     async ({ portalOrderId, cashfreeOrderId, orderNumber }) => {
       setCfProcessing(true);
@@ -656,8 +731,9 @@ export default function CustomerPortalProvider({ children }) {
       });
       return;
     }
+    queryClient.invalidateQueries({ queryKey: ['cp-payment-config', accountId] });
     setCheckoutModalOpen(true);
-  }, [liveCart]);
+  }, [liveCart, queryClient, accountId]);
 
   const confirmCheckoutOrder = useCallback(async () => {
     if (liveCart.length === 0) return;

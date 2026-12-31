@@ -459,6 +459,20 @@ export default function CustomerPortalAdminPage() {
       invalidateAll();
       setAccountModalOpen(false);
       const data = res.data;
+      if (typeof BroadcastChannel !== 'undefined' && Array.isArray(data?.allowedPaymentModes)) {
+        try {
+          const bc = new BroadcastChannel('horeca-cp-sync');
+          bc.postMessage({
+            type: 'payment-modes-updated',
+            portalAccountId: data.id,
+            customerId: data.customerId,
+            allowedPaymentModes: data.allowedPaymentModes
+          });
+          bc.close();
+        } catch {
+          // non-blocking
+        }
+      }
       Swal.fire({
         icon: 'success',
         title: 'Customer Portal Access Ready',

@@ -15,6 +15,7 @@ router.post('/payments/cashfree/webhook', controller.handleCashfreeWebhook);
 // ── Customer-Side Portal Auth & Storefront Routes ──────────────────────────
 router.post('/auth/login', loginIpLimiter, loginAccountLimiter, controller.portalLogin);
 router.get('/auth/me', customerPortalAuth, controller.getPortalProfile);
+router.get('/stream', customerPortalAuth, controller.connectPortalStream);
 router.get('/payment-config', customerPortalAuth, controller.getPaymentConfig);
 router.get('/payments', customerPortalAuth, controller.listMyPortalPayments);
 
