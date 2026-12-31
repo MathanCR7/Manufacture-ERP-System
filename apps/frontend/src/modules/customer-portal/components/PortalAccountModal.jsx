@@ -180,24 +180,24 @@ function PortalAccountModalInner({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-gradient-to-r from-[#f3f5ff] to-white dark:from-slate-900 dark:to-slate-900">
+        <div className="px-3.5 py-3 sm:px-5 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 shrink-0 bg-gradient-to-r from-[#f3f5ff] to-white dark:from-slate-900 dark:to-slate-900">
           <div className="min-w-0">
-            <h3 className="font-black text-sm sm:text-[15px] text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+            <h3 className="font-black text-sm sm:text-[15px] text-slate-900 dark:text-white flex items-center gap-1.5 leading-snug sm:truncate">
               {isEditingCreatedAccount && <Lock className="w-4 h-4 text-indigo-600 shrink-0" />}
-              <span>
+              <span className="break-words">
                 {isEditingCreatedAccount
                   ? 'Edit Customer Portal Login'
                   : 'Create Customer Portal Login & Auto-Link'}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words sm:truncate mt-0.5">
               {isEditingCreatedAccount
                 ? `${existingAccountRow.name} — view credentials & configure allowed payment methods`
                 : 'Select an existing customer or create a new one, set password & payment access'}
@@ -214,7 +214,7 @@ function PortalAccountModalInner({
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1 min-h-0">
+        <div className="p-3.5 sm:p-5 overflow-y-auto overflow-x-hidden space-y-3.5 sm:space-y-4 flex-1 min-h-0">
           {/* Locked Banner when account already created */}
           {isEditingCreatedAccount ? (
             <div className="rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-3.5 py-2.5 flex items-start gap-2 text-[11.5px] text-indigo-900 dark:text-indigo-200">
@@ -236,7 +236,7 @@ function PortalAccountModalInner({
                   setModeError('');
                   setAccountForm({ ...accountForm, mode: 'existing' });
                 }}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                className={`flex-1 py-2 px-2 rounded-lg text-[11.5px] sm:text-xs font-bold border cursor-pointer transition-colors leading-tight ${
                   accountForm.mode === 'existing'
                     ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-2xs'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -250,7 +250,7 @@ function PortalAccountModalInner({
                   setModeError('');
                   setAccountForm({ ...accountForm, mode: 'new', customerId: '' });
                 }}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                className={`flex-1 py-2 px-2 rounded-lg text-[11.5px] sm:text-xs font-bold border cursor-pointer transition-colors leading-tight ${
                   accountForm.mode === 'new'
                     ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-2xs'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -409,7 +409,7 @@ function PortalAccountModalInner({
             </div>
 
             <div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center flex-wrap justify-between gap-x-2 gap-y-0.5">
                 <Label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                   Portal Password{' '}
                   {isEditingCreatedAccount ? (
@@ -490,7 +490,7 @@ function PortalAccountModalInner({
                   Customer storefront will only show and allow the checked payment options.
                 </p>
               </div>
-              <div className="flex items-center flex-wrap gap-1 shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-1.5 sm:gap-1 w-full sm:w-auto sm:shrink-0">
                 {[
                   { label: 'All 3', modes: ALL_PAYMENT_MODES },
                   { label: 'Online only', modes: ['CASHFREE_ONLINE'] },
@@ -505,7 +505,7 @@ function PortalAccountModalInner({
                       key={preset.label}
                       type="button"
                       onClick={() => applyPreset(preset.modes)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
+                      className={`px-2 py-1.5 sm:py-1 rounded-md text-[10.5px] sm:text-[10px] font-bold border cursor-pointer transition-colors text-center ${
                         isExact
                           ? 'bg-indigo-600 text-white border-indigo-600'
                           : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
@@ -525,7 +525,7 @@ function PortalAccountModalInner({
                 return (
                   <label
                     key={opt.id}
-                    className={`flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                    className={`flex items-start gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-xl border-2 cursor-pointer transition-all ${
                       checked
                         ? 'border-indigo-500 bg-indigo-50/45 dark:bg-indigo-950/30 shadow-2xs'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 hover:border-slate-300'
@@ -570,40 +570,40 @@ function PortalAccountModalInner({
                 {bankConfigured ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {bankDetails.accountName && (
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Account Name</div>
-                        <div className="font-bold text-slate-900 dark:text-white">{bankDetails.accountName}</div>
+                        <div className="font-bold text-slate-900 dark:text-white break-words">{bankDetails.accountName}</div>
                       </div>
                     )}
                     {bankDetails.bankName && (
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Bank / Branch</div>
-                        <div className="font-bold text-slate-900 dark:text-white">
+                        <div className="font-bold text-slate-900 dark:text-white break-words">
                           {bankDetails.bankName}{bankDetails.branch ? ` • ${bankDetails.branch}` : ''}
                         </div>
                       </div>
                     )}
                     {bankDetails.accountNo && (
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Account No.</div>
-                        <div className="font-mono font-bold text-slate-900 dark:text-white">{bankDetails.accountNo}</div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white break-all">{bankDetails.accountNo}</div>
                       </div>
                     )}
                     {bankDetails.ifsc && (
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">IFSC Code</div>
-                        <div className="font-mono font-bold text-slate-900 dark:text-white">{bankDetails.ifsc}</div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white break-all">{bankDetails.ifsc}</div>
                       </div>
                     )}
                     {bankDetails.upiVpa && (
-                      <div className="sm:col-span-2">
+                      <div className="sm:col-span-2 min-w-0">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">UPI ID</div>
-                        <div className="font-mono font-bold text-slate-900 dark:text-white">{bankDetails.upiVpa}</div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white break-all">{bankDetails.upiVpa}</div>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <p className="text-[10.5px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  <p className="text-[10.5px] text-amber-800 dark:text-amber-300 leading-relaxed break-words">
                     Bank account details are not set in <code className="font-mono font-bold">apps/backend/.env</code> yet. Fill{' '}
                     <code className="font-mono">PAYMENT_BANK_ACCOUNT_NAME</code>,{' '}
                     <code className="font-mono">PAYMENT_BANK_NAME</code>,{' '}
@@ -629,15 +629,15 @@ function PortalAccountModalInner({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex justify-end gap-2 shrink-0">
-          <Button variant="outline" size="sm" onClick={onClose} className="h-9 px-4 rounded-lg text-xs cursor-pointer">
+        <div className="px-3.5 py-3 sm:px-5 sm:py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={onClose} className="h-10 sm:h-9 w-full sm:w-auto px-4 rounded-lg text-xs cursor-pointer justify-center">
             Cancel
           </Button>
           <Button
             size="sm"
             disabled={isSaving}
             onClick={handleSubmit}
-            className="h-9 px-4 rounded-lg bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold text-xs shadow-2xs cursor-pointer"
+            className="h-10 sm:h-9 w-full sm:w-auto px-4 rounded-lg bg-[#4F46E5] hover:bg-indigo-700 text-white font-semibold text-xs shadow-2xs cursor-pointer justify-center"
           >
             {isEditingCreatedAccount ? 'Save Changes' : 'Save Credentials & Generate Link'}
           </Button>

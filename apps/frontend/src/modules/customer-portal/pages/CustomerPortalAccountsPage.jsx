@@ -292,38 +292,39 @@ export default function CustomerPortalAccountsPage() {
       <DashboardBackButton />
 
       {/* Top Header Banner Card */}
-      <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-r from-[#f3f5ff] via-[#f6f7ff] to-[#eef1ff] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 px-4 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-[0_1px_2px_rgba(79,70,229,0.06)]">
+      <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-r from-[#f3f5ff] via-[#f6f7ff] to-[#eef1ff] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 px-3.5 py-3.5 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-3.5 shadow-[0_1px_2px_rgba(79,70,229,0.06)]">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-white tracking-tight leading-tight">
+          <h1 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-white tracking-tight leading-tight break-words">
             Customer Logins &amp; Links
           </h1>
-          <p className="text-[12.5px] sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[12px] sm:text-[13px] text-slate-500 dark:text-slate-400 mt-1 break-words">
             {kpiStats.totalWithLogin} of {kpiStats.totalCustomers} customers have portal access ({kpiStats.active} active)
           </p>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-2 w-full lg:w-auto lg:shrink-0">
           <Button
             size="sm"
             variant="outline"
             onClick={() => window.open('/customer-portal/login', '_blank')}
-            className="h-9 px-3.5 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="h-9 w-full sm:w-auto px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer justify-center whitespace-nowrap min-w-0"
           >
-            Open Customer Storefront
+            <span className="sm:hidden truncate">Open Storefront</span>
+            <span className="hidden sm:inline">Open Customer Storefront</span>
           </Button>
           <Button
             size="sm"
             variant="outline"
             onClick={() => refetchAccounts()}
-            className="h-9 px-3.5 rounded-lg text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="h-9 w-full sm:w-auto px-2.5 sm:px-3.5 rounded-lg text-[11.5px] sm:text-[12px] font-semibold bg-white dark:bg-slate-950 border-slate-300/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer justify-center"
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${accountsFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${accountsFetching ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
             size="sm"
             onClick={() => openCreateModal(null)}
-            className="h-9 px-4 rounded-lg bg-[#4F46E5] hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer"
+            className="col-span-2 sm:col-span-1 h-9 w-full sm:w-auto px-4 rounded-lg bg-[#4F46E5] hover:bg-indigo-700 text-white text-[12px] font-semibold shadow-xs cursor-pointer justify-center"
           >
             New Customer &amp; Portal Login
           </Button>
@@ -331,7 +332,7 @@ export default function CustomerPortalAccountsPage() {
       </div>
 
       {/* 5-Card KPI Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {[
           {
             label: 'Total customers',
@@ -374,16 +375,16 @@ export default function CustomerPortalAccountsPage() {
               onClick={() =>
                 setAccessFilter((prev) => (prev === k.filterVal ? 'ALL' : k.filterVal))
               }
-              className={`text-left border border-t-[3px] ${k.topBorder} rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
+              className={`text-left border border-t-[3px] ${k.topBorder} rounded-xl px-3 py-3 sm:px-4 sm:py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0 ${
                 isActive
                   ? k.tintWhenActive
                   : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800'
               }`}
             >
-              <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
+              <div className="text-[11.5px] sm:text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
                 {k.label}
               </div>
-              <div className={`text-2xl sm:text-[26px] font-black mt-1 leading-tight tabular-nums ${k.valCls}`}>
+              <div className={`text-xl sm:text-2xl lg:text-[26px] font-black mt-1 leading-tight tabular-nums ${k.valCls}`}>
                 {k.val}
               </div>
             </button>
@@ -398,12 +399,12 @@ export default function CustomerPortalAccountsPage() {
             setSortBy('orders');
             setSortDir('desc');
           }}
-          className="col-span-2 md:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#0369A1] dark:border-t-sky-500 rounded-xl px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0"
+          className="col-span-2 md:col-span-2 lg:col-span-1 text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 border-t-[3px] border-t-[#0369A1] dark:border-t-sky-500 rounded-xl px-3 py-3 sm:px-4 sm:py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm transition-all cursor-pointer min-w-0"
         >
-          <div className="text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
+          <div className="text-[11.5px] sm:text-[12px] font-medium text-slate-600 dark:text-slate-400 truncate">
             Portal orders
           </div>
-          <div className="text-2xl sm:text-[26px] font-black mt-1 leading-tight tabular-nums text-[#0369A1] dark:text-sky-400">
+          <div className="text-xl sm:text-2xl lg:text-[26px] font-black mt-1 leading-tight tabular-nums text-[#0369A1] dark:text-sky-400">
             {kpiStats.portalOrders}
           </div>
         </button>
@@ -412,8 +413,8 @@ export default function CustomerPortalAccountsPage() {
       {/* Unified Accounts Table Card */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
         {/* Toolbar */}
-        <div className="p-3.5 sm:px-4 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px]">
+        <div className="p-3 sm:p-3.5 lg:px-4 lg:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="relative w-full lg:flex-1 lg:min-w-[200px]">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
             <Input
               value={accountSearch}
@@ -423,11 +424,11 @@ export default function CustomerPortalAccountsPage() {
             />
           </div>
 
-          <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap lg:flex-nowrap gap-2 w-full lg:w-auto lg:shrink-0">
             <SearchableSelect
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[115px]"
+              className="h-9 w-full sm:w-auto px-2.5 sm:px-3 text-[12px] sm:text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[115px]"
               aria-label="Filter by customer type"
             >
               <option value="ALL">All types</option>
@@ -439,7 +440,7 @@ export default function CustomerPortalAccountsPage() {
             <SearchableSelect
               value={accessFilter}
               onChange={(e) => setAccessFilter(e.target.value)}
-              className="h-9 px-3 text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-[125px]"
+              className="h-9 w-full sm:w-auto px-2.5 sm:px-3 text-[12px] sm:text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[125px]"
               aria-label="Filter by portal access status"
             >
               <option value="ALL">All access</option>
@@ -448,18 +449,39 @@ export default function CustomerPortalAccountsPage() {
               <option value="DISABLED">Disabled</option>
             </SearchableSelect>
 
+            {/* Mobile & Tablet Sort Selector (Hidden on desktop where table headers sort) */}
+            <div className="col-span-2 sm:col-span-1 lg:hidden">
+              <SearchableSelect
+                value={`${sortBy}:${sortDir}`}
+                onChange={(e) => {
+                  const [nextCol, nextDir] = String(e.target.value).split(':');
+                  if (nextCol) setSortBy(nextCol);
+                  if (nextDir) setSortDir(nextDir);
+                }}
+                className="h-9 w-full sm:w-auto px-2.5 sm:px-3 text-[12px] sm:text-[12.5px] font-medium rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-w-0 sm:min-w-[140px]"
+                aria-label="Sort customer accounts"
+              >
+                <option value="customer:asc">Sort: Name (A–Z)</option>
+                <option value="customer:desc">Sort: Name (Z–A)</option>
+                <option value="orders:desc">Sort: Most orders</option>
+                <option value="orders:asc">Sort: Fewest orders</option>
+                <option value="access:asc">Sort: Access status</option>
+                <option value="type:asc">Sort: Customer type</option>
+              </SearchableSelect>
+            </div>
+
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={clearFilters}
               disabled={!hasActiveFilters}
-              className="h-9 px-3.5 rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              className="h-9 w-full sm:w-auto px-3.5 rounded-lg border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-950 text-[12px] sm:text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer justify-center"
             >
               Clear
             </Button>
 
-            <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap pl-1">
+            <span className="flex items-center justify-end sm:justify-start text-[11.5px] sm:text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap sm:pl-1">
               Showing {filteredAccounts.length} of {accounts.length}
             </span>
           </div>
@@ -477,8 +499,8 @@ export default function CustomerPortalAccountsPage() {
           </div>
         ) : (
           <>
-            {/* Mobile & Tablet Cards (< 1024px) */}
-            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {/* Mobile & Tablet Cards (< 1024px) — 1 col on mobile, 2 cols on tablet */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3 md:p-3.5 md:bg-slate-50/40 dark:md:bg-slate-950/25">
               {filteredAccounts.map((acc) => {
                 const accessSt = getAccessStatus(acc);
                 const hasPortal = Boolean(acc.portalAccount);
@@ -489,49 +511,54 @@ export default function CustomerPortalAccountsPage() {
                     : '';
 
                 return (
-                  <div key={acc.customerId} className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-extrabold text-[13.5px] text-slate-900 dark:text-white truncate">
-                          {acc.name}
+                  <div
+                    key={acc.customerId}
+                    className="p-3.5 sm:p-4 space-y-2.5 min-w-0 bg-white dark:bg-slate-900 md:flex md:flex-col md:justify-between md:rounded-xl md:border md:border-slate-200/80 dark:md:border-slate-800 md:shadow-2xs"
+                  >
+                    <div className="space-y-2.5 min-w-0">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-[13.5px] text-slate-900 dark:text-white break-words leading-snug">
+                            {acc.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-all sm:break-words">
+                            {acc.phone || '—'}{acc.email ? ` • ${acc.email}` : ''}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          {acc.phone || '—'}{acc.email ? ` • ${acc.email}` : ''}
+                        <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700 whitespace-nowrap">
+                            {acc.customerType}
+                          </span>
+                          <AccessBadge status={accessSt} />
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                          {acc.customerType}
+
+                      <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-slate-600 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-950/50 rounded-lg px-2.5 py-2 border border-slate-100 dark:border-slate-800/80">
+                        <span className="min-w-0 break-all">
+                          Username:{' '}
+                          <strong className="font-mono text-slate-900 dark:text-white">
+                            {acc.portalAccount?.username || '—'}
+                          </strong>
                         </span>
-                        <AccessBadge status={accessSt} />
+                        <span className="whitespace-nowrap">
+                          Orders: <strong className="tabular-nums text-slate-900 dark:text-white">{acc.portalOrdersCount || 0}</strong>
+                        </span>
+                        {restrictedLabel && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 whitespace-nowrap">
+                            {restrictedLabel} only
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-slate-600 dark:text-slate-300">
-                      <span>
-                        Username:{' '}
-                        <strong className="font-mono text-slate-900 dark:text-white">
-                          {acc.portalAccount?.username || '—'}
-                        </strong>
-                      </span>
-                      <span>
-                        Orders: <strong className="tabular-nums">{acc.portalOrdersCount || 0}</strong>
-                      </span>
-                      {restrictedLabel && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
-                          {restrictedLabel} only
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center flex-wrap gap-1.5 pt-1">
+                    <div className={hasPortal ? 'grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-2 sm:gap-1.5 pt-1' : 'pt-1'}>
                       {hasPortal ? (
                         <>
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => handleCopy(acc.portalAccount.loginUrl, `url-${acc.customerId}`)}
-                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                            className="h-9 sm:h-8 w-full sm:w-auto px-2.5 sm:px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer justify-center"
                           >
                             {copiedId === `url-${acc.customerId}` ? 'Link copied' : 'Copy link'}
                           </Button>
@@ -544,7 +571,7 @@ export default function CustomerPortalAccountsPage() {
                                 `invite-${acc.customerId}`
                               )
                             }
-                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                            className="h-9 sm:h-8 w-full sm:w-auto px-2.5 sm:px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer justify-center"
                           >
                             {copiedId === `invite-${acc.customerId}` ? 'Invite copied' : 'Copy invite'}
                           </Button>
@@ -555,14 +582,14 @@ export default function CustomerPortalAccountsPage() {
                             onClick={() =>
                               toggleAccountMut.mutate({ id: acc.portalAccount.id, regenerateLink: false })
                             }
-                            className="h-8 px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+                            className="h-9 sm:h-8 w-full sm:w-auto px-2.5 sm:px-3 rounded-lg text-[11.5px] font-semibold cursor-pointer justify-center"
                           >
                             {acc.portalAccount.isActive ? 'Disable' : 'Enable'}
                           </Button>
                           <Button
                             size="sm"
                             onClick={() => openEditModal(acc)}
-                            className="h-8 px-3.5 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer"
+                            className="h-9 sm:h-8 w-full sm:w-auto px-3.5 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer justify-center"
                           >
                             Edit
                           </Button>
@@ -571,7 +598,7 @@ export default function CustomerPortalAccountsPage() {
                         <Button
                           size="sm"
                           onClick={() => openCreateModal(acc)}
-                          className="h-8 px-4 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer"
+                          className="h-9 sm:h-8 w-full sm:w-auto px-4 rounded-lg text-[11.5px] font-semibold bg-[#4F46E5] hover:bg-indigo-700 text-white cursor-pointer justify-center"
                         >
                           Create login &amp; link
                         </Button>
