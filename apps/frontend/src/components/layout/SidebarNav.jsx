@@ -14,6 +14,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
+  PencilLine,
+  Archive,
 } from 'lucide-react';
 import {
   getGroupIconSpec,
@@ -22,6 +25,30 @@ import {
   stripLeadingEmoji,
 } from './sidebarIcons';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
+import {
+  EMPTY_LAYOUT,
+  MAX_SAVED_LAYOUTS,
+  MAX_LABEL_LENGTH,
+  cloneLayout,
+  getItemKey,
+  getNextDefaultLayoutName,
+  reorderArray,
+  getOrderMerged,
+  getCustomLabel,
+  isArchivedSection,
+  isArchivedEntry,
+  isArchivedItem,
+  sanitizeLayoutForSave,
+} from './sidebarLayoutUtils';
+import { useUserSidebarLayouts } from './useUserSidebarLayouts';
+import {
+  SidebarLayoutToolbar,
+  SidebarSavedLayoutsList,
+  SidebarStatusBanner,
+  SidebarArchivedList,
+} from './SidebarCustomizePanels';
+import SidebarSaveLayoutModal from './SidebarSaveLayoutModal';
 
 const SIDEBAR_SECTIONS = [
   {
@@ -188,6 +215,83 @@ const AnimatedPlusMinus = ({ expanded, active }) => (
   </span>
 );
 
+/**
+ * Only two inline edit-mode item actions: Rename and Archive (no Hide option).
+ */
+const EditItemActions = ({ label, onRename, onArchive }) => (
+  <span className="relative z-20 flex flex-shrink-0 items-center gap-0.5">
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onRename();
+      }}
+      title={`Rename "${label}"`}
+      aria-label={`Rename ${label}`}
+      className="rounded-md p-1 text-slate-400 transition-colors hover:bg-indigo-100 hover:text-indigo-600 dark:hover:bg-indigo-900/50 dark:hover:text-indigo-300"
+    >
+      <PencilLine className="h-3 w-3" />
+    </button>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onArchive();
+      }}
+      title={`Archive "${label}"`}
+      aria-label={`Archive ${label}`}
+      className="rounded-md p-1 text-slate-400 transition-colors hover:bg-amber-100 hover:text-amber-700 dark:hover:bg-amber-950/60 dark:hover:text-amber-400"
+    >
+      <Archive className="h-3 w-3" />
+    </button>
+  </span>
+);
+
+const InlineRenameInput = ({ value, onCommit, onCancel }) => {
+  const [text, setText] = useState(value);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  const commit = () => {
+    const trimmed = text.replace(/\s+/g, ' ').trim();
+    if (trimmed) onCommit(trimmed.slice(0, MAX_LABEL_LENGTH));
+    else onCancel();
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      value={text}
+      maxLength={MAX_LABEL_LENGTH}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      onBlur={commit}
+      className="relative z-20 min-w-0 flex-1 rounded-md border border-indigo-400 bg-white px-1.5 py-0.5 text-[12px] font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:bg-slate-800 dark:text-slate-100"
+      aria-label="Rename menu item"
+    />
+  );
+};
+
 const SidebarNav = ({
   location,
   sidebarSearch,
@@ -198,6 +302,8 @@ const SidebarNav = ({
   setIsMobileMenuOpen,
   sidebarLayout = [],
   filteredMenuGroups = [],
+  roleFilteredMenuGroups = null,
+  roleVisibility = null,
   expandedGroups = {},
   setExpandedGroups,
   toggleGroup,
@@ -212,7 +318,6 @@ const SidebarNav = ({
   getItemBadgeColor,
 }) => {
   const isDesktop = useIsDesktop();
-  // Mobile drawer is always expanded even when desktop icon-rail preference is collapsed
   const collapsed = isSidebarCollapsed && isDesktop;
   const companyName = useCompanyStore((s) => s.company?.companyName);
   const fetchCompany = useCompanyStore((s) => s.fetchCompany);
@@ -225,6 +330,38 @@ const SidebarNav = ({
 
   const displayCompanyName = String(companyName || '').trim() || 'ERP';
   const isLongCompanyName = displayCompanyName.length > 14;
+
+  // Persisted per-user layouts (PostgreSQL via Prisma /api/layouts)
+  const {
+    layouts: savedLayouts,
+    activeLayoutId,
+    statusMessage,
+    showStatus,
+    clearStatus,
+    switchActiveLayout,
+    createNewLayout,
+    updateExistingLayout,
+    deleteSavedLayout,
+  } = useUserSidebarLayouts(true);
+
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [editingLayoutId, setEditingLayoutId] = useState(null); // null = Default or creating new
+  const [draftLayout, setDraftLayout] = useState(EMPTY_LAYOUT);
+  const [renamingKey, setRenamingKey] = useState(null); // e.g. 'section:overview' | 'entry:assetManagement' | 'item:/asset-management/requests'
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveModalError, setSaveModalError] = useState('');
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [dragInfo, setDragInfo] = useState(null); // { scope, parentId, id }
+  const [dropTarget, setDropTarget] = useState(null); // { scope, parentId, id }
+
+  const activeSavedLayout = useMemo(
+    () => savedLayouts.find((l) => l.id === activeLayoutId) || null,
+    [savedLayouts, activeLayoutId]
+  );
+
+  const effectiveLayout = isEditMode
+    ? draftLayout
+    : activeSavedLayout?.layout || EMPTY_LAYOUT;
 
   const [flyout, setFlyout] = useState(null);
   const closeTimerRef = useRef(null);
@@ -262,29 +399,37 @@ const SidebarNav = ({
     [collapsed, clearCloseTimer, location.pathname]
   );
 
-  // Derive visible flyout so it closes cleanly on collapse toggle or route change without an effect
   const activeFlyout =
     collapsed && flyout && flyout.pathname === location.pathname ? flyout : null;
 
   useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
-  // Close mobile drawer or flyout on Escape
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !saveModalOpen && !renamingKey) {
         setFlyout(null);
         if (isMobileMenuOpen) setIsMobileMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isMobileMenuOpen, setIsMobileMenuOpen]);
+  }, [isMobileMenuOpen, setIsMobileMenuOpen, saveModalOpen, renamingKey]);
 
-  // Auto-close mobile drawer when navigating to a new route
-  const handleLinkClick = useCallback(() => {
-    setFlyout(null);
-    if (!isDesktop) setIsMobileMenuOpen(false);
-  }, [isDesktop, setIsMobileMenuOpen]);
+  const handleLinkClick = useCallback(
+    (e) => {
+      if (isEditMode) {
+        e?.preventDefault();
+        return;
+      }
+      setFlyout(null);
+      if (!isDesktop) setIsMobileMenuOpen(false);
+    },
+    [isDesktop, setIsMobileMenuOpen, isEditMode]
+  );
+
+  // Use pre-search role-filtered data when provided so renaming/archiving/searching work accurately
+  const sourceGroups = roleFilteredMenuGroups || filteredMenuGroups;
+  const sourceVisibility = roleVisibility || visibility;
 
   const layoutMap = useMemo(() => {
     const map = new Map();
@@ -294,9 +439,9 @@ const SidebarNav = ({
 
   const groupMap = useMemo(() => {
     const map = new Map();
-    filteredMenuGroups.forEach((g) => map.set(g.id, g));
+    sourceGroups.forEach((g) => map.set(g.id, g));
     return map;
-  }, [filteredMenuGroups]);
+  }, [sourceGroups]);
 
   const standaloneDefs = useMemo(() => {
     const p = location.pathname;
@@ -306,7 +451,7 @@ const SidebarNav = ({
         label: 'Production Dashboard',
         to: '/dashboard/production',
         icon: LayoutDashboard,
-        visible: Boolean(visibility.showProductionDashboard),
+        visible: Boolean(sourceVisibility.showProductionDashboard),
         active: p === '/dashboard/production',
         accent: 'indigo',
       },
@@ -315,7 +460,7 @@ const SidebarNav = ({
         label: 'Lab / Quality Control',
         to: '/dashboard/lab',
         icon: FlaskConical,
-        visible: Boolean(visibility.showLabDashboard),
+        visible: Boolean(sourceVisibility.showLabDashboard),
         active: p === '/dashboard/lab',
         accent: 'indigo',
       },
@@ -324,7 +469,7 @@ const SidebarNav = ({
         label: 'Inventory / Stock',
         to: '/dashboard/inventory',
         icon: Package,
-        visible: Boolean(visibility.showInventoryDashboard),
+        visible: Boolean(sourceVisibility.showInventoryDashboard),
         active: p === '/dashboard/inventory',
         accent: 'indigo',
       },
@@ -333,7 +478,7 @@ const SidebarNav = ({
         label: 'Dashboard',
         to: dashboardPath,
         icon: LayoutDashboard,
-        visible: Boolean(visibility.showDashboard),
+        visible: Boolean(sourceVisibility.showDashboard),
         active: p === dashboardPath,
         accent: 'indigo',
       },
@@ -342,7 +487,7 @@ const SidebarNav = ({
         label: 'Operations Calendar',
         to: '/calendar',
         icon: Calendar,
-        visible: Boolean(visibility.showCalendar),
+        visible: Boolean(sourceVisibility.showCalendar),
         active: p === '/calendar',
         accent: 'indigo',
       },
@@ -351,15 +496,15 @@ const SidebarNav = ({
         label: 'Notifications Center',
         to: '/notifications',
         icon: Bell,
-        visible: Boolean(visibility.showNotifications),
+        visible: Boolean(sourceVisibility.showNotifications),
         active: p === '/notifications',
         accent: 'indigo',
       },
     };
-  }, [location.pathname, visibility, dashboardPath]);
+  }, [location.pathname, sourceVisibility, dashboardPath]);
 
-  // Organize every visible layout entry into clean ERP sections (no data dropped)
-  const sections = useMemo(() => {
+  // Base canonical sections built from live ERP menu registry (before user reorder/rename/archive/search)
+  const baseSections = useMemo(() => {
     const usedIds = new Set();
 
     const resolveEntry = (id) => {
@@ -387,7 +532,6 @@ const SidebarNav = ({
       return { id: sec.id, label: sec.label, items };
     }).filter((sec) => sec.items.length > 0);
 
-    // Safety net: append any future layout entry not yet mapped to a section
     const extras = [];
     sidebarLayout.forEach((entry) => {
       if (usedIds.has(entry.id)) return;
@@ -399,6 +543,162 @@ const SidebarNav = ({
     }
     return built;
   }, [layoutMap, groupMap, standaloneDefs, sidebarLayout]);
+
+  // Apply user layout (section order, scoped entry order, scoped submenu order, renames, archive) + search
+  const { sections, archivedDisplayItems } = useMemo(() => {
+    const searchTrim = String(sidebarSearch || '').trim();
+    const baseSecMap = new Map(baseSections.map((s) => [s.id, s]));
+    const orderedSecIds = getOrderMerged(
+      effectiveLayout.sectionOrder,
+      baseSections.map((s) => s.id)
+    );
+
+    const archivedList = [];
+    const builtSections = [];
+
+    for (const secId of orderedSecIds) {
+      const baseSec = baseSecMap.get(secId);
+      if (!baseSec) continue;
+
+      const secLabel = getCustomLabel(effectiveLayout, `section:${secId}`, baseSec.label);
+      if (isArchivedSection(effectiveLayout, secId)) {
+        archivedList.push({ kind: 'section', id: secId, label: secLabel });
+        continue;
+      }
+
+      const baseEntryMap = new Map(
+        baseSec.items.map((ent) => [ent.kind === 'link' ? ent.def.id : ent.group.id, ent])
+      );
+      const orderedEntryIds = getOrderMerged(
+        effectiveLayout.sectionItemOrders?.[secId],
+        [...baseEntryMap.keys()]
+      );
+
+      const visibleEntries = [];
+      for (const entryId of orderedEntryIds) {
+        const entry = baseEntryMap.get(entryId);
+        if (!entry) continue;
+
+        const baseEntryLabel = entry.kind === 'link' ? entry.def.label : entry.group.title;
+        const entryLabel = getCustomLabel(effectiveLayout, `entry:${entryId}`, baseEntryLabel);
+
+        if (isArchivedEntry(effectiveLayout, entryId)) {
+          archivedList.push({ kind: 'entry', id: entryId, label: entryLabel });
+          continue;
+        }
+
+        if (entry.kind === 'link') {
+          if (!searchTrim || fuzzyMatch([entryLabel], searchTrim)) {
+            visibleEntries.push({
+              kind: 'link',
+              def: { ...entry.def, label: entryLabel },
+            });
+          }
+          continue;
+        }
+
+        // Group entry: reorder items strictly within this group, exclude archived items, apply renames
+        const g = entry.group;
+        const rawItems = g.filteredItems || [];
+        const rawItemMap = new Map(rawItems.map((it) => [getItemKey(it), it]));
+        const orderedChildKeys = getOrderMerged(
+          effectiveLayout.groupChildOrders?.[g.id],
+          [...rawItemMap.keys()]
+        );
+
+        const resolvedGroupItems = [];
+        for (const itemKey of orderedChildKeys) {
+          const item = rawItemMap.get(itemKey);
+          if (!item) continue;
+          const baseItemLabel = stripLeadingEmoji(item.name);
+          const itemLabel = getCustomLabel(effectiveLayout, `item:${itemKey}`, baseItemLabel);
+
+          if (isArchivedItem(effectiveLayout, itemKey)) {
+            archivedList.push({ kind: 'item', id: itemKey, label: itemLabel });
+            continue;
+          }
+
+          if (item.isNested) {
+            const rawChildren = item.children || [];
+            const rawChildMap = new Map(rawChildren.map((c) => [c.path, c]));
+            const orderedNestedKeys = getOrderMerged(
+              effectiveLayout.nestedChildOrders?.[item.id],
+              [...rawChildMap.keys()]
+            );
+            const resolvedChildren = [];
+            for (const subPath of orderedNestedKeys) {
+              const child = rawChildMap.get(subPath);
+              if (!child) continue;
+              const baseSubLabel = stripLeadingEmoji(child.name);
+              const subLabel = getCustomLabel(effectiveLayout, `item:${subPath}`, baseSubLabel);
+              if (isArchivedItem(effectiveLayout, subPath)) {
+                archivedList.push({ kind: 'item', id: subPath, label: subLabel });
+                continue;
+              }
+              resolvedChildren.push({ ...child, displayName: subLabel });
+            }
+            if (resolvedChildren.length > 0 || isEditMode) {
+              resolvedGroupItems.push({
+                ...item,
+                itemKey,
+                displayName: itemLabel,
+                children: resolvedChildren,
+              });
+            }
+          } else {
+            resolvedGroupItems.push({
+              ...item,
+              itemKey,
+              displayName: itemLabel,
+            });
+          }
+        }
+
+        if (resolvedGroupItems.length === 0 && !isEditMode) continue;
+
+        if (!searchTrim || isEditMode) {
+          visibleEntries.push({
+            kind: 'group',
+            group: { ...g, title: entryLabel, filteredItems: resolvedGroupItems },
+          });
+          continue;
+        }
+
+        const groupMatches = fuzzyMatch([entryLabel], searchTrim);
+        const matchedItems = resolvedGroupItems.filter((item) => {
+          if (item.isNested) {
+            return (
+              fuzzyMatch([item.displayName], searchTrim) ||
+              item.children?.some((c) => fuzzyMatch([c.displayName], searchTrim))
+            );
+          }
+          return fuzzyMatch([item.displayName], searchTrim);
+        });
+
+        if (groupMatches) {
+          visibleEntries.push({
+            kind: 'group',
+            group: { ...g, title: entryLabel, filteredItems: resolvedGroupItems, forceExpand: true },
+          });
+        } else if (matchedItems.length > 0) {
+          visibleEntries.push({
+            kind: 'group',
+            group: { ...g, title: entryLabel, filteredItems: matchedItems, forceExpand: true },
+          });
+        }
+      }
+
+      if (visibleEntries.length > 0 || (isEditMode && !searchTrim)) {
+        builtSections.push({
+          id: secId,
+          label: secLabel,
+          items: visibleEntries,
+        });
+      }
+    }
+
+    return { sections: builtSections, archivedDisplayItems: archivedList };
+  }, [baseSections, effectiveLayout, sidebarSearch, isEditMode]);
 
   const totalMatches = useMemo(
     () =>
@@ -413,6 +713,265 @@ const SidebarNav = ({
         0
       ),
     [sections]
+  );
+
+  // ── Layout Edit Mode Actions ──────────────────────────────────────────────
+  const enterEditMode = useCallback(
+    (layoutObj = null, targetId = null) => {
+      const source = layoutObj ? cloneLayout(layoutObj) : cloneLayout(activeSavedLayout?.layout || EMPTY_LAYOUT);
+      setDraftLayout(source);
+      setEditingLayoutId(targetId !== null ? targetId : activeLayoutId);
+      setIsEditMode(true);
+      setRenamingKey(null);
+      setSaveModalError('');
+      setDragInfo(null);
+      setDropTarget(null);
+    },
+    [activeSavedLayout, activeLayoutId]
+  );
+
+  const handleToggleEdit = useCallback(() => {
+    if (isEditMode) {
+      setIsEditMode(false);
+      setRenamingKey(null);
+      setDragInfo(null);
+      setDropTarget(null);
+      showStatus('Changes cancelled', 'info', 2500);
+      return;
+    }
+    enterEditMode(activeSavedLayout?.layout || EMPTY_LAYOUT, activeLayoutId);
+  }, [isEditMode, enterEditMode, activeSavedLayout, activeLayoutId, showStatus]);
+
+  const handleLoadDefaultInEdit = useCallback(() => {
+    setDraftLayout(cloneLayout(EMPTY_LAYOUT));
+    setEditingLayoutId(activeLayoutId);
+    setIsEditMode(true);
+    setRenamingKey(null);
+    setSaveModalError('');
+    showStatus('Loaded default menu (not saved yet)', 'info', 3000);
+  }, [activeLayoutId, showStatus]);
+
+  const handleCancelEdit = useCallback(() => {
+    setIsEditMode(false);
+    setRenamingKey(null);
+    setSaveModalOpen(false);
+    setSaveModalError('');
+    setDragInfo(null);
+    setDropTarget(null);
+    showStatus('Editing cancelled — unsaved changes discarded', 'info', 3000);
+  }, [showStatus]);
+
+  const handleEditSavedLayout = useCallback(
+    (layoutId) => {
+      if (isEditMode) return;
+      const found = savedLayouts.find((l) => l.id === layoutId);
+      if (!found) return;
+      enterEditMode(found.layout, found.id);
+    },
+    [isEditMode, savedLayouts, enterEditMode]
+  );
+
+  const handleRenameCommit = useCallback((labelKey, nextText) => {
+    setDraftLayout((prev) => ({
+      ...prev,
+      labels: { ...prev.labels, [labelKey]: nextText },
+    }));
+    setRenamingKey(null);
+  }, []);
+
+  const handleArchive = useCallback((kind, id) => {
+    setDraftLayout((prev) => {
+      const bucket = kind === 'section' ? 'sections' : kind === 'entry' ? 'entries' : 'items';
+      const existing = prev.archived?.[bucket] || [];
+      if (existing.includes(id)) return prev;
+      return {
+        ...prev,
+        archived: {
+          ...prev.archived,
+          [bucket]: [...existing, id],
+        },
+      };
+    });
+    setRenamingKey(null);
+  }, []);
+
+  const handleRestore = useCallback(
+    (kind, id) => {
+      if (!isEditMode) {
+        // Allow quick restore directly into edit mode so user can save changes explicitly
+        const base = cloneLayout(activeSavedLayout?.layout || EMPTY_LAYOUT);
+        const bucket = kind === 'section' ? 'sections' : kind === 'entry' ? 'entries' : 'items';
+        base.archived = {
+          ...base.archived,
+          [bucket]: (base.archived?.[bucket] || []).filter((x) => x !== id),
+        };
+        setDraftLayout(base);
+        setEditingLayoutId(activeLayoutId);
+        setIsEditMode(true);
+        showStatus('Restored item — click Save to keep changes', 'info', 3200);
+        return;
+      }
+      setDraftLayout((prev) => {
+        const bucket = kind === 'section' ? 'sections' : kind === 'entry' ? 'entries' : 'items';
+        return {
+          ...prev,
+          archived: {
+            ...prev.archived,
+            [bucket]: (prev.archived?.[bucket] || []).filter((x) => x !== id),
+          },
+        };
+      });
+    },
+    [isEditMode, activeSavedLayout, activeLayoutId, showStatus]
+  );
+
+  // Scoped Drag-and-Drop handlers (enforces strict parent boundary!)
+  const startDrag = useCallback((e, scope, parentId, id) => {
+    if (!isEditMode || collapsed) return;
+    e.stopPropagation();
+    const meta = { scope, parentId, id };
+    setDragInfo(meta);
+    try {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', JSON.stringify(meta));
+    } catch {
+      // ignore synthetic drag errors
+    }
+  }, [isEditMode, collapsed]);
+
+  const allowDrop = useCallback((e, scope, parentId, id) => {
+    if (!dragInfo) return;
+    if (dragInfo.scope !== scope || dragInfo.parentId !== parentId || dragInfo.id === id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.dataTransfer.dropEffect = 'move';
+    } catch {
+      // ignore
+    }
+    if (!dropTarget || dropTarget.id !== id || dropTarget.scope !== scope || dropTarget.parentId !== parentId) {
+      setDropTarget({ scope, parentId, id });
+    }
+  }, [dragInfo, dropTarget]);
+
+  const handleDrop = useCallback((e, scope, parentId, targetId) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const active = dragInfo;
+    setDragInfo(null);
+    setDropTarget(null);
+    if (!active || active.scope !== scope || active.parentId !== parentId || active.id === targetId) {
+      return;
+    }
+
+    setDraftLayout((prev) => {
+      if (scope === 'section') {
+        const liveIds = baseSections.map((s) => s.id);
+        const merged = getOrderMerged(prev.sectionOrder, liveIds);
+        return { ...prev, sectionOrder: reorderArray(merged, active.id, targetId) };
+      }
+      if (scope === 'entry') {
+        const sec = baseSections.find((s) => s.id === parentId);
+        const liveIds = (sec?.items || []).map((it) => (it.kind === 'link' ? it.def.id : it.group.id));
+        const merged = getOrderMerged(prev.sectionItemOrders?.[parentId], liveIds);
+        return {
+          ...prev,
+          sectionItemOrders: {
+            ...prev.sectionItemOrders,
+            [parentId]: reorderArray(merged, active.id, targetId),
+          },
+        };
+      }
+      if (scope === 'item') {
+        const grp = groupMap.get(parentId);
+        const liveIds = (grp?.filteredItems || []).map((it) => getItemKey(it));
+        const merged = getOrderMerged(prev.groupChildOrders?.[parentId], liveIds);
+        return {
+          ...prev,
+          groupChildOrders: {
+            ...prev.groupChildOrders,
+            [parentId]: reorderArray(merged, active.id, targetId),
+          },
+        };
+      }
+      if (scope === 'nested') {
+        let liveIds = [];
+        for (const grp of groupMap.values()) {
+          const foundNested = (grp.filteredItems || []).find((it) => it.isNested && it.id === parentId);
+          if (foundNested) {
+            liveIds = (foundNested.children || []).map((c) => c.path);
+            break;
+          }
+        }
+        const merged = getOrderMerged(prev.nestedChildOrders?.[parentId], liveIds);
+        return {
+          ...prev,
+          nestedChildOrders: {
+            ...prev.nestedChildOrders,
+            [parentId]: reorderArray(merged, active.id, targetId),
+          },
+        };
+      }
+      return prev;
+    });
+  }, [dragInfo, baseSections, groupMap]);
+
+  const endDrag = useCallback(() => {
+    setDragInfo(null);
+    setDropTarget(null);
+  }, []);
+
+  const handleOpenSaveModal = useCallback(() => {
+    setSaveModalError('');
+    setSaveModalOpen(true);
+  }, []);
+
+  const handleSavePrimary = useCallback(async (rawName) => {
+    setSavingLayout(true);
+    setSaveModalError('');
+    const payload = sanitizeLayoutForSave(draftLayout, baseSections, groupMap);
+    try {
+      const result = editingLayoutId
+        ? await updateExistingLayout(editingLayoutId, rawName || savedLayouts.find((l) => l.id === editingLayoutId)?.name || '', payload)
+        : await createNewLayout(rawName, payload);
+
+      if (!result.ok) {
+        setSaveModalError(result.error || 'Save failed.');
+        return;
+      }
+      setSaveModalOpen(false);
+      setIsEditMode(false);
+      setRenamingKey(null);
+      setDragInfo(null);
+      setDropTarget(null);
+    } finally {
+      setSavingLayout(false);
+    }
+  }, [draftLayout, baseSections, groupMap, editingLayoutId, savedLayouts, updateExistingLayout, createNewLayout]);
+
+  const handleSaveAsNew = useCallback(async (rawName) => {
+    setSavingLayout(true);
+    setSaveModalError('');
+    const payload = sanitizeLayoutForSave(draftLayout, baseSections, groupMap);
+    try {
+      const result = await createNewLayout(rawName, payload);
+      if (!result.ok) {
+        setSaveModalError(result.error || 'Save failed.');
+        return;
+      }
+      setSaveModalOpen(false);
+      setIsEditMode(false);
+      setRenamingKey(null);
+      setDragInfo(null);
+      setDropTarget(null);
+    } finally {
+      setSavingLayout(false);
+    }
+  }, [draftLayout, baseSections, groupMap, createNewLayout]);
+
+  const editingLayoutObj = useMemo(
+    () => (editingLayoutId ? savedLayouts.find((l) => l.id === editingLayoutId) || null : null),
+    [editingLayoutId, savedLayouts]
   );
 
   // Choose ONE unique key to own the shared-element gliding active pill
@@ -472,7 +1031,7 @@ const SidebarNav = ({
         )}
       </AnimatePresence>
 
-      {/* Main Sidebar Container */}
+      {/* Main Sidebar Container (Preserves Exact Existing Visual Layout) */}
       <aside
         style={{ transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
         className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200 bg-white shadow-2xl transition-[transform,width] duration-300 dark:border-slate-800 dark:bg-slate-900 md:relative md:translate-x-0 md:shadow-none ${
@@ -571,6 +1130,27 @@ const SidebarNav = ({
           )}
         </div>
 
+        {/* Customization Icon Toolbar & Saved Layouts List (Expanded / Mobile Drawer Only) */}
+        {!collapsed && (
+          <>
+            <SidebarLayoutToolbar
+              isEditMode={isEditMode}
+              onToggleEdit={handleToggleEdit}
+              onLoadDefault={handleLoadDefaultInEdit}
+              onOpenSave={handleOpenSaveModal}
+              onCancelEdit={handleCancelEdit}
+            />
+            <SidebarSavedLayoutsList
+              layouts={savedLayouts}
+              activeLayoutId={activeLayoutId}
+              isEditMode={isEditMode}
+              onSelectLayout={switchActiveLayout}
+              onEditLayout={handleEditSavedLayout}
+              onDeleteLayout={deleteSavedLayout}
+            />
+          </>
+        )}
+
         {/* Search Input (Expanded / Mobile Drawer) */}
         <AnimatePresence initial={false}>
           {!collapsed && (
@@ -582,7 +1162,7 @@ const SidebarNav = ({
               transition={{ duration: 0.2, ease: ACCORDION_EASE }}
               className="flex-shrink-0 overflow-hidden"
             >
-              <div className="px-3 pb-2 pt-3">
+              <div className="px-3 pb-2 pt-2.5">
                 <div className="relative flex items-center">
                   <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
                   <input
@@ -626,7 +1206,7 @@ const SidebarNav = ({
         <nav
           ref={navRef}
           onScroll={() => setFlyout(null)}
-          className="scrollbar-thin flex-1 overflow-y-auto overflow-x-hidden scroll-smooth px-2.5 pb-4 pt-2"
+          className="scrollbar-thin flex-1 overflow-y-auto overflow-x-hidden scroll-smooth px-2.5 pb-4 pt-1.5"
         >
           {sections.length === 0 ? (
             <motion.div
@@ -652,453 +1232,713 @@ const SidebarNav = ({
               )}
             </motion.div>
           ) : (
-            sections.map((section, sectionIdx) => (
-              <div
-                key={section.id}
-                className={sectionIdx > 0 ? (collapsed ? 'mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80' : 'mt-5') : ''}
-              >
-                {/* Uppercase Section Header */}
-                {!collapsed && (
-                  <div className="mb-1.5 flex items-center px-3">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-                      {section.label}
-                    </span>
-                  </div>
-                )}
+            sections.map((section, sectionIdx) => {
+              const secDropActive =
+                dropTarget?.scope === 'section' && dropTarget?.id === section.id;
+              const secRenameKey = `section:${section.id}`;
 
-                <div className="space-y-1">
-                  {section.items.map((entry) => {
-                    if (entry.kind === 'link') {
-                      const { def } = entry;
-                      const iconSpec = getStandaloneIconSpec(def.id, def.icon);
-                      const isRose = def.accent === 'rose';
-                      const ownPill = primaryPillKey === `link:${def.id}`;
+              return (
+                <div
+                  key={section.id}
+                  draggable={isEditMode && !collapsed && renamingKey !== secRenameKey}
+                  onDragStart={(e) => startDrag(e, 'section', 'root', section.id)}
+                  onDragOver={(e) => allowDrop(e, 'section', 'root', section.id)}
+                  onDrop={(e) => handleDrop(e, 'section', 'root', section.id)}
+                  onDragEnd={endDrag}
+                  className={`${
+                    sectionIdx > 0
+                      ? collapsed
+                        ? 'mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80'
+                        : 'mt-4'
+                      : ''
+                  } ${
+                    secDropActive
+                      ? 'rounded-xl ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/25'
+                      : ''
+                  }`}
+                >
+                  {/* Uppercase Section Header */}
+                  {!collapsed && (
+                    <div
+                      className={`mb-1.5 flex items-center justify-between gap-1 px-2 ${
+                        isEditMode ? 'rounded-lg bg-slate-50/80 py-1 dark:bg-slate-800/40' : 'px-3'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-1">
+                        {isEditMode && (
+                          <GripVertical
+                            className="h-3.5 w-3.5 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isEditMode && renamingKey === secRenameKey ? (
+                          <InlineRenameInput
+                            value={section.label}
+                            onCommit={(next) => handleRenameCommit(secRenameKey, next)}
+                            onCancel={() => setRenamingKey(null)}
+                          />
+                        ) : (
+                          <span className="truncate text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                            {section.label}
+                          </span>
+                        )}
+                      </div>
+                      {isEditMode && renamingKey !== secRenameKey && (
+                        <EditItemActions
+                          label={section.label}
+                          onRename={() => setRenamingKey(secRenameKey)}
+                          onArchive={() => handleArchive('section', section.id)}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    {section.items.map((entry) => {
+                      if (entry.kind === 'link') {
+                        const { def } = entry;
+                        const iconSpec = getStandaloneIconSpec(def.id, def.icon);
+                        const isRose = def.accent === 'rose';
+                        const ownPill = primaryPillKey === `link:${def.id}`;
+                        const entryRenameKey = `entry:${def.id}`;
+                        const entryDropActive =
+                          dropTarget?.scope === 'entry' &&
+                          dropTarget?.parentId === section.id &&
+                          dropTarget?.id === def.id;
+
+                        return (
+                          <div
+                            key={def.id}
+                            draggable={isEditMode && !collapsed && renamingKey !== entryRenameKey}
+                            onDragStart={(e) => startDrag(e, 'entry', section.id, def.id)}
+                            onDragOver={(e) => allowDrop(e, 'entry', section.id, def.id)}
+                            onDrop={(e) => handleDrop(e, 'entry', section.id, def.id)}
+                            onDragEnd={endDrag}
+                            className={`relative flex ${collapsed ? 'justify-center' : ''} ${
+                              entryDropActive
+                                ? 'rounded-xl ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                                : ''
+                            }`}
+                            onMouseEnter={(e) =>
+                              openFlyout(
+                                {
+                                  type: 'link',
+                                  label: def.label,
+                                  accent: def.accent,
+                                  iconSpec,
+                                },
+                                e.currentTarget
+                              )
+                            }
+                            onMouseLeave={scheduleCloseFlyout}
+                          >
+                            <motion.div
+                              whileHover={collapsed ? { scale: 1.06 } : isEditMode ? undefined : { x: 2 }}
+                              whileTap={isEditMode ? undefined : { scale: 0.97 }}
+                              transition={{ duration: 0.16, ease: ACCORDION_EASE }}
+                              className={collapsed ? 'w-11' : 'w-full'}
+                            >
+                              <Link
+                                to={def.to}
+                                onClick={handleLinkClick}
+                                aria-current={def.active ? 'page' : undefined}
+                                className={`group/btn relative flex items-center rounded-xl transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                                  collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2 px-2.5 py-2'
+                                } ${
+                                  def.active
+                                    ? isRose
+                                      ? 'font-semibold text-rose-700 dark:text-rose-400'
+                                      : 'font-semibold text-indigo-700 dark:text-indigo-400'
+                                    : 'border border-transparent text-slate-600 hover:bg-slate-100/90 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                {def.active &&
+                                  (ownPill ? (
+                                    <motion.span
+                                      layoutId="sidebarActivePill"
+                                      transition={SPRING_PILL}
+                                      className={`absolute inset-0 z-0 rounded-xl border shadow-sm ${
+                                        isRose
+                                          ? 'border-rose-200 bg-rose-50 dark:border-rose-900/40 dark:bg-rose-500/10'
+                                          : 'border-indigo-100 bg-indigo-50 dark:border-indigo-900/40 dark:bg-indigo-500/10'
+                                      }`}
+                                    />
+                                  ) : (
+                                    <span
+                                      className={`absolute inset-0 rounded-xl border shadow-sm ${
+                                        isRose
+                                          ? 'border-rose-200 bg-rose-50 dark:border-rose-900/40 dark:bg-rose-500/10'
+                                          : 'border-indigo-100 bg-indigo-50 dark:border-indigo-900/40 dark:bg-indigo-500/10'
+                                      }`}
+                                    />
+                                  ))}
+
+                                {isEditMode && !collapsed && (
+                                  <GripVertical
+                                    className="relative z-10 h-3.5 w-3.5 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                                    aria-hidden="true"
+                                  />
+                                )}
+
+                                <MiniIconBadge
+                                  icon={iconSpec.icon}
+                                  toneClass={iconSpec.toneClass}
+                                  size={collapsed ? 'md' : 'top'}
+                                  active={def.active}
+                                />
+
+                                {!collapsed &&
+                                  (isEditMode && renamingKey === entryRenameKey ? (
+                                    <InlineRenameInput
+                                      value={def.label}
+                                      onCommit={(next) => handleRenameCommit(entryRenameKey, next)}
+                                      onCancel={() => setRenamingKey(null)}
+                                    />
+                                  ) : (
+                                    <span className="relative z-10 flex-1 truncate text-left text-[13px] font-medium">
+                                      {def.label}
+                                    </span>
+                                  ))}
+
+                                {isEditMode && !collapsed && renamingKey !== entryRenameKey && (
+                                  <EditItemActions
+                                    label={def.label}
+                                    onRename={() => setRenamingKey(entryRenameKey)}
+                                    onArchive={() => handleArchive('entry', def.id)}
+                                  />
+                                )}
+
+                                {collapsed && def.active && (
+                                  <span
+                                    className={`absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full ${
+                                      isRose ? 'bg-rose-500 dark:bg-rose-400' : 'bg-indigo-600 dark:bg-indigo-400'
+                                    }`}
+                                  />
+                                )}
+                              </Link>
+                            </motion.div>
+                          </div>
+                        );
+                      }
+
+                      const { group } = entry;
+                      const groupIconSpec = getGroupIconSpec(group.id, group.icon);
+                      const isExpanded = Boolean(expandedGroups[group.id]) || Boolean(group.forceExpand);
+                      const visibleItems = group.filteredItems;
+                      const groupBadgeCount = getGroupBadgeCount(group.id);
+                      const hasActiveChild = visibleItems.some((item) =>
+                        item.isNested
+                          ? item.children?.some((child) => isItemActive(child.path))
+                          : isItemActive(item.path)
+                      );
+                      const groupRenameKey = `entry:${group.id}`;
+                      const groupDropActive =
+                        dropTarget?.scope === 'entry' &&
+                        dropTarget?.parentId === section.id &&
+                        dropTarget?.id === group.id;
 
                       return (
                         <div
-                          key={def.id}
-                          className={`relative flex ${collapsed ? 'justify-center' : ''}`}
+                          key={group.id}
+                          draggable={isEditMode && !collapsed && renamingKey !== groupRenameKey}
+                          onDragStart={(e) => startDrag(e, 'entry', section.id, group.id)}
+                          onDragOver={(e) => allowDrop(e, 'entry', section.id, group.id)}
+                          onDrop={(e) => handleDrop(e, 'entry', section.id, group.id)}
+                          onDragEnd={endDrag}
+                          className={`relative flex w-full flex-col ${collapsed ? 'items-center' : ''} ${
+                            groupDropActive
+                              ? 'rounded-xl ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                              : ''
+                          }`}
                           onMouseEnter={(e) =>
-                            openFlyout(
-                              {
-                                type: 'link',
-                                label: def.label,
-                                accent: def.accent,
-                                iconSpec,
-                              },
-                              e.currentTarget
-                            )
+                            openFlyout({ type: 'group', group, iconSpec: groupIconSpec }, e.currentTarget)
                           }
                           onMouseLeave={scheduleCloseFlyout}
                         >
-                          <motion.div
-                            whileHover={collapsed ? { scale: 1.06 } : { x: 2 }}
-                            whileTap={{ scale: 0.97 }}
+                          {/* Group Accordion Trigger (Drag moves ENTIRE group + all its submenus!) */}
+                          <motion.button
+                            type="button"
+                            whileHover={collapsed ? { scale: 1.06 } : isEditMode ? undefined : { x: 1.5 }}
+                            whileTap={isEditMode ? undefined : { scale: 0.98 }}
                             transition={{ duration: 0.16, ease: ACCORDION_EASE }}
-                            className={collapsed ? 'w-11' : 'w-full'}
+                            onClick={() => {
+                              if (isEditMode && renamingKey === groupRenameKey) return;
+                              if (collapsed) {
+                                setIsSidebarCollapsed(false);
+                                setExpandedGroups({ [group.id]: true });
+                              } else {
+                                toggleGroup(group.id);
+                              }
+                            }}
+                            aria-expanded={collapsed ? undefined : isExpanded}
+                            className={`group/btn relative flex items-center rounded-xl border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                              collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2 px-2.5 py-2'
+                            } ${
+                              hasActiveChild
+                                ? 'border-indigo-100 bg-indigo-50/90 text-indigo-700 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/10 dark:text-indigo-400'
+                                : isExpanded && !collapsed
+                                ? 'border-slate-200/70 bg-slate-100/80 text-slate-900 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-100'
+                                : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
+                            }`}
                           >
-                            <Link
-                              to={def.to}
-                              onClick={handleLinkClick}
-                              aria-current={def.active ? 'page' : undefined}
-                              className={`group/btn relative flex items-center rounded-xl transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                                collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
-                              } ${
-                                def.active
-                                  ? isRose
-                                    ? 'font-semibold text-rose-700 dark:text-rose-400'
-                                    : 'font-semibold text-indigo-700 dark:text-indigo-400'
-                                  : 'border border-transparent text-slate-600 hover:bg-slate-100/90 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-200'
-                              }`}
-                            >
-                              {def.active &&
-                                (ownPill ? (
-                                  <motion.span
-                                    layoutId="sidebarActivePill"
-                                    transition={SPRING_PILL}
-                                    className={`absolute inset-0 z-0 rounded-xl border shadow-sm ${
-                                      isRose
-                                        ? 'border-rose-200 bg-rose-50 dark:border-rose-900/40 dark:bg-rose-500/10'
-                                        : 'border-indigo-100 bg-indigo-50 dark:border-indigo-900/40 dark:bg-indigo-500/10'
-                                    }`}
+                            {isEditMode && !collapsed && (
+                              <GripVertical
+                                className="h-3.5 w-3.5 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                                aria-hidden="true"
+                              />
+                            )}
+
+                            <MiniIconBadge
+                              icon={groupIconSpec.icon}
+                              toneClass={groupIconSpec.toneClass}
+                              size={collapsed ? 'md' : 'top'}
+                              active={hasActiveChild || isExpanded}
+                            />
+
+                            {!collapsed && (
+                              <>
+                                {isEditMode && renamingKey === groupRenameKey ? (
+                                  <InlineRenameInput
+                                    value={group.title}
+                                    onCommit={(next) => handleRenameCommit(groupRenameKey, next)}
+                                    onCancel={() => setRenamingKey(null)}
                                   />
                                 ) : (
                                   <span
-                                    className={`absolute inset-0 rounded-xl border shadow-sm ${
-                                      isRose
-                                        ? 'border-rose-200 bg-rose-50 dark:border-rose-900/40 dark:bg-rose-500/10'
-                                        : 'border-indigo-100 bg-indigo-50 dark:border-indigo-900/40 dark:bg-indigo-500/10'
+                                    className={`flex-1 truncate text-left text-[13px] ${
+                                      hasActiveChild || isExpanded ? 'font-semibold' : 'font-medium'
                                     }`}
-                                  />
-                                ))}
-
-                              <MiniIconBadge
-                                icon={iconSpec.icon}
-                                toneClass={iconSpec.toneClass}
-                                size={collapsed ? 'md' : 'top'}
-                                active={def.active}
-                              />
-
-                              {!collapsed && (
-                                <span className="relative z-10 flex-1 truncate text-left text-[13px] font-medium">
-                                  {def.label}
-                                </span>
-                              )}
-
-                              {collapsed && def.active && (
-                                <span
-                                  className={`absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full ${
-                                    isRose ? 'bg-rose-500 dark:bg-rose-400' : 'bg-indigo-600 dark:bg-indigo-400'
-                                  }`}
-                                />
-                              )}
-                            </Link>
-                          </motion.div>
-                        </div>
-                      );
-                    }
-
-                    const { group } = entry;
-                    const groupIconSpec = getGroupIconSpec(group.id, group.icon);
-                    const isExpanded = Boolean(expandedGroups[group.id]) || Boolean(group.forceExpand);
-                    const visibleItems = group.filteredItems;
-                    const groupBadgeCount = getGroupBadgeCount(group.id);
-                    const hasActiveChild = visibleItems.some((item) =>
-                      item.isNested
-                        ? item.children?.some((child) => isItemActive(child.path))
-                        : isItemActive(item.path)
-                    );
-
-                    return (
-                      <div
-                        key={group.id}
-                        className={`relative flex w-full flex-col ${collapsed ? 'items-center' : ''}`}
-                        onMouseEnter={(e) =>
-                          openFlyout({ type: 'group', group, iconSpec: groupIconSpec }, e.currentTarget)
-                        }
-                        onMouseLeave={scheduleCloseFlyout}
-                      >
-                        {/* Group Accordion Trigger */}
-                        <motion.button
-                          type="button"
-                          whileHover={collapsed ? { scale: 1.06 } : { x: 1.5 }}
-                          whileTap={{ scale: 0.98 }}
-                          transition={{ duration: 0.16, ease: ACCORDION_EASE }}
-                          onClick={() => {
-                            if (collapsed) {
-                              setIsSidebarCollapsed(false);
-                              setExpandedGroups({ [group.id]: true });
-                            } else {
-                              toggleGroup(group.id);
-                            }
-                          }}
-                          aria-expanded={collapsed ? undefined : isExpanded}
-                          className={`group/btn relative flex items-center rounded-xl border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                            collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
-                          } ${
-                            hasActiveChild
-                              ? 'border-indigo-100 bg-indigo-50/90 text-indigo-700 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/10 dark:text-indigo-400'
-                              : isExpanded && !collapsed
-                              ? 'border-slate-200/70 bg-slate-100/80 text-slate-900 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-100'
-                              : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          <MiniIconBadge
-                            icon={groupIconSpec.icon}
-                            toneClass={groupIconSpec.toneClass}
-                            size={collapsed ? 'md' : 'top'}
-                            active={hasActiveChild || isExpanded}
-                          />
-
-                          {!collapsed && (
-                            <>
-                              <span
-                                className={`flex-1 truncate text-left text-[13px] ${
-                                  hasActiveChild || isExpanded ? 'font-semibold' : 'font-medium'
-                                }`}
-                              >
-                                {group.title}
-                              </span>
-
-                              <AnimatePresence initial={false}>
-                                {groupBadgeCount > 0 && (
-                                  <motion.span
-                                    key={`gbadge-${group.id}`}
-                                    {...BADGE_POP}
-                                    className="mr-0.5 flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400"
                                   >
-                                    {groupBadgeCount}
-                                  </motion.span>
+                                    {group.title}
+                                  </span>
                                 )}
-                              </AnimatePresence>
 
-                              <AnimatedPlusMinus expanded={isExpanded} active={hasActiveChild} />
-                            </>
-                          )}
+                                {isEditMode && renamingKey !== groupRenameKey && (
+                                  <EditItemActions
+                                    label={group.title}
+                                    onRename={() => setRenamingKey(groupRenameKey)}
+                                    onArchive={() => handleArchive('entry', group.id)}
+                                  />
+                                )}
 
-                          {/* Collapsed Rail Active Bar */}
-                          {collapsed && hasActiveChild && (
-                            <span className="absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-                          )}
+                                {!isEditMode && (
+                                  <AnimatePresence initial={false}>
+                                    {groupBadgeCount > 0 && (
+                                      <motion.span
+                                        key={`gbadge-${group.id}`}
+                                        {...BADGE_POP}
+                                        className="mr-0.5 flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400"
+                                      >
+                                        {groupBadgeCount}
+                                      </motion.span>
+                                    )}
+                                  </AnimatePresence>
+                                )}
 
-                          {/* Collapsed Rail Count Badge */}
-                          {collapsed && groupBadgeCount > 0 && (
-                            <motion.span
-                              {...BADGE_POP}
-                              className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-extrabold tabular-nums text-white ring-2 ring-white dark:bg-indigo-500 dark:ring-slate-900"
-                            >
-                              {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
-                            </motion.span>
-                          )}
-                        </motion.button>
+                                <AnimatedPlusMinus expanded={isExpanded} active={hasActiveChild} />
+                              </>
+                            )}
 
-                        {/* Smooth Animated Accordion Children */}
-                        <AnimatePresence initial={false}>
-                          {isExpanded && !collapsed && (
-                            <motion.div
-                              key={`acc-${group.id}`}
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.26, ease: ACCORDION_EASE }}
-                              className="w-full overflow-hidden"
-                            >
-                              <div className="ml-[21px] mt-1.5 space-y-0.5 border-l border-slate-200 pl-3 pb-1 dark:border-slate-800">
-                                {visibleItems.map((item, idx) => {
-                                  if (item.isNested) {
-                                    const isChildActive = item.children.some(
-                                      (child) =>
-                                        isItemActive(child.path) ||
-                                        (child.path &&
-                                          location.pathname.startsWith(getCleanPath(child.path) + '/'))
-                                    );
-                                    const isNestedOpen =
-                                      Boolean(expandedNestedItems[item.id]) ||
-                                      isChildActive ||
-                                      Boolean(group.forceExpand);
-                                    const nestedIconSpec = getGroupIconSpec(item.id);
+                            {collapsed && hasActiveChild && (
+                              <span className="absolute -right-0.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                            )}
+
+                            {collapsed && groupBadgeCount > 0 && (
+                              <motion.span
+                                {...BADGE_POP}
+                                className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-extrabold tabular-nums text-white ring-2 ring-white dark:bg-indigo-500 dark:ring-slate-900"
+                              >
+                                {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
+                              </motion.span>
+                            )}
+                          </motion.button>
+
+                          {/* Smooth Animated Accordion Children (Scoped drag-and-drop ONLY within THIS group!) */}
+                          <AnimatePresence initial={false}>
+                            {isExpanded && !collapsed && (
+                              <motion.div
+                                key={`acc-${group.id}`}
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.26, ease: ACCORDION_EASE }}
+                                className="w-full overflow-hidden"
+                              >
+                                <div className="ml-[21px] mt-1.5 space-y-0.5 border-l border-slate-200 pl-3 pb-1 dark:border-slate-800">
+                                  {visibleItems.map((item, idx) => {
+                                    const itemKey = item.itemKey || getItemKey(item);
+                                    const itemDisplayName = item.displayName || stripLeadingEmoji(item.name);
+                                    const itemRenameKey = `item:${itemKey}`;
+                                    const itemDropActive =
+                                      dropTarget?.scope === 'item' &&
+                                      dropTarget?.parentId === group.id &&
+                                      dropTarget?.id === itemKey;
+
+                                    if (item.isNested) {
+                                      const isChildActive = item.children.some(
+                                        (child) =>
+                                          isItemActive(child.path) ||
+                                          (child.path &&
+                                            location.pathname.startsWith(getCleanPath(child.path) + '/'))
+                                      );
+                                      const isNestedOpen =
+                                        Boolean(expandedNestedItems[item.id]) ||
+                                        isChildActive ||
+                                        Boolean(group.forceExpand);
+                                      const nestedIconSpec = getGroupIconSpec(item.id);
+
+                                      return (
+                                        <motion.div
+                                          key={item.id || item.name}
+                                          draggable={isEditMode && renamingKey !== itemRenameKey}
+                                          onDragStart={(e) => startDrag(e, 'item', group.id, itemKey)}
+                                          onDragOver={(e) => allowDrop(e, 'item', group.id, itemKey)}
+                                          onDrop={(e) => handleDrop(e, 'item', group.id, itemKey)}
+                                          onDragEnd={endDrag}
+                                          initial={{ opacity: 0, x: -6 }}
+                                          animate={{ opacity: 1, x: 0 }}
+                                          transition={{
+                                            duration: 0.18,
+                                            delay: Math.min(idx * 0.025, 0.16),
+                                            ease: ACCORDION_EASE,
+                                          }}
+                                          className={`my-1 ${
+                                            itemDropActive
+                                              ? 'rounded-xl ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                                              : ''
+                                          }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (isEditMode && renamingKey === itemRenameKey) return;
+                                              setExpandedNestedItems((prev) => ({
+                                                ...prev,
+                                                [item.id]: !expandedNestedItems[item.id],
+                                              }));
+                                            }}
+                                            aria-expanded={isNestedOpen}
+                                            className={`group/btn flex w-full items-center justify-between gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                                              isChildActive
+                                                ? 'border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 text-indigo-700 shadow-sm dark:border-indigo-800/80 dark:from-indigo-950/60 dark:to-violet-950/40 dark:text-indigo-300'
+                                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80'
+                                            }`}
+                                          >
+                                            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                                              {isEditMode && (
+                                                <GripVertical
+                                                  className="h-3 w-3 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                                                  aria-hidden="true"
+                                                />
+                                              )}
+                                              <MiniIconBadge
+                                                icon={nestedIconSpec.icon}
+                                                toneClass={nestedIconSpec.toneClass}
+                                                size="sm"
+                                                active={isChildActive || isNestedOpen}
+                                              />
+                                              {isEditMode && renamingKey === itemRenameKey ? (
+                                                <InlineRenameInput
+                                                  value={itemDisplayName}
+                                                  onCommit={(next) => handleRenameCommit(itemRenameKey, next)}
+                                                  onCancel={() => setRenamingKey(null)}
+                                                />
+                                              ) : (
+                                                <span className="truncate">{itemDisplayName}</span>
+                                              )}
+                                              {isChildActive && !isEditMode && (
+                                                <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-indigo-500 animate-pulse" />
+                                              )}
+                                            </span>
+                                            {isEditMode && renamingKey !== itemRenameKey && (
+                                              <EditItemActions
+                                                label={itemDisplayName}
+                                                onRename={() => setRenamingKey(itemRenameKey)}
+                                                onArchive={() => handleArchive('item', itemKey)}
+                                              />
+                                            )}
+                                            <motion.span
+                                              animate={{ rotate: isNestedOpen ? 180 : 0 }}
+                                              transition={{ duration: 0.2, ease: ACCORDION_EASE }}
+                                              className="flex flex-shrink-0 items-center"
+                                            >
+                                              <ChevronDown
+                                                className={`h-3.5 w-3.5 ${
+                                                  isNestedOpen ? 'text-indigo-500 dark:text-indigo-400' : 'text-slate-400'
+                                                }`}
+                                              />
+                                            </motion.span>
+                                          </button>
+
+                                          <AnimatePresence initial={false}>
+                                            {isNestedOpen && (
+                                              <motion.div
+                                                key={`nested-${item.id}`}
+                                                initial={{ height: 0, opacity: 0 }}
+                                                animate={{ height: 'auto', opacity: 1 }}
+                                                exit={{ height: 0, opacity: 0 }}
+                                                transition={{ duration: 0.22, ease: ACCORDION_EASE }}
+                                                className="overflow-hidden"
+                                              >
+                                                <div className="ml-3 mt-1 space-y-0.5 border-l-2 border-indigo-200/80 pl-2.5 py-0.5 dark:border-indigo-800/70">
+                                                  {item.children.map((child, cIdx) => {
+                                                    const childActive = isItemActive(child.path);
+                                                    const childIconSpec = getItemIconSpec(child.path);
+                                                    const childDisplayName =
+                                                      child.displayName || stripLeadingEmoji(child.name);
+                                                    const childRenameKey = `item:${child.path}`;
+                                                    const ownChildPill =
+                                                      primaryPillKey === `nested:${group.id}:${child.path}`;
+                                                    const childDropActive =
+                                                      dropTarget?.scope === 'nested' &&
+                                                      dropTarget?.parentId === item.id &&
+                                                      dropTarget?.id === child.path;
+
+                                                    return (
+                                                      <motion.div
+                                                        key={child.path}
+                                                        draggable={isEditMode && renamingKey !== childRenameKey}
+                                                        onDragStart={(e) => startDrag(e, 'nested', item.id, child.path)}
+                                                        onDragOver={(e) => allowDrop(e, 'nested', item.id, child.path)}
+                                                        onDrop={(e) => handleDrop(e, 'nested', item.id, child.path)}
+                                                        onDragEnd={endDrag}
+                                                        initial={{ opacity: 0, x: -6 }}
+                                                        animate={{ opacity: 1, x: 0 }}
+                                                        transition={{
+                                                          duration: 0.16,
+                                                          delay: Math.min(cIdx * 0.03, 0.12),
+                                                          ease: ACCORDION_EASE,
+                                                        }}
+                                                        whileHover={isEditMode ? undefined : { x: 2 }}
+                                                        className={
+                                                          childDropActive
+                                                            ? 'rounded-lg ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                                                            : ''
+                                                        }
+                                                      >
+                                                        <Link
+                                                          to={child.path}
+                                                          onClick={handleLinkClick}
+                                                          aria-current={childActive ? 'page' : undefined}
+                                                          className={`group/btn relative flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                                                            childActive
+                                                              ? 'font-bold text-indigo-700 dark:text-indigo-300'
+                                                              : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
+                                                          }`}
+                                                        >
+                                                          {childActive &&
+                                                            (ownChildPill ? (
+                                                              <motion.span
+                                                                layoutId="sidebarActivePill"
+                                                                transition={SPRING_PILL}
+                                                                className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                                                              />
+                                                            ) : (
+                                                              <span className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15" />
+                                                            ))}
+                                                          <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1.5">
+                                                            {isEditMode && (
+                                                              <GripVertical
+                                                                className="h-3 w-3 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                                                                aria-hidden="true"
+                                                              />
+                                                            )}
+                                                            <MiniIconBadge
+                                                              icon={childIconSpec.icon}
+                                                              toneClass={childIconSpec.toneClass}
+                                                              size="sm"
+                                                              active={childActive}
+                                                            />
+                                                            {isEditMode && renamingKey === childRenameKey ? (
+                                                              <InlineRenameInput
+                                                                value={childDisplayName}
+                                                                onCommit={(next) =>
+                                                                  handleRenameCommit(childRenameKey, next)
+                                                                }
+                                                                onCancel={() => setRenamingKey(null)}
+                                                              />
+                                                            ) : (
+                                                              <span className="truncate">{childDisplayName}</span>
+                                                            )}
+                                                          </span>
+                                                          {isEditMode && renamingKey !== childRenameKey && (
+                                                            <EditItemActions
+                                                              label={childDisplayName}
+                                                              onRename={() => setRenamingKey(childRenameKey)}
+                                                              onArchive={() => handleArchive('item', child.path)}
+                                                            />
+                                                          )}
+                                                          {!isEditMode && childActive && (
+                                                            <ChevronRight className="relative z-10 h-3 w-3 flex-shrink-0 text-indigo-500 dark:text-indigo-400" />
+                                                          )}
+                                                        </Link>
+                                                      </motion.div>
+                                                    );
+                                                  })}
+                                                </div>
+                                              </motion.div>
+                                            )}
+                                          </AnimatePresence>
+                                        </motion.div>
+                                      );
+                                    }
+
+                                    const active = isItemActive(item.path);
+                                    const itemIconSpec = getItemIconSpec(item.path);
+                                    const badgeCount = item.badgeKey ? getItemBadgeCount(item.badgeKey) : 0;
+                                    const ownPill = primaryPillKey === `item:${group.id}:${item.path}`;
+                                    const ownDot = primaryDotKey === `dot:${group.id}:${item.path}`;
 
                                     return (
                                       <motion.div
-                                        key={item.id || item.name}
+                                        key={item.path}
+                                        draggable={isEditMode && renamingKey !== itemRenameKey}
+                                        onDragStart={(e) => startDrag(e, 'item', group.id, itemKey)}
+                                        onDragOver={(e) => allowDrop(e, 'item', group.id, itemKey)}
+                                        onDrop={(e) => handleDrop(e, 'item', group.id, itemKey)}
+                                        onDragEnd={endDrag}
                                         initial={{ opacity: 0, x: -6 }}
                                         animate={{ opacity: 1, x: 0 }}
                                         transition={{
                                           duration: 0.18,
-                                          delay: Math.min(idx * 0.025, 0.16),
+                                          delay: Math.min(idx * 0.022, 0.18),
                                           ease: ACCORDION_EASE,
                                         }}
-                                        className="my-1"
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setExpandedNestedItems((prev) => ({
-                                              ...prev,
-                                              [item.id]: !expandedNestedItems[item.id],
-                                            }))
-                                          }
-                                          aria-expanded={isNestedOpen}
-                                          className={`group/btn flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                                            isChildActive
-                                              ? 'border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 text-indigo-700 shadow-sm dark:border-indigo-800/80 dark:from-indigo-950/60 dark:to-violet-950/40 dark:text-indigo-300'
-                                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80'
-                                          }`}
-                                        >
-                                          <span className="flex min-w-0 items-center gap-2">
-                                            <MiniIconBadge
-                                              icon={nestedIconSpec.icon}
-                                              toneClass={nestedIconSpec.toneClass}
-                                              size="sm"
-                                              active={isChildActive || isNestedOpen}
-                                            />
-                                            <span className="truncate">{stripLeadingEmoji(item.name)}</span>
-                                            {isChildActive && (
-                                              <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-indigo-500 animate-pulse" />
-                                            )}
-                                          </span>
-                                          <motion.span
-                                            animate={{ rotate: isNestedOpen ? 180 : 0 }}
-                                            transition={{ duration: 0.2, ease: ACCORDION_EASE }}
-                                            className="flex flex-shrink-0 items-center"
-                                          >
-                                            <ChevronDown
-                                              className={`h-3.5 w-3.5 ${
-                                                isNestedOpen ? 'text-indigo-500 dark:text-indigo-400' : 'text-slate-400'
-                                              }`}
-                                            />
-                                          </motion.span>
-                                        </button>
-
-                                        <AnimatePresence initial={false}>
-                                          {isNestedOpen && (
-                                            <motion.div
-                                              key={`nested-${item.id}`}
-                                              initial={{ height: 0, opacity: 0 }}
-                                              animate={{ height: 'auto', opacity: 1 }}
-                                              exit={{ height: 0, opacity: 0 }}
-                                              transition={{ duration: 0.22, ease: ACCORDION_EASE }}
-                                              className="overflow-hidden"
-                                            >
-                                              <div className="ml-3 mt-1 space-y-0.5 border-l-2 border-indigo-200/80 pl-2.5 py-0.5 dark:border-indigo-800/70">
-                                                {item.children.map((child, cIdx) => {
-                                                  const childActive = isItemActive(child.path);
-                                                  const childIconSpec = getItemIconSpec(child.path);
-                                                  const ownChildPill =
-                                                    primaryPillKey === `nested:${group.id}:${child.path}`;
-
-                                                  return (
-                                                    <motion.div
-                                                      key={child.path}
-                                                      initial={{ opacity: 0, x: -6 }}
-                                                      animate={{ opacity: 1, x: 0 }}
-                                                      transition={{
-                                                        duration: 0.16,
-                                                        delay: Math.min(cIdx * 0.03, 0.12),
-                                                        ease: ACCORDION_EASE,
-                                                      }}
-                                                      whileHover={{ x: 2 }}
-                                                    >
-                                                      <Link
-                                                        to={child.path}
-                                                        onClick={handleLinkClick}
-                                                        aria-current={childActive ? 'page' : undefined}
-                                                        className={`group/btn relative flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                                                          childActive
-                                                            ? 'font-bold text-indigo-700 dark:text-indigo-300'
-                                                            : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
-                                                        }`}
-                                                      >
-                                                        {childActive &&
-                                                          (ownChildPill ? (
-                                                            <motion.span
-                                                              layoutId="sidebarActivePill"
-                                                              transition={SPRING_PILL}
-                                                              className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15"
-                                                            />
-                                                          ) : (
-                                                            <span className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15" />
-                                                          ))}
-                                                        <span className="relative z-10 flex min-w-0 items-center gap-2">
-                                                          <MiniIconBadge
-                                                            icon={childIconSpec.icon}
-                                                            toneClass={childIconSpec.toneClass}
-                                                            size="sm"
-                                                            active={childActive}
-                                                          />
-                                                          <span className="truncate">
-                                                            {stripLeadingEmoji(child.name)}
-                                                          </span>
-                                                        </span>
-                                                        {childActive && (
-                                                          <ChevronRight className="relative z-10 h-3 w-3 flex-shrink-0 text-indigo-500 dark:text-indigo-400" />
-                                                        )}
-                                                      </Link>
-                                                    </motion.div>
-                                                  );
-                                                })}
-                                              </div>
-                                            </motion.div>
-                                          )}
-                                        </AnimatePresence>
-                                      </motion.div>
-                                    );
-                                  }
-
-                                  const active = isItemActive(item.path);
-                                  const itemIconSpec = getItemIconSpec(item.path);
-                                  const badgeCount = item.badgeKey ? getItemBadgeCount(item.badgeKey) : 0;
-                                  const ownPill = primaryPillKey === `item:${group.id}:${item.path}`;
-                                  const ownDot = primaryDotKey === `dot:${group.id}:${item.path}`;
-
-                                  return (
-                                    <motion.div
-                                      key={item.path}
-                                      initial={{ opacity: 0, x: -6 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      transition={{
-                                        duration: 0.18,
-                                        delay: Math.min(idx * 0.022, 0.18),
-                                        ease: ACCORDION_EASE,
-                                      }}
-                                      whileHover={{ x: 2 }}
-                                      whileTap={{ scale: 0.985 }}
-                                      className="relative"
-                                    >
-                                      <Link
-                                        to={item.path}
-                                        onClick={handleLinkClick}
-                                        aria-current={active ? 'page' : undefined}
-                                        className={`group/btn relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                                          active
-                                            ? 'font-semibold text-indigo-700 dark:text-indigo-300'
-                                            : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                                        whileHover={isEditMode ? undefined : { x: 2 }}
+                                        whileTap={isEditMode ? undefined : { scale: 0.985 }}
+                                        className={`relative ${
+                                          itemDropActive
+                                            ? 'rounded-xl ring-2 ring-dashed ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                                            : ''
                                         }`}
                                       >
-                                        {active &&
-                                          (ownPill ? (
-                                            <motion.span
-                                              layoutId="sidebarActivePill"
-                                              transition={SPRING_PILL}
-                                              className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                                        <Link
+                                          to={item.path}
+                                          onClick={handleLinkClick}
+                                          aria-current={active ? 'page' : undefined}
+                                          className={`group/btn relative flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 text-[12.5px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                                            active
+                                              ? 'font-semibold text-indigo-700 dark:text-indigo-300'
+                                              : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                                          }`}
+                                        >
+                                          {active &&
+                                            (ownPill ? (
+                                              <motion.span
+                                                layoutId="sidebarActivePill"
+                                                transition={SPRING_PILL}
+                                                className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15"
+                                              />
+                                            ) : (
+                                              <span className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15" />
+                                            ))}
+
+                                          {active &&
+                                            (ownDot ? (
+                                              <motion.span
+                                                layoutId="sidebarTreeDot"
+                                                transition={SPRING_PILL}
+                                                className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900"
+                                              />
+                                            ) : (
+                                              <span className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900" />
+                                            ))}
+
+                                          <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1.5">
+                                            {isEditMode && (
+                                              <GripVertical
+                                                className="h-3 w-3 flex-shrink-0 cursor-grab text-slate-400 active:cursor-grabbing"
+                                                aria-hidden="true"
+                                              />
+                                            )}
+                                            <MiniIconBadge
+                                              icon={itemIconSpec.icon}
+                                              toneClass={itemIconSpec.toneClass}
+                                              size="sm"
+                                              active={active}
                                             />
-                                          ) : (
-                                            <span className="absolute inset-0 rounded-xl border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15" />
-                                          ))}
+                                            {isEditMode && renamingKey === itemRenameKey ? (
+                                              <InlineRenameInput
+                                                value={itemDisplayName}
+                                                onCommit={(next) => handleRenameCommit(itemRenameKey, next)}
+                                                onCancel={() => setRenamingKey(null)}
+                                              />
+                                            ) : (
+                                              <span className="truncate">{itemDisplayName}</span>
+                                            )}
+                                          </span>
 
-                                        {active &&
-                                          (ownDot ? (
-                                            <motion.span
-                                              layoutId="sidebarTreeDot"
-                                              transition={SPRING_PILL}
-                                              className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900"
+                                          {isEditMode && renamingKey !== itemRenameKey && (
+                                            <EditItemActions
+                                              label={itemDisplayName}
+                                              onRename={() => setRenamingKey(itemRenameKey)}
+                                              onArchive={() => handleArchive('item', itemKey)}
                                             />
-                                          ) : (
-                                            <span className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900" />
-                                          ))}
-
-                                        <span className="relative z-10 flex min-w-0 items-center gap-2">
-                                          <MiniIconBadge
-                                            icon={itemIconSpec.icon}
-                                            toneClass={itemIconSpec.toneClass}
-                                            size="sm"
-                                            active={active}
-                                          />
-                                          <span className="truncate">{stripLeadingEmoji(item.name)}</span>
-                                        </span>
-
-                                        <AnimatePresence initial={false}>
-                                          {badgeCount > 0 && (
-                                            <motion.span
-                                              key={`ibadge-${item.path}`}
-                                              {...BADGE_POP}
-                                              className={`relative z-10 ml-2 flex-shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${getItemBadgeColor(
-                                                item.badgeKey
-                                              )}`}
-                                            >
-                                              {badgeCount}
-                                            </motion.span>
                                           )}
-                                        </AnimatePresence>
-                                      </Link>
-                                    </motion.div>
-                                  );
-                                })}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    );
-                  })}
+
+                                          {!isEditMode && (
+                                            <AnimatePresence initial={false}>
+                                              {badgeCount > 0 && (
+                                                <motion.span
+                                                  key={`ibadge-${item.path}`}
+                                                  {...BADGE_POP}
+                                                  className={`relative z-10 ml-2 flex-shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${getItemBadgeColor(
+                                                    item.badgeKey
+                                                  )}`}
+                                                >
+                                                  {badgeCount}
+                                                </motion.span>
+                                              )}
+                                            </AnimatePresence>
+                                          )}
+                                        </Link>
+                                      </motion.div>
+                                    );
+                                  })}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </nav>
+
+        {/* Status Message & Archived Items Tray (Expanded / Mobile Drawer Only) */}
+        {!collapsed && (
+          <>
+            <SidebarStatusBanner message={statusMessage} onDismiss={clearStatus} />
+            <SidebarArchivedList items={archivedDisplayItems} onRestore={handleRestore} />
+          </>
+        )}
       </aside>
 
-      {/* Fixed-Position Collapsed Desktop Flyout / Tooltip (Never Clipped by Scroll) */}
+      {/* Save Layout Popup Modal */}
+      <SidebarSaveLayoutModal
+        open={saveModalOpen}
+        onClose={() => {
+          if (!savingLayout) {
+            setSaveModalOpen(false);
+            setSaveModalError('');
+          }
+        }}
+        initialName={editingLayoutObj?.name || ''}
+        suggestedName={getNextDefaultLayoutName(savedLayouts)}
+        editingExisting={Boolean(editingLayoutObj)}
+        savedCount={savedLayouts.length}
+        maxLayouts={MAX_SAVED_LAYOUTS}
+        saving={savingLayout}
+        errorMessage={saveModalError}
+        onSave={handleSavePrimary}
+        onSaveAsNew={handleSaveAsNew}
+      />
+
+      {/* Fixed-Position Collapsed Desktop Flyout / Tooltip */}
       <AnimatePresence>
         {activeFlyout && (
           <motion.div
@@ -1155,7 +1995,7 @@ const SidebarNav = ({
                               toneClass={nestedIconSpec.toneClass}
                               size="sm"
                             />
-                            <span className="truncate">{stripLeadingEmoji(item.name)}</span>
+                            <span className="truncate">{item.displayName || stripLeadingEmoji(item.name)}</span>
                           </div>
                           {item.children.map((child) => {
                             const active = isItemActive(child.path);
@@ -1177,7 +2017,7 @@ const SidebarNav = ({
                                   size="sm"
                                   active={active}
                                 />
-                                <span className="truncate">{stripLeadingEmoji(child.name)}</span>
+                                <span className="truncate">{child.displayName || stripLeadingEmoji(child.name)}</span>
                               </Link>
                             );
                           })}
@@ -1206,7 +2046,7 @@ const SidebarNav = ({
                             size="sm"
                             active={active}
                           />
-                          <span className="truncate">{stripLeadingEmoji(item.name)}</span>
+                          <span className="truncate">{item.displayName || stripLeadingEmoji(item.name)}</span>
                         </span>
                         {badgeCount > 0 && (
                           <span

@@ -193,6 +193,7 @@ model User {
   hrmDelegationsGiven     HrmDelegation[]         @relation("HrmDelegator")
   hrmDelegationsReceived  HrmDelegation[]         @relation("HrmDelegatee")
   hrmDocuments            HrmDocument[]           @relation("HrmDocumentUser")
+  userLayouts             UserLayout[]
 
   @@index([email])
   @@index([role])
@@ -5024,4 +5025,20 @@ model GstPeriodState {
 
   @@unique([companyId, finYear, month], map: "uq_gst_period_state_key")
   @@map("gst_period_state")
+}
+
+model UserLayout {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  name      String   @db.VarChar(10)
+  layout    Json
+  isActive  Boolean  @default(false) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name], map: "user_layouts_user_id_name_key")
+  @@index([userId], map: "user_layouts_user_id_idx")
+  @@map("user_layouts")
 }

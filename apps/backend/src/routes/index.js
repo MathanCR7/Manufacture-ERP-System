@@ -14,6 +14,7 @@ const notificationsRoutes = require('../modules/notifications/notifications.rout
 router.use('/', require('./dashboard_api.routes'));
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
+router.use('/layouts', authMiddleware, require('../modules/layouts/layouts.routes'));
 
 const SYSTEM_ROLES = [
   { id: 'MAIN_MASTER', name: 'MAIN_MASTER', label: 'Main Master / Admin', description: 'Full system administrative access' },

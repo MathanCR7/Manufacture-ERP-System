@@ -1667,7 +1667,16 @@ const AppShell = () => {
   const showCalendar = !sidebarSearch.trim() || fuzzyMatch(['operations calendar'], sidebarSearch);
   const showNotifications = !sidebarSearch.trim() || fuzzyMatch(['notifications center'], sidebarSearch);
 
-  const filteredMenuGroups = MENU_GROUPS.map((group) => {
+  const roleVisibility = {
+    showProductionDashboard: isProductionStaffOnly,
+    showLabDashboard: isLabAssistantOnly,
+    showInventoryDashboard: isMaterialsReceiverOnly,
+    showDashboard: true,
+    showCalendar: true,
+    showNotifications: true,
+  };
+
+  const roleFilteredMenuGroups = MENU_GROUPS.map((group) => {
     if (!group.roles.includes(user?.role)) return null;
 
     let visibleItems = group.items
@@ -1687,9 +1696,13 @@ const AppShell = () => {
     }
 
     if (visibleItems.length === 0) return null;
+    return { ...group, filteredItems: visibleItems };
+  }).filter(Boolean);
 
+  const filteredMenuGroups = roleFilteredMenuGroups.map((group) => {
+    const visibleItems = group.filteredItems;
     if (!sidebarSearch.trim()) {
-      return { ...group, filteredItems: visibleItems };
+      return group;
     }
 
     const groupMatches = fuzzyMatch([group.title], sidebarSearch);
@@ -1753,6 +1766,8 @@ const AppShell = () => {
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         sidebarLayout={SIDEBAR_LAYOUT}
         filteredMenuGroups={filteredMenuGroups}
+        roleFilteredMenuGroups={roleFilteredMenuGroups}
+        roleVisibility={roleVisibility}
         expandedGroups={expandedGroups}
         setExpandedGroups={setExpandedGroups}
         toggleGroup={toggleGroup}
