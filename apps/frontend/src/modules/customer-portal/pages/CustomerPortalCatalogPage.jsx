@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import Pagination from '@/components/ui/Pagination';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import EmeraldPillStepper from '../components/EmeraldPillStepper';
 import CustomerPortalCartPanel from '../components/CustomerPortalCartPanel';
@@ -32,6 +33,8 @@ import {
   getMoqPill
 } from '../constants/portalConstants';
 import { useCustomerPortal } from '../context/customerPortalContext';
+
+const PRODUCTS_PER_PAGE = 15;
 
 /**
  * Unified Products Catalog & Add Order Page.
@@ -86,6 +89,7 @@ export default function CustomerPortalCatalogPage() {
   } = useCustomerPortal();
 
   const [showPriceFilter, setShowPriceFilter] = useState(false);
+  const catalogTopRef = useRef(null);
 
   const availableSubcategories = useMemo(() => {
     if (categoryId === 'ALL') return [];
@@ -152,8 +156,27 @@ export default function CustomerPortalCatalogPage() {
     minPrice ||
     maxPrice;
 
+  const filterKey = `${searchTerm}|${categoryId}|${subcategoryId}|${minPrice}|${maxPrice}|${quickFilter}|${sortBy}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
+  const currentPage = Math.min(
+    Math.max(1, pageState.key === filterKey ? pageState.page : 1),
+    totalPages
+  );
+
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(start, start + PRODUCTS_PER_PAGE);
+  }, [filteredProducts, currentPage]);
+
+  const handlePageChange = (nextPage) => {
+    const clamped = Math.min(Math.max(1, Number(nextPage) || 1), totalPages);
+    setPageState({ key: filterKey, page: clamped });
+    catalogTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="flex-1 flex w-full min-h-0 relative lg:gap-4 items-start">
+    <div ref={catalogTopRef} className="flex-1 flex w-full min-h-0 relative lg:gap-4 items-start">
       <div className="flex-1 min-w-0 flex flex-col space-y-3">
         {/* Filter & Wrapped Categories Panel (uses Universal Search in Header) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5">
@@ -474,7 +497,7 @@ export default function CustomerPortalCatalogPage() {
                 : 'grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
             }`}
           >
-            {filteredProducts.map((prod) => {
+            {paginatedProducts.map((prod) => {
               const inCart = cartByProductId.get(prod.id);
               const isWished = wishlistIdSet.has(prod.id);
               const moq = getMinOrderQty(prod);
@@ -617,7 +640,7 @@ export default function CustomerPortalCatalogPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredProducts.map((prod) => {
+                  {paginatedProducts.map((prod) => {
                     const inCart = cartByProductId.get(prod.id);
                     const isWished = wishlistIdSet.has(prod.id);
                     const qty = inCart ? Number(inCart.quantity || 0) : 0;
@@ -724,7 +747,7 @@ export default function CustomerPortalCatalogPage() {
 
             {/* Mobile Compact Row List */}
             <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredProducts.map((prod) => {
+              {paginatedProducts.map((prod) => {
                 const inCart = cartByProductId.get(prod.id);
                 const isWished = wishlistIdSet.has(prod.id);
                 const qty = inCart ? Number(inCart.quantity || 0) : 0;
@@ -799,6 +822,19 @@ export default function CustomerPortalCatalogPage() {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Reusable Pagination (15 products per page) */}
+        {!catalogLoading && filteredProducts.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl px-2 py-1 shadow-2xs">
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalRecords={filteredProducts.length}
+              pageSize={PRODUCTS_PER_PAGE}
+              onPageChange={handlePageChange}
+            />
           </div>
         )}
 
