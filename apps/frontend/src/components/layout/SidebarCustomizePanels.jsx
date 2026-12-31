@@ -15,7 +15,7 @@ import {
 import { MAX_SAVED_LAYOUTS } from './sidebarLayoutUtils';
 
 /**
- * Icon-only customization toolbar rendered directly beneath the sidebar brand header.
+ * Icon-only customization toolbar rendered on the right side of the Layouts header.
  * Pencil toggles edit mode (no name field), RotateCcw loads Default into edit mode,
  * Save & Cancel appear only in edit mode.
  */
@@ -27,69 +27,62 @@ export function SidebarLayoutToolbar({
   onCancelEdit,
 }) {
   return (
-    <div className="flex flex-shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 dark:border-slate-800/80 dark:bg-slate-900/80">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={onToggleEdit}
-          title={isEditMode ? 'Exit edit mode' : 'Edit sidebar layout'}
-          aria-label={isEditMode ? 'Exit edit mode' : 'Edit sidebar layout'}
-          aria-pressed={isEditMode}
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
-            isEditMode
-              ? 'border-indigo-300 bg-indigo-600 text-white shadow-xs dark:border-indigo-500'
-              : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-indigo-400'
-          }`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
+    <div className="flex flex-shrink-0 items-center gap-1">
+      <button
+        type="button"
+        onClick={onToggleEdit}
+        title={isEditMode ? 'Exit edit mode' : 'Edit sidebar layout'}
+        aria-label={isEditMode ? 'Exit edit mode' : 'Edit sidebar layout'}
+        aria-pressed={isEditMode}
+        className={`inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border transition-colors ${
+          isEditMode
+            ? 'border-indigo-300 bg-indigo-600 text-white shadow-xs dark:border-indigo-500'
+            : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-indigo-400'
+        }`}
+      >
+        <Pencil className="h-3.5 w-3.5" />
+      </button>
 
-        <button
-          type="button"
-          onClick={onLoadDefault}
-          title="Load default menu in edit mode"
-          aria-label="Load default menu in edit mode"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-indigo-200 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-indigo-400"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-
-        {isEditMode && (
-          <>
-            <button
-              type="button"
-              onClick={onOpenSave}
-              title="Save layout"
-              aria-label="Save layout"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-600 text-white shadow-xs transition-colors hover:bg-emerald-700 dark:border-emerald-700"
-            >
-              <Save className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onCancelEdit}
-              title="Cancel editing and discard unsaved changes"
-              aria-label="Cancel editing"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:bg-rose-950"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={onLoadDefault}
+        title="Load default menu in edit mode"
+        aria-label="Load default menu in edit mode"
+        className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-indigo-200 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-indigo-400"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+      </button>
 
       {isEditMode && (
-        <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
-          Editing
-        </span>
+        <>
+          <button
+            type="button"
+            onClick={onOpenSave}
+            title="Save layout"
+            aria-label="Save layout"
+            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-emerald-300 bg-emerald-600 text-white shadow-xs transition-colors hover:bg-emerald-700 dark:border-emerald-700"
+          >
+            <Save className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onCancelEdit}
+            title="Cancel editing and discard unsaved changes"
+            aria-label="Cancel editing"
+            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:bg-rose-950"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </>
       )}
     </div>
   );
 }
 
 /**
- * Compact saved layout switcher (Default + up to 3 user-saved layouts).
- * Supports Edit & 2-click confirmed Delete; locked during edit mode.
+ * Compact saved layout switcher (Default + up to 3 user-saved layouts) with the
+ * Edit / Restore / Save / Cancel icon toolbar aligned on the right side of the header.
+ * Supports Edit & 2-click confirmed Delete; switching/Edit/Delete locked during edit mode.
  */
 export function SidebarSavedLayoutsList({
   layouts = [],
@@ -98,6 +91,10 @@ export function SidebarSavedLayoutsList({
   onSelectLayout,
   onEditLayout,
   onDeleteLayout,
+  onToggleEdit,
+  onLoadDefault,
+  onOpenSave,
+  onCancelEdit,
 }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const timerRef = useRef(null);
@@ -123,14 +120,31 @@ export function SidebarSavedLayoutsList({
   };
 
   return (
-    <div className="flex-shrink-0 border-b border-slate-100 px-3 py-2 dark:border-slate-800/80">
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
-          Layouts
-        </span>
-        <span className="text-[9.5px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
-          {layouts.length} of {MAX_SAVED_LAYOUTS} saved
-        </span>
+    <div className="flex-shrink-0 border-b border-slate-100 bg-slate-50/40 px-3 pb-2 pt-3 dark:border-slate-800/80 dark:bg-slate-900/50">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="min-w-0 leading-tight">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+              Layouts
+            </span>
+            {isEditMode && (
+              <span className="rounded bg-indigo-50 px-1 py-px text-[8.5px] font-bold uppercase tracking-wider text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+                Editing
+              </span>
+            )}
+          </div>
+          <span className="text-[9.5px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+            {layouts.length} of {MAX_SAVED_LAYOUTS} saved
+          </span>
+        </div>
+
+        <SidebarLayoutToolbar
+          isEditMode={isEditMode}
+          onToggleEdit={onToggleEdit}
+          onLoadDefault={onLoadDefault}
+          onOpenSave={onOpenSave}
+          onCancelEdit={onCancelEdit}
+        />
       </div>
 
       <div className="flex flex-wrap gap-1">

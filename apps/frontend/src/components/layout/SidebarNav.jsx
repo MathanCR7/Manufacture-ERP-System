@@ -43,7 +43,6 @@ import {
 } from './sidebarLayoutUtils';
 import { useUserSidebarLayouts } from './useUserSidebarLayouts';
 import {
-  SidebarLayoutToolbar,
   SidebarSavedLayoutsList,
   SidebarStatusBanner,
   SidebarArchivedList,
@@ -1130,25 +1129,20 @@ const SidebarNav = ({
           )}
         </div>
 
-        {/* Customization Icon Toolbar & Saved Layouts List (Expanded / Mobile Drawer Only) */}
+        {/* Saved Layouts List & Right-Aligned Customization Icon Toolbar (Expanded / Mobile Drawer Only) */}
         {!collapsed && (
-          <>
-            <SidebarLayoutToolbar
-              isEditMode={isEditMode}
-              onToggleEdit={handleToggleEdit}
-              onLoadDefault={handleLoadDefaultInEdit}
-              onOpenSave={handleOpenSaveModal}
-              onCancelEdit={handleCancelEdit}
-            />
-            <SidebarSavedLayoutsList
-              layouts={savedLayouts}
-              activeLayoutId={activeLayoutId}
-              isEditMode={isEditMode}
-              onSelectLayout={switchActiveLayout}
-              onEditLayout={handleEditSavedLayout}
-              onDeleteLayout={deleteSavedLayout}
-            />
-          </>
+          <SidebarSavedLayoutsList
+            layouts={savedLayouts}
+            activeLayoutId={activeLayoutId}
+            isEditMode={isEditMode}
+            onSelectLayout={switchActiveLayout}
+            onEditLayout={handleEditSavedLayout}
+            onDeleteLayout={deleteSavedLayout}
+            onToggleEdit={handleToggleEdit}
+            onLoadDefault={handleLoadDefaultInEdit}
+            onOpenSave={handleOpenSaveModal}
+            onCancelEdit={handleCancelEdit}
+          />
         )}
 
         {/* Search Input (Expanded / Mobile Drawer) */}
