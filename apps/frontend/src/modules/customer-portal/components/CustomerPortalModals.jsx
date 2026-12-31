@@ -54,6 +54,7 @@ export default function CustomerPortalModals() {
     deliveryAddress,
     cfProcessing,
     confirmCashfreePayment,
+    closeCashfreeModal,
     downloadPaymentInvoicePdf
   } = useCustomerPortal();
 
@@ -289,7 +290,7 @@ export default function CustomerPortalModals() {
                         )}
                       </div>
                       <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
-                        UPI, QR Code, Debit Card, Credit Card &amp; Net Banking. Auto-verified via Cashfree and locked <strong>PAID</strong> immediately.
+                        UPI, QR Code, Debit Card, Credit Card &amp; Net Banking. Order is placed <strong>only after</strong> Cashfree verifies payment ID &amp; exact amount (locked <strong>PAID</strong>). If cancelled, your cart stays saved.
                       </p>
                     </div>
                   </button>
@@ -470,14 +471,17 @@ export default function CustomerPortalModals() {
                 <div>
                   <h3 className="font-black text-xs">Cashfree Secure Checkout</h3>
                   <p className="text-[10px] text-emerald-100">
-                    Order {cashfreeModal.order?.orderNumber} • {cashfreeModal.session?.env}
+                    {cashfreeModal.isPreOrder
+                      ? `Cart Saved • ${cashfreeModal.session?.env}`
+                      : `Order ${cashfreeModal.order?.orderNumber} • ${cashfreeModal.session?.env}`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setCashfreeModal(null)}
-                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                disabled={cfProcessing}
+                onClick={() => (closeCashfreeModal ? closeCashfreeModal() : setCashfreeModal(null))}
+                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer disabled:opacity-40"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -489,7 +493,9 @@ export default function CustomerPortalModals() {
                   {fmtINR(cashfreeModal.session?.payableAmount || cashfreeModal.order?.grandTotal)}
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                  Complete your payment securely on the Cashfree checkout popup. We will verify the exact amount &amp; status with the server automatically.
+                  {cashfreeModal.isPreOrder
+                    ? 'Complete your payment securely on the Cashfree popup. Your order will be placed ONLY after Cashfree confirms your payment ID and exact amount. If cancelled or dropped, your cart stays saved.'
+                    : 'Complete your payment securely on the Cashfree checkout popup. We will verify the exact amount & status with the server automatically.'}
                 </p>
               </div>
               <Button

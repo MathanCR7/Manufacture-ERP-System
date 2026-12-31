@@ -131,7 +131,9 @@ async function recordPaymentEvent(db, {
   // AMOUNT_MISMATCH, COD, BANK_TRANSFER, BLOCKED_PAID_TO_UNPAID) into /admin/system-logs -> payments.
   writePaymentSystemLog(logPayload);
 
-  if (!db || !db.customerPortalPaymentEvent || typeof db.customerPortalPaymentEvent.create !== 'function') {
+  // Pre-order online checkout intents do not have a portalOrderId yet (FK requires an existing order).
+  // They are fully audited in customer_portal_checkout_intents + /admin/system-logs -> payments.
+  if (!portalOrderId || !db || !db.customerPortalPaymentEvent || typeof db.customerPortalPaymentEvent.create !== 'function') {
     return null;
   }
   try {

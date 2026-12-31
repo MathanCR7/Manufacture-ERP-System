@@ -84,6 +84,63 @@ CREATE TABLE IF NOT EXISTS "customer_portal_payment_events" (
 );
 `;
 
+const CREATE_CHECKOUT_INTENTS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS "customer_portal_checkout_intents" (
+  "id" TEXT NOT NULL,
+  "customer_id" TEXT NOT NULL,
+  "portal_account_id" TEXT NOT NULL,
+  "cashfree_order_id" TEXT NOT NULL,
+  "cf_order_id" TEXT,
+  "payment_session_id" TEXT,
+  "cf_payment_id" TEXT,
+  "bank_reference" TEXT,
+  "gateway_env" TEXT,
+  "preferred_channel" TEXT DEFAULT 'UPI',
+  "payment_group" TEXT,
+  "payment_method" TEXT,
+  "method_summary" TEXT,
+  "currency" TEXT NOT NULL DEFAULT 'INR',
+  "subtotal" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "discount_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "gst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "cgst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "sgst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "igst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "packing_charges" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "packing_gst_rate" DECIMAL(65,30) NOT NULL DEFAULT 18,
+  "round_off" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "grand_total" DECIMAL(65,30) NOT NULL DEFAULT 0,
+  "is_inter_state" BOOLEAN NOT NULL DEFAULT false,
+  "delivery_address" TEXT,
+  "bill_to_address" TEXT,
+  "requested_delivery_date" TIMESTAMP(3),
+  "delivery_mode" TEXT,
+  "customer_note" TEXT,
+  "items_json" JSONB NOT NULL,
+  "stock_check_meta" JSONB,
+  "status" TEXT NOT NULL DEFAULT 'INITIATED',
+  "failure_code" TEXT,
+  "failure_reason" TEXT,
+  "portal_order_id" TEXT,
+  "order_number" TEXT,
+  "webhook_verified" BOOLEAN NOT NULL DEFAULT false,
+  "webhook_event_id" TEXT,
+  "gateway_fee" DECIMAL(65,30),
+  "gateway_tax" DECIMAL(65,30),
+  "net_settlement_amount" DECIMAL(65,30),
+  "paid_at" TIMESTAMP(3),
+  "ip_address" TEXT,
+  "user_agent" TEXT,
+  "raw_gateway_payload" JSONB,
+  "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "customer_portal_checkout_intents_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "customer_portal_checkout_intents_cashfree_order_id_key" UNIQUE ("cashfree_order_id"),
+  CONSTRAINT "customer_portal_checkout_intents_cf_payment_id_key" UNIQUE ("cf_payment_id"),
+  CONSTRAINT "customer_portal_checkout_intents_portal_order_id_key" UNIQUE ("portal_order_id")
+);
+`;
+
 const INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS "customer_portal_payments_portal_order_id_idx" ON "customer_portal_payments"("portal_order_id");`,
   `CREATE INDEX IF NOT EXISTS "customer_portal_payments_customer_id_idx" ON "customer_portal_payments"("customer_id");`,
@@ -92,7 +149,11 @@ const INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS "customer_portal_payments_bank_reference_idx" ON "customer_portal_payments"("bank_reference");`,
   `CREATE INDEX IF NOT EXISTS "customer_portal_payment_events_portal_order_id_created_at_idx" ON "customer_portal_payment_events"("portal_order_id", "created_at");`,
   `CREATE INDEX IF NOT EXISTS "customer_portal_payment_events_payment_id_idx" ON "customer_portal_payment_events"("payment_id");`,
-  `CREATE INDEX IF NOT EXISTS "customer_portal_payment_events_event_type_idx" ON "customer_portal_payment_events"("event_type");`
+  `CREATE INDEX IF NOT EXISTS "customer_portal_payment_events_event_type_idx" ON "customer_portal_payment_events"("event_type");`,
+  `CREATE INDEX IF NOT EXISTS "customer_portal_checkout_intents_customer_id_idx" ON "customer_portal_checkout_intents"("customer_id");`,
+  `CREATE INDEX IF NOT EXISTS "customer_portal_checkout_intents_portal_account_id_idx" ON "customer_portal_checkout_intents"("portal_account_id");`,
+  `CREATE INDEX IF NOT EXISTS "customer_portal_checkout_intents_status_idx" ON "customer_portal_checkout_intents"("status");`,
+  `CREATE INDEX IF NOT EXISTS "customer_portal_checkout_intents_created_at_idx" ON "customer_portal_checkout_intents"("created_at");`
 ];
 
 /**
@@ -110,7 +171,7 @@ async function ensureCashfreePaymentSchema(prisma = defaultPrisma, force = false
       SELECT table_name, column_name
       FROM information_schema.columns
       WHERE table_schema = 'public'
-        AND table_name IN ('customer_portal_orders', 'customer_portal_payments', 'customer_portal_payment_events')
+        AND table_name IN ('customer_portal_orders', 'customer_portal_payments', 'customer_portal_payment_events', 'customer_portal_checkout_intents')
     `).catch(() => []);
 
     const byTable = new Map();
@@ -124,9 +185,10 @@ async function ensureCashfreePaymentSchema(prisma = defaultPrisma, force = false
     const orderCols = byTable.get('customer_portal_orders') || new Set();
     const hasPaymentsTable = byTable.has('customer_portal_payments');
     const hasEventsTable = byTable.has('customer_portal_payment_events');
+    const hasIntentsTable = byTable.has('customer_portal_checkout_intents');
     const allOrderColsPresent = REQUIRED_ORDER_COLUMNS.every((c) => orderCols.has(c.name));
 
-    if (allOrderColsPresent && hasPaymentsTable && hasEventsTable) {
+    if (allOrderColsPresent && hasPaymentsTable && hasEventsTable && hasIntentsTable) {
       isEnsured = true;
       return true;
     }
@@ -142,6 +204,9 @@ async function ensureCashfreePaymentSchema(prisma = defaultPrisma, force = false
     }
     if (!hasEventsTable) {
       await prisma.$executeRawUnsafe(CREATE_PAYMENT_EVENTS_TABLE_SQL);
+    }
+    if (!hasIntentsTable) {
+      await prisma.$executeRawUnsafe(CREATE_CHECKOUT_INTENTS_TABLE_SQL);
     }
 
     for (const idxSql of INDEX_STATEMENTS) {

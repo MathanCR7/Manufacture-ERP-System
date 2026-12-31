@@ -26,6 +26,8 @@ router.get('/wishlist', customerPortalAuth, controller.getMyWishlist);
 router.post('/wishlist/:productId/toggle', customerPortalAuth, controller.toggleWishlistItem);
 router.delete('/wishlist/:productId', customerPortalAuth, controller.removeWishlistItem);
 
+router.post('/checkout/online/initiate', customerPortalAuth, controller.initiateOnlineCheckout);
+router.post('/checkout/online/verify', customerPortalAuth, controller.verifyOnlineCheckout);
 router.post('/orders', customerPortalAuth, controller.createPortalOrder);
 router.get('/orders', customerPortalAuth, controller.listMyPortalOrders);
 router.post('/orders/:id/respond-quotation', customerPortalAuth, controller.respondToQuotation);

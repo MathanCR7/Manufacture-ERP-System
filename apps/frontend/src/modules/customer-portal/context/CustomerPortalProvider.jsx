@@ -704,12 +704,160 @@ export default function CustomerPortalProvider({ children }) {
     [payChannel, verifyOrderPaymentWithServer]
   );
 
-  // Auto-verify Cashfree redirect return URL (?cf_order_id=...&portal_order_id=...)
+  // Verifies a pre-order Cashfree checkout intent on the server.
+  // Order is placed & cart cleared ONLY when server confirms PAID + verified cfPaymentId + exact amount.
+  const verifyOnlineCheckoutWithServer = useCallback(
+    async ({ intentId, cashfreeOrderId, clientCancelled = false, clientError = null }) => {
+      setCfProcessing(true);
+      try {
+        const res = await customerApi.post('/customer-portal/checkout/online/verify', {
+          intentId,
+          cashfreeOrderId,
+          clientCancelled,
+          clientError
+        });
+
+        if (res.data?.success && res.data?.order) {
+          clearCart();
+          setCustomerNote('');
+          setCheckoutModalOpen(false);
+          setMobileCartOpen(false);
+          setCartPopupVisible(false);
+          setCashfreeModal(null);
+          queryClient.invalidateQueries({ queryKey: ['cp-my-orders', accountId] });
+          queryClient.invalidateQueries({ queryKey: ['cp-my-payments', accountId] });
+          navigate(PORTAL_ROUTES.payments);
+          setPaymentReceiptModal({
+            tone: 'paid',
+            title: 'Payment Verified & Order Placed (PAID)',
+            orderId: res.data.order.id,
+            orderNumber: res.data.order.orderNumber,
+            amount: res.data.order.grandTotal,
+            reference: res.data.bankReference || res.data.cfPaymentId || cashfreeOrderId,
+            methodSummary: res.data.methodSummary || 'Cashfree Online Payment',
+            locked: true,
+            message:
+              'Your Cashfree payment ID was verified by the server. Your order is now placed and permanently locked PAID across orders & invoices. Download your locked Payment Invoice PDF below.'
+          });
+          return true;
+        }
+
+        const st = String(res.data?.status || '').toUpperCase();
+        if (st === 'PENDING') {
+          Swal.fire({
+            icon: 'info',
+            title: 'Payment Confirmation Pending',
+            text:
+              res.data?.failureReason ||
+              'Cashfree has not finalized your payment ID yet. Your cart is still saved and no duplicate order will be created. Click Re-Check Payment Status shortly.'
+          });
+          return false;
+        }
+
+        // FAILED / USER_DROPPED / CANCELLED — keep cart 100% intact & place NO order
+        setCashfreeModal(null);
+        const failTitle =
+          st === 'CANCELLED'
+            ? 'Payment Cancelled'
+            : st === 'USER_DROPPED'
+              ? 'Payment Cancelled / Dropped'
+              : 'Payment Failed';
+        Swal.fire({
+          icon: st === 'FAILED' ? 'error' : 'warning',
+          title: failTitle,
+          text: `${res.data?.failureReason || clientError || 'Your online payment was not completed.'} No order was placed and all your cart items are still saved so you can retry anytime.`
+        });
+        return false;
+      } catch (err) {
+        const code = err.response?.data?.code;
+        if (code === 'AMOUNT_MISMATCH') {
+          setCashfreeModal(null);
+        }
+        Swal.fire({
+          icon: 'error',
+          title: code === 'AMOUNT_MISMATCH' ? 'Payment Amount Mismatch' : 'Payment Verification Failed',
+          text: `${err.response?.data?.error || err.message} No order was placed and your cart remains saved.`
+        });
+        return false;
+      } finally {
+        setCfProcessing(false);
+      }
+    },
+    [clearCart, queryClient, accountId, navigate]
+  );
+
+  // Payment-first checkout from /customer-portal/add-order:
+  // Creates a Cashfree session WITHOUT placing a CustomerPortalOrder or clearing the cart.
+  const launchOnlineCheckoutFromCart = useCallback(async () => {
+    setCfProcessing(true);
+    try {
+      const { data: session } = await customerApi.post('/customer-portal/checkout/online/initiate', {
+        items: liveCart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+        customerNote,
+        preferredChannel: payChannel
+      });
+      if (!session?.paymentSessionId || !session?.intentId) {
+        throw new Error('Cashfree did not return a valid checkout session.');
+      }
+
+      setCheckoutModalOpen(false);
+      setCashfreeModal({
+        isPreOrder: true,
+        intentId: session.intentId,
+        session
+      });
+
+      const cashfree = await loadCashfreeSdk(session.env || 'sandbox');
+      const checkoutResult = await cashfree.checkout({
+        paymentSessionId: session.paymentSessionId,
+        redirectTarget: '_modal'
+      });
+
+      // Always verify with server even when SDK reports cancel/error, in case UPI succeeded right before close
+      await verifyOnlineCheckoutWithServer({
+        intentId: session.intentId,
+        cashfreeOrderId: session.cashfreeOrderId,
+        clientCancelled: Boolean(checkoutResult?.error),
+        clientError: checkoutResult?.error?.message || null
+      });
+    } catch (err) {
+      setCashfreeModal(null);
+      if (err.response?.data?.code === 'MOQ_NOT_MET') {
+        queryClient.invalidateQueries({ queryKey: ['cp-catalog', accountId] });
+      }
+      Swal.fire({
+        icon: 'error',
+        title:
+          err.response?.data?.code === 'CASHFREE_NOT_CONFIGURED'
+            ? 'Online Payment Setup Pending'
+            : err.response?.data?.code === 'MOQ_NOT_MET'
+              ? 'Minimum Order Quantity Not Met'
+              : 'Payment Cancelled / Error',
+        text: `${err.response?.data?.error || err.message} No order was placed and your cart is still saved.`
+      });
+    } finally {
+      setCfProcessing(false);
+    }
+  }, [liveCart, customerNote, payChannel, queryClient, accountId, verifyOnlineCheckoutWithServer]);
+
+  // Auto-verify Cashfree redirect return URLs:
+  // 1. Pre-order checkout return on /customer-portal/add-order (?cf_checkout_id=...&cf_order_id=...)
+  // 2. Existing unpaid order retry return on /customer-portal/payments (?cf_order_id=...&portal_order_id=...)
   useEffect(() => {
     if (!token) return;
     const params = new URLSearchParams(location.search);
     const cfOrderId = params.get('cf_order_id');
+    const cfCheckoutId = params.get('cf_checkout_id');
     const portalOrderId = params.get('portal_order_id');
+    if (cfCheckoutId && cfOrderId) {
+      const key = `intent:${cfCheckoutId}:${cfOrderId}`;
+      if (handledReturnRef.current === key) return;
+      handledReturnRef.current = key;
+      verifyOnlineCheckoutWithServer({ intentId: cfCheckoutId, cashfreeOrderId: cfOrderId }).finally(() => {
+        navigate(location.pathname, { replace: true });
+      });
+      return;
+    }
     if (!cfOrderId || !portalOrderId) return;
     const key = `${portalOrderId}:${cfOrderId}`;
     if (handledReturnRef.current === key) return;
@@ -717,7 +865,7 @@ export default function CustomerPortalProvider({ children }) {
     verifyOrderPaymentWithServer({ portalOrderId, cashfreeOrderId: cfOrderId }).finally(() => {
       navigate(location.pathname, { replace: true });
     });
-  }, [token, location.search, location.pathname, navigate, verifyOrderPaymentWithServer]);
+  }, [token, location.search, location.pathname, navigate, verifyOrderPaymentWithServer, verifyOnlineCheckoutWithServer]);
 
   const openOrderConfirm = useCallback(() => {
     if (liveCart.length === 0) return;
@@ -747,6 +895,11 @@ export default function CustomerPortalProvider({ children }) {
       return;
     }
 
+    if (mode === 'CASHFREE_ONLINE') {
+      await launchOnlineCheckoutFromCart();
+      return;
+    }
+
     setCfProcessing(true);
     try {
       const res = await submitCartMut.mutateAsync({ paymentModeSelection: mode });
@@ -758,12 +911,6 @@ export default function CustomerPortalProvider({ children }) {
       setCartPopupVisible(false);
       queryClient.invalidateQueries({ queryKey: ['cp-my-orders', accountId] });
       queryClient.invalidateQueries({ queryKey: ['cp-my-payments', accountId] });
-
-      if (mode === 'CASHFREE_ONLINE') {
-        navigate(PORTAL_ROUTES.payments);
-        await launchCashfreeSession(createdOrder);
-        return;
-      }
 
       navigate(PORTAL_ROUTES.orders);
       setPaymentReceiptModal({
@@ -793,7 +940,7 @@ export default function CustomerPortalProvider({ children }) {
     queryClient,
     accountId,
     navigate,
-    launchCashfreeSession
+    launchOnlineCheckoutFromCart
   ]);
 
   const openCashfreeCheckout = useCallback(
@@ -839,13 +986,34 @@ export default function CustomerPortalProvider({ children }) {
   }, []);
 
   const confirmCashfreePayment = useCallback(async () => {
-    if (!cashfreeModal?.order || !cashfreeModal?.session) return;
+    if (!cashfreeModal?.session) return;
+    if (cashfreeModal.isPreOrder && cashfreeModal.intentId) {
+      await verifyOnlineCheckoutWithServer({
+        intentId: cashfreeModal.intentId,
+        cashfreeOrderId: cashfreeModal.session.cashfreeOrderId
+      });
+      return;
+    }
+    if (!cashfreeModal.order) return;
     await verifyOrderPaymentWithServer({
       portalOrderId: cashfreeModal.order.id,
       cashfreeOrderId: cashfreeModal.session.cashfreeOrderId,
       orderNumber: cashfreeModal.order.orderNumber
     });
-  }, [cashfreeModal, verifyOrderPaymentWithServer]);
+  }, [cashfreeModal, verifyOrderPaymentWithServer, verifyOnlineCheckoutWithServer]);
+
+  const closeCashfreeModal = useCallback(async () => {
+    if (cashfreeModal?.isPreOrder && cashfreeModal.intentId && cashfreeModal.session?.cashfreeOrderId) {
+      await verifyOnlineCheckoutWithServer({
+        intentId: cashfreeModal.intentId,
+        cashfreeOrderId: cashfreeModal.session.cashfreeOrderId,
+        clientCancelled: true,
+        clientError: 'Payment window closed before completion.'
+      });
+      return;
+    }
+    setCashfreeModal(null);
+  }, [cashfreeModal, verifyOnlineCheckoutWithServer]);
 
   // Derived notifications & universal search (strictly scoped to THIS customer's own data)
   const pendingActionCount = useMemo(
@@ -1220,6 +1388,7 @@ export default function CustomerPortalProvider({ children }) {
     cfProcessing,
     openCashfreeCheckout,
     confirmCashfreePayment,
+    closeCashfreeModal,
     downloadPaymentInvoicePdf,
     // Navigation helpers
     navigateToView,
